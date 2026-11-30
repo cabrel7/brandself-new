@@ -4,7 +4,7 @@ import { DEVISE_AFFICHAGE } from '#shared/devises'
 import type { PrixPeriodeDTO } from '#shared/dto'
 import { PAIEMENT_STATUTS_OUVERTS } from '#shared/paiements'
 import type { PaiementStatut } from '#shared/paiements'
-import { ABONNEMENT_FUSEAU_REPLI, ABONNEMENT_RAPPELS_JOURS } from '#shared/plans'
+import { ABONNEMENT_FUSEAU_REPLI } from '#shared/plans'
 import type { PeriodeMois, RessourceQuota } from '#shared/plans'
 
 // S10 : formats et libellés de l'abonnement. Pur (aucune requête) : aucun prix ni limite chiffrée ici,
@@ -170,9 +170,7 @@ export function paiementEstOuvert(statut: PaiementStatut): boolean {
   return (PAIEMENT_STATUTS_OUVERTS as readonly string[]).includes(statut)
 }
 
-/** « 7 jours et 3 jours avant, puis le jour de l’échéance » : lu dans la configuration partagée des rappels. */
+/** Sans chiffre : le calendrier des rappels est réglé dans l'administration et peut changer. */
 export function phraseRappels(): string {
-  const avant = ABONNEMENT_RAPPELS_JOURS.filter((jours) => jours > 0)
-  const liste = avant.map((jours) => `${jours} jours`).join(' et ')
-  return `Nous vous envoyons un rappel ${liste} avant, puis le jour de l’échéance.`
+  return 'Nous vous prévenons par e-mail avant la fin de votre abonnement, pendant la période de grâce, puis à la fin de celle-ci.'
 }

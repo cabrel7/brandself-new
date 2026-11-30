@@ -3,25 +3,29 @@ import { DEVISES } from '#shared/compte'
 import { VERSION_PLAN_LIMITE_MAX } from '#shared/admin'
 import { ESSAI_DUREE_MAX_JOURS, ESSAI_DUREE_MIN_JOURS } from '#shared/essai'
 import type { AdminVersionType } from '#shared/admin'
-import { PERIODES_MOIS } from '#shared/plans'
+import { ABONNEMENT_GRACE_JOURS, PERIODES_MOIS } from '#shared/plans'
+import { RAPPELS_JOURS_MAX } from '#shared/rappels-abonnement'
 import type { PlanId } from '#shared/plans'
 import { STATISTIQUES_RETENTION_JOURS } from '#shared/statistiques'
 import { VERSION_PLAN_LIMITES_CLES } from '#shared/schemas/admin-versions'
-import type { ValeursEssai, ValeursFrais, ValeursMoyens, ValeursPlan, ValeursPrix, VersionDto } from '#shared/schemas/admin-versions'
+import type { ValeursEssai, ValeursFrais, ValeursMoyens, ValeursPlan, ValeursPrix, ValeursRappels, VersionDto } from '#shared/schemas/admin-versions'
 import { FRAIS_TAUX_PB_MAX } from '#shared/paiements'
 import { MESSAGE_REJOUE, motifValide, nouvelleCleIdempotence } from '~/utils/admin-paiements'
 import {
+  apercuGrace,
   erreurTaux,
   erreursEssai,
   erreursPlan,
   erreursPrix,
   erreursPrompt,
+  erreursRappels,
   formEssaiDepuis,
   formFraisDepuis,
   formMoyensDepuis,
   formPlanDepuis,
   formPrixDepuis,
   formPromptDepuis,
+  formRappelsDepuis,
   libelleCleVersion,
   LIBELLES_LIMITES_PLAN,
   OPTIONS_SUPPORTEUR,
@@ -32,6 +36,7 @@ import {
   valeursPlanDepuis,
   valeursPrixDepuis,
   valeursPromptDepuis,
+  valeursRappelsDepuis,
 } from '~/utils/admin-versions'
 
 // Création d'un brouillon à partir d'une version existante (jamais une modification : une version enregistrée est figée).
@@ -52,16 +57,24 @@ const UI_INTERRUPTEUR = { root: 'min-h-(--cible-tactile) items-center' }
 
 const toast = useToast()
 const { creerBrouillon } = useAdminVersionsEcritures()
+const { graceCourante, etatGrace, charger: chargerGrace } = useAdminGraceCourante()
 
 const formPlan = ref(formPlanDepuis(valeursPlanVide()))
 const formPrix = ref(formPrixDepuis(valeursPrixVide()))
 const formFrais = ref(formFraisDepuis({ tauxPointsBase: 0, supporteur: 'marchand' }))
 const formMoyens = ref<Record<string, boolean>>({})
 const formEssai = ref(formEssaiDepuis({ actif: true, dureeJours: 1, relanceServicesJour: 1, relanceStatistiquesJour: 2 }))
+const formRappels = ref(formRappelsDepuis({ avantEcheanceJours: [], graceApresJours: [] }))
 const formPrompt = ref(formPromptDepuis(null))
 const motif = ref('')
 const enCours = ref(false)
 const erreur = ref('')
+const erreursServeur = ref<Record<string, string>>({})
+// Durée de grâce de l'aperçu : le réglage en vigueur une fois lu, modifiable pour comparer (sans rien enregistrer).
+const graceApercu = ref<number | undefined>(ABONNEMENT_GRACE_JOURS)
+// Vrai dès que l'administrateur règle lui-même la durée simulée : la valeur lue ne l'écrase plus.
+const graceApercuModifiee = ref(false)
+const alerteErreur = useTemplateRef<{ $el: HTMLElement }>('alerteErreur')
 const cle = ref(nouvelleCleIdempotence())
 
 function valeursPlanVide(): ValeursPlan {
@@ -85,6 +98,8 @@ const ouvert = computed({
 watch(() => props.cible, (cible) => {
   motif.value = ''
   erreur.value = ''
+  erreursServeur.value = {}
+  graceApercuModifiee.value = false
   cle.value = nouvelleCleIdempotence()
   if (!cible) return
   const base = cible.base
@@ -93,11 +108,20 @@ watch(() => props.cible, (cible) => {
   else if (base.type === 'frais') formFrais.value = formFraisDepuis(base.valeurs)
   else if (base.type === 'moyens') formMoyens.value = formMoyensDepuis(base.valeurs, cible.moyensConnus)
   else if (base.type === 'essai') formEssai.value = formEssaiDepuis(base.valeurs)
+  else if (base.type === 'rappels') {
+    formRappels.value = formRappelsDepuis(base.valeurs)
+    void chargerGrace()
+  }
   else formPrompt.value = formPromptDepuis(base)
 }, { immediate: true })
 
-watch([formPlan, formPrix, formFrais, formMoyens, formEssai, formPrompt, motif], () => {
+watch(graceCourante, (valeur) => {
+  if (valeur !== null && !graceApercuModifiee.value) graceApercu.value = valeur
+})
+
+watch([formPlan, formPrix, formFrais, formMoyens, formEssai, formRappels, formPrompt, motif], () => {
   cle.value = nouvelleCleIdempotence()
+  erreursServeur.value = {}
 }, { deep: true })
 
 const type = computed(() => props.cible?.type ?? 'plans')
@@ -108,6 +132,7 @@ const erreurs = computed<Record<string, string>>(() => {
     case 'prix': return erreursPrix(formPrix.value)
     case 'frais': return erreurTaux(formFrais.value.taux) ? { taux: erreurTaux(formFrais.value.taux) } : {}
     case 'essai': return erreursEssai(formEssai.value)
+    case 'rappels': return erreursRappels(formRappels.value)
     case 'prompts': return erreursPrompt(formPrompt.value)
     default: return {}
   }
@@ -117,13 +142,14 @@ const aucunMoyen = computed(() => type.value === 'moyens' && Object.keys(formMoy
 const titre = computed(() => `Nouvelle version · ${props.cible ? libelleCleVersion(props.cible.cle) : ''}`)
 const peutEnvoyer = computed(() => Object.keys(erreurs.value).length === 0 && !aucunMoyen.value && motifValide(motif.value) && !enCours.value)
 
-function valeursEnvoyees(): ValeursPlan | ValeursPrix | ValeursFrais | ValeursMoyens | ValeursEssai | ReturnType<typeof valeursPromptDepuis> | null {
+function valeursEnvoyees(): ValeursPlan | ValeursPrix | ValeursFrais | ValeursMoyens | ValeursEssai | ValeursRappels | ReturnType<typeof valeursPromptDepuis> | null {
   switch (type.value) {
     case 'plans': return valeursPlanDepuis(formPlan.value)
     case 'prix': return valeursPrixDepuis(formPrix.value)
     case 'frais': return valeursFraisDepuis(formFrais.value)
     case 'moyens': return valeursMoyensDepuis(formMoyens.value)
     case 'essai': return valeursEssaiDepuis(formEssai.value)
+    case 'rappels': return valeursRappelsDepuis(formRappels.value)
     default: return valeursPromptDepuis(formPrompt.value)
   }
 }
@@ -138,6 +164,8 @@ async function envoyer(): Promise<void> {
   enCours.value = false
   if (!resultat.ok) {
     erreur.value = resultat.message
+    erreursServeur.value = resultat.champs
+    await focaliserErreur()
     return
   }
   toast.add({
@@ -153,6 +181,33 @@ const AIDE_RELANCE_STATISTIQUES = 'Après le premier e-mail et avant la fin de l
 // Bornes dynamiques : 1 <= services < statistiques < durée (même règle que le serveur).
 const maxRelanceStatistiques = computed(() => Math.max(2, formEssai.value.dureeJours - 1))
 const maxRelanceServices = computed(() => Math.max(1, formEssai.value.relanceStatistiquesJour - 1))
+
+// Le serveur regroupe les messages d'une liste sous `valeurs` : ils s'ajoutent une seule fois au message général.
+const messageErreur = computed(() => [erreur.value, erreursServeur.value.valeurs ?? ''].filter(Boolean).join(' '))
+
+async function focaliserErreur(): Promise<void> {
+  await nextTick()
+  const element = alerteErreur.value?.$el
+  element?.focus()
+  element?.scrollIntoView({ block: 'center' })
+}
+
+const apercuRappels = computed(() => {
+  if (Object.keys(erreurs.value).length > 0) return 'Corrigez les erreurs pour voir l’aperçu.'
+  const grace = graceApercu.value
+  if (grace === undefined || !Number.isInteger(grace)) return 'Indiquez une durée de grâce pour voir l’aperçu.'
+  return apercuGrace(valeursRappelsDepuis(formRappels.value).graceApresJours, grace)
+})
+const aideGraceApercu = computed(() => {
+  const courante = graceCourante.value
+  if (courante === null && etatGrace.value !== 'erreur') return 'Lecture de la durée en vigueur…'
+  if (courante === null) return 'La durée en vigueur n’a pas pu être lue : choisissez la durée à simuler.'
+  return `Durée en vigueur : ${courante} ${courante > 1 ? 'jours' : 'jour'}. Elle se règle dans les réglages ; ici, rien n’est enregistré.`
+})
+function regler(valeur: number | undefined): void {
+  graceApercu.value = valeur
+  graceApercuModifiee.value = true
+}
 
 const periodeLibelle = (mois: number): string => `${mois} mois`
 </script>
@@ -246,6 +301,28 @@ const periodeLibelle = (mois: number): string => `${mois} mois`
           </fieldset>
         </template>
 
+        <template v-else-if="cible?.type === 'rappels'">
+          <AdminVersionsListeJours
+            v-model="formRappels.avantEcheance"
+            nom="avantEcheanceJours"
+            :erreur="erreurs.avantEcheanceJours ?? ''"
+            :desactive="enCours"
+          />
+          <AdminVersionsListeJours
+            v-model="formRappels.grace"
+            nom="graceApresJours"
+            :erreur="erreurs.graceApresJours ?? ''"
+            :desactive="enCours"
+          />
+          <section class="flex flex-col gap-3 border-t border-bordure pt-4" aria-labelledby="apercu-rappels">
+            <h3 id="apercu-rappels" class="m-0 text-base font-semibold text-encre">Aperçu de la grâce</h3>
+            <UFormField label="Durée de grâce à simuler (jours)" name="graceApercu" :help="aideGraceApercu">
+              <UInputNumber :model-value="graceApercu" :min="0" :max="RAPPELS_JOURS_MAX" size="lg" class="w-full" :disabled="enCours" @update:model-value="regler" />
+            </UFormField>
+            <p class="m-0 text-base text-encre" role="status">{{ apercuRappels }}</p>
+          </section>
+        </template>
+
         <AdminEditeurPrompt
           v-else-if="cible?.type === 'prompts' && cible.base.type === 'prompts'"
           v-model:form="formPrompt"
@@ -265,7 +342,7 @@ const periodeLibelle = (mois: number): string => `${mois} mois`
           sans-code
         />
 
-        <UAlert v-if="erreur" role="alert" color="error" variant="soft" icon="i-ph-warning-circle" :description="erreur" />
+        <UAlert v-if="messageErreur" ref="alerteErreur" tabindex="-1" role="alert" color="error" variant="soft" icon="i-ph-warning-circle" :description="messageErreur" />
       </form>
     </template>
 

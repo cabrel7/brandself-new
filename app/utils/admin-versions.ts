@@ -12,6 +12,7 @@ import { FRAIS_SUPPORTEURS, FRAIS_TAUX_PB_MAX, POINTS_BASE_TOTAL } from '#shared
 import type { FraisSupporteur } from '#shared/paiements'
 import { PERIODES_MOIS, PLAN_IDS } from '#shared/plans'
 import type { PlanId } from '#shared/plans'
+import { paliersGraceEffectifs, RAPPELS_CLE_CONFIG, RAPPELS_ECART_MIN_JOURS, RAPPELS_JOURS_MAX, RAPPELS_PALIERS_MAX } from '#shared/rappels-abonnement'
 import { STATISTIQUES_RETENTION_JOURS } from '#shared/statistiques'
 import { VERSION_PLAN_LIMITES_CLES } from '#shared/schemas/admin-versions'
 import type {
@@ -22,6 +23,7 @@ import type {
   ValeursPlan,
   ValeursPrix,
   ValeursPrompt,
+  ValeursRappels,
   VersionDto,
   VersionPlanLimiteCle,
 } from '#shared/schemas/admin-versions'
@@ -39,6 +41,7 @@ export const TYPES_VERSION: readonly TypeVersion[] = [
   { valeur: 'frais', libelle: 'Frais', aide: 'Frais du fournisseur de paiement et qui les supporte.' },
   { valeur: 'moyens', libelle: 'Moyens', aide: 'Moyens de paiement ouverts aux clients.' },
   { valeur: 'essai', libelle: 'Essai gratuit', aide: 'Jours du plan payant offerts à la création d’une vitrine. Un changement ne touche que les essais accordés ensuite.' },
+  { valeur: 'rappels', libelle: 'Rappels d’abonnement', aide: 'Jours des e-mails de rappel avant l’échéance d’un abonnement payant et pendant la période de grâce. Un changement s’applique dès l’activation de la version.' },
   { valeur: 'prompts', libelle: 'Prompts IA', aide: 'Consignes données à l’IA. Modifier un prompt crée une nouvelle version.' },
 ]
 
@@ -54,6 +57,7 @@ const LIBELLES_CLE: Record<string, string> = {
   payant: 'Plan payant',
   onboarding_vitrine: 'Création de la vitrine',
   [ESSAI_CLE_CONFIG]: 'Essai gratuit',
+  [RAPPELS_CLE_CONFIG]: 'Rappels d’abonnement',
   ameliorer_texte: 'Amélioration d’un texte',
   seo_vitrine: 'Référencement de la vitrine',
   kpay: 'K-PAY',
@@ -72,6 +76,7 @@ export function clesDuTypeVersion(type: AdminVersionType): readonly string[] {
   if (type === 'prix') return ['payant']
   if (type === 'prompts') return IA_TYPES
   if (type === 'essai') return [ESSAI_CLE_CONFIG]
+  if (type === 'rappels') return [RAPPELS_CLE_CONFIG]
   return []
 }
 
@@ -351,7 +356,7 @@ export interface FormEssai {
 export const formEssaiDepuis = (valeurs: ValeursEssai): FormEssai => ({ ...valeurs })
 export const valeursEssaiDepuis = (form: FormEssai): ValeursEssai => ({ ...form })
 
-const MESSAGE_ESSAI_ENTIER = 'Indiquez un nombre de jours entier.'
+const MESSAGE_JOURS_ENTIER = 'Indiquez un nombre de jours entier.'
 
 /**
  * Mêmes règles que `schemaValeursEssai` : durée de 1 à 90 jours, `1 <= services < statistiques < durée`.
@@ -362,10 +367,10 @@ export function erreursEssai(form: FormEssai): Record<string, string> {
   if (!entierDans(form.dureeJours, ESSAI_DUREE_MIN_JOURS, ESSAI_DUREE_MAX_JOURS)) {
     erreurs.dureeJours = `Indiquez une durée entière de ${ESSAI_DUREE_MIN_JOURS} à ${ESSAI_DUREE_MAX_JOURS} jours.`
   }
-  if (!Number.isInteger(form.relanceServicesJour)) erreurs.relanceServicesJour = MESSAGE_ESSAI_ENTIER
+  if (!Number.isInteger(form.relanceServicesJour)) erreurs.relanceServicesJour = MESSAGE_JOURS_ENTIER
   else if (form.relanceServicesJour < 1) erreurs.relanceServicesJour = 'Le jour doit être au moins le 1er.'
   else if (form.relanceServicesJour > ESSAI_DUREE_MAX_JOURS) erreurs.relanceServicesJour = `Le jour ne peut pas dépasser ${ESSAI_DUREE_MAX_JOURS}.`
-  if (!Number.isInteger(form.relanceStatistiquesJour)) erreurs.relanceStatistiquesJour = MESSAGE_ESSAI_ENTIER
+  if (!Number.isInteger(form.relanceStatistiquesJour)) erreurs.relanceStatistiquesJour = MESSAGE_JOURS_ENTIER
   else if (Number.isInteger(form.relanceServicesJour) && form.relanceStatistiquesJour <= form.relanceServicesJour) {
     erreurs.relanceStatistiquesJour = 'Le second e-mail doit partir après le premier.'
   } else if (Number.isInteger(form.dureeJours) && form.relanceStatistiquesJour >= form.dureeJours) {
@@ -373,6 +378,179 @@ export function erreursEssai(form: FormEssai): Record<string, string> {
   }
   return erreurs
 }
+
+// --- Rappels d'abonnement ---
+
+/** Une ligne de la liste : identifiant stable (clé de rendu) et jours saisis (`null` : champ vidé). */
+export interface LigneJour {
+  id: number
+  jours: number | null
+}
+
+export interface FormRappels {
+  avantEcheance: LigneJour[]
+  grace: LigneJour[]
+}
+
+export type ListeRappels = keyof ValeursRappels
+
+let compteurLigneJour = 0
+export const nouvelleLigneJour = (jours: number | null): LigneJour => ({ id: ++compteurLigneJour, jours })
+
+export const formRappelsDepuis = (valeurs: ValeursRappels): FormRappels => ({
+  avantEcheance: valeurs.avantEcheanceJours.map(nouvelleLigneJour),
+  grace: valeurs.graceApresJours.map(nouvelleLigneJour),
+})
+
+/** Après `erreursRappels` : un champ vidé vaut 0 (jamais envoyé, le bouton est alors désactivé). */
+export const valeursRappelsDepuis = (form: FormRappels): ValeursRappels => ({
+  avantEcheanceJours: form.avantEcheance.map((ligne) => ligne.jours ?? 0),
+  graceApresJours: form.grace.map((ligne) => ligne.jours ?? 0),
+})
+
+interface DefinitionListeRappels {
+  min: number
+  minLignes: number
+  /** Du plus éloigné au plus proche (`true`) ou du plus proche au plus éloigné. */
+  decroissant: boolean
+  /** Libellé d'une ligne, sans numéro (« Jour de grâce » -> « Jour de grâce 1 »). */
+  libelleLigne: string
+  legende: string
+  aide: string
+  /** Texte d'une liste sans aucun jour. */
+  vide: string
+}
+
+const AIDE_LIMITES_RAPPELS = `${RAPPELS_PALIERS_MAX} rappels au plus, espacés d’au moins ${RAPPELS_ECART_MIN_JOURS} jours.`
+
+export const DEFINITIONS_LISTE_RAPPELS: Record<ListeRappels, DefinitionListeRappels> = {
+  avantEcheanceJours: {
+    min: 0,
+    minLignes: 1,
+    decroissant: true,
+    libelleLigne: 'Jour avant l’échéance',
+    legende: 'Jours avant l’échéance',
+    aide: `Du plus éloigné au plus proche : 0 est le jour de l’échéance. ${AIDE_LIMITES_RAPPELS}`,
+    vide: 'Aucun jour : ajoutez au moins un rappel avant l’échéance.',
+  },
+  graceApresJours: {
+    min: 1,
+    minLignes: 0,
+    decroissant: false,
+    libelleLigne: 'Jour de grâce',
+    legende: 'Jours de grâce',
+    aide: `Jours après l’échéance, du plus proche au plus éloigné. Le dernier jour de la grâce reçoit toujours un rappel. ${AIDE_LIMITES_RAPPELS}`,
+    vide: 'Seul le dernier jour de grâce reçoit un rappel.',
+  },
+}
+
+const MESSAGE_RAPPELS_ORDRE_DECROISSANT = 'Les jours doivent aller du plus éloigné au plus proche.'
+const MESSAGE_RAPPELS_ORDRE_CROISSANT = 'Les jours doivent aller du plus proche au plus éloigné.'
+const MESSAGE_RAPPELS_ECART = `Deux rappels doivent être espacés d’au moins ${RAPPELS_ECART_MIN_JOURS} jours.`
+
+interface DiagnosticListe {
+  message: string
+  /** Ligne fautive ; `null` : la faute porte sur la liste entière (nombre de lignes). */
+  index: number | null
+}
+
+function diagnosticListeRappels(lignes: readonly LigneJour[], nom: ListeRappels): DiagnosticListe | null {
+  const { min, minLignes, decroissant } = DEFINITIONS_LISTE_RAPPELS[nom]
+  if (lignes.length < minLignes) return { message: 'Indiquez au moins un jour.', index: null }
+  if (lignes.length > RAPPELS_PALIERS_MAX) return { message: `Vous pouvez indiquer ${RAPPELS_PALIERS_MAX} jours au plus.`, index: null }
+  const jours = lignes.map((ligne) => ligne.jours)
+  for (const [index, valeur] of jours.entries()) {
+    if (valeur === null || !Number.isInteger(valeur)) return { message: MESSAGE_JOURS_ENTIER, index }
+    if (valeur < min) return { message: `Le nombre de jours doit être au moins ${min}.`, index }
+    if (valeur > RAPPELS_JOURS_MAX) return { message: `Le nombre de jours ne peut pas dépasser ${RAPPELS_JOURS_MAX}.`, index }
+  }
+  for (let i = 1; i < jours.length; i++) {
+    const ecart = (decroissant ? (jours[i - 1] ?? 0) - (jours[i] ?? 0) : (jours[i] ?? 0) - (jours[i - 1] ?? 0))
+    if (ecart <= 0) return { message: decroissant ? MESSAGE_RAPPELS_ORDRE_DECROISSANT : MESSAGE_RAPPELS_ORDRE_CROISSANT, index: i }
+    if (ecart < RAPPELS_ECART_MIN_JOURS) return { message: MESSAGE_RAPPELS_ECART, index: i }
+  }
+  return null
+}
+
+/** Mêmes règles que `schemaValeursRappels` (un message par liste, le premier) ; le serveur reste juge. */
+export const erreurListeRappels = (lignes: readonly LigneJour[], nom: ListeRappels): string => diagnosticListeRappels(lignes, nom)?.message ?? ''
+
+/** Index de la ligne fautive (`aria-invalid`), ou `null`. */
+export const indexLigneFautive = (lignes: readonly LigneJour[], nom: ListeRappels): number | null => diagnosticListeRappels(lignes, nom)?.index ?? null
+
+export function erreursRappels(form: FormRappels): Record<string, string> {
+  const erreurs: Record<string, string> = {}
+  const avant = erreurListeRappels(form.avantEcheance, 'avantEcheanceJours')
+  if (avant) erreurs.avantEcheanceJours = avant
+  const grace = erreurListeRappels(form.grace, 'graceApresJours')
+  if (grace) erreurs.graceApresJours = grace
+  return erreurs
+}
+
+/**
+ * Jour proposé par « Ajouter un jour » : l'écart minimum après le dernier jour (ou, liste vide, le premier jour permis) ;
+ * `null` si la liste est pleine ou si la borne empêche d'ajouter.
+ */
+export function jourAAjouter(lignes: readonly LigneJour[], nom: ListeRappels): number | null {
+  const { min, decroissant } = DEFINITIONS_LISTE_RAPPELS[nom]
+  if (lignes.length >= RAPPELS_PALIERS_MAX) return null
+  const dernier = lignes.at(-1)?.jours ?? null
+  if (dernier === null) return lignes.length === 0 ? (decroissant ? RAPPELS_JOURS_MAX : min) : null
+  const suivant = decroissant ? dernier - RAPPELS_ECART_MIN_JOURS : dernier + RAPPELS_ECART_MIN_JOURS
+  return suivant >= min && suivant <= RAPPELS_JOURS_MAX ? suivant : null
+}
+
+/** Raison pour laquelle « Retirer » est inactif, ou `''`. */
+export function raisonRetraitImpossible(lignes: readonly LigneJour[], nom: ListeRappels): string {
+  return lignes.length <= DEFINITIONS_LISTE_RAPPELS[nom].minLignes ? 'Au moins un jour est requis.' : ''
+}
+
+/** Raison pour laquelle « Ajouter un jour » est inactif, ou `''`. */
+export function raisonAjoutImpossible(lignes: readonly LigneJour[], nom: ListeRappels): string {
+  if (jourAAjouter(lignes, nom) !== null) return ''
+  if (lignes.length >= RAPPELS_PALIERS_MAX) return `${RAPPELS_PALIERS_MAX} rappels au plus.`
+  if (lignes.length > 0 && lignes.at(-1)?.jours == null) return 'Indiquez le jour précédent pour en ajouter un.'
+  return nom === 'avantEcheanceJours'
+    ? 'Il n’y a plus de place avant l’échéance.'
+    : `Il n’y a plus de place : les rappels de grâce vont jusqu’au jour ${RAPPELS_JOURS_MAX}.`
+}
+
+/**
+ * Bornes d'une ligne selon ses voisines (écart minimum respecté) : les boutons + et - donnent une valeur valide.
+ * Une voisine vide ou illisible n'impose rien.
+ */
+export function bornesLigneRappels(lignes: readonly LigneJour[], index: number, nom: ListeRappels): { min: number, max: number } {
+  const { min, decroissant } = DEFINITIONS_LISTE_RAPPELS[nom]
+  const avant = lignes[index - 1]?.jours ?? null
+  const apres = lignes[index + 1]?.jours ?? null
+  const plancher = decroissant ? (apres === null ? min : apres + RAPPELS_ECART_MIN_JOURS) : (avant === null ? min : avant + RAPPELS_ECART_MIN_JOURS)
+  const plafond = decroissant ? (avant === null ? RAPPELS_JOURS_MAX : avant - RAPPELS_ECART_MIN_JOURS) : (apres === null ? RAPPELS_JOURS_MAX : apres - RAPPELS_ECART_MIN_JOURS)
+  return { min: Math.max(min, plancher), max: Math.min(RAPPELS_JOURS_MAX, plafond) }
+}
+
+/** Erreurs 422 (`champs`) : un message par champ ; le serveur peut regrouper sous `valeurs`. */
+export function champsDepuisErreurApi(champs: Record<string, string[] | undefined>): Record<string, string> {
+  const resultat: Record<string, string> = {}
+  for (const [nom, messages] of Object.entries(champs)) {
+    if (messages && messages.length > 0) resultat[nom] = [...new Set(messages)].join(' ')
+  }
+  return resultat
+}
+
+const libelleJoursApres = (n: number): string => `J+${n}`
+
+/**
+ * Aperçu en lecture seule des e-mails de la grâce pour une durée donnée (paliers de la configuration retenus par
+ * `paliersGraceEffectifs`, puis dernier jour de grâce, puis e-mail de fin de grâce le lendemain).
+ */
+export function apercuGrace(graceApresJours: readonly number[], graceJours: number): string {
+  const jours = `${graceJours} ${graceJours > 1 ? 'jours' : 'jour'}`
+  const paliers = paliersGraceEffectifs(graceApresJours, graceJours)
+  if (paliers.length === 0) return `Avec une grâce de ${jours} : aucun rappel pendant la grâce, puis e-mail de fin de grâce le lendemain de l’échéance.`
+  return `Avec une grâce de ${jours} : ${paliers.map(libelleJoursApres).join(', ')}, puis e-mail de fin de grâce le lendemain.`
+}
+
+const libelleJoursAvant = (n: number): string => (n === 0 ? 'J' : `J-${n}`)
 
 // --- Prompts ---
 
@@ -463,6 +641,11 @@ export function lignesValeursVersion(version: VersionDto): LigneValeur[] {
         { libelle: 'Durée', valeur: `${version.valeurs.dureeJours} jours` },
         { libelle: 'E-mail « services »', valeur: `Jour ${version.valeurs.relanceServicesJour}` },
         { libelle: 'E-mail « statistiques »', valeur: `Jour ${version.valeurs.relanceStatistiquesJour}` },
+      ]
+    case 'rappels':
+      return [
+        { libelle: 'Avant l’échéance', valeur: version.valeurs.avantEcheanceJours.map(libelleJoursAvant).join(' · ') },
+        { libelle: 'Pendant la grâce', valeur: version.valeurs.graceApresJours.length > 0 ? version.valeurs.graceApresJours.map(libelleJoursApres).join(' · ') : 'Aucun' },
       ]
     case 'prompts':
       return [
