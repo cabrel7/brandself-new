@@ -16,6 +16,12 @@ import {
 import { PRIX_MAX_MINOR } from '../devises'
 import { ESSAI_CLE_CONFIG, ESSAI_DUREE_MAX_JOURS, ESSAI_DUREE_MIN_JOURS } from '../essai'
 import {
+  RAPPELS_CLE_CONFIG,
+  RAPPELS_ECART_MIN_JOURS,
+  RAPPELS_JOURS_MAX,
+  RAPPELS_PALIERS_MAX,
+} from '../rappels-abonnement'
+import {
   IA_ERREUR_CODES,
   IA_TYPES,
   PROMPT_GABARIT_LONGUEUR_MAX,
@@ -125,6 +131,50 @@ export const schemaValeursEssai = z
   })
 export type ValeursEssai = z.infer<typeof schemaValeursEssai>
 
+const MESSAGE_RAPPEL_JOURS = 'Indiquez un nombre de jours entier.'
+const MESSAGE_RAPPELS_ECART = `Deux rappels doivent être espacés d'au moins ${RAPPELS_ECART_MIN_JOURS} jours.`
+
+/** Jours entiers de 0 ou `min` à 30, dans l'ordre demandé (`decroissant` : du plus éloigné au plus proche). */
+function schemaListeJoursRappels(min: 0 | 1, bornes: { min: number, max: number }, decroissant: boolean) {
+  const ordre = decroissant ? 'Les jours doivent aller du plus éloigné au plus proche.' : 'Les jours doivent aller du plus proche au plus éloigné.'
+  return z
+    .array(
+      z
+        .number(MESSAGE_RAPPEL_JOURS)
+        .int(MESSAGE_RAPPEL_JOURS)
+        .min(min, `Le nombre de jours doit être au moins ${min}.`)
+        .max(RAPPELS_JOURS_MAX, `Le nombre de jours ne peut pas dépasser ${RAPPELS_JOURS_MAX}.`),
+    )
+    .min(bornes.min, 'Indiquez au moins un jour.')
+    .max(bornes.max, `Vous pouvez indiquer ${bornes.max} jours au plus.`)
+    .superRefine((jours, contexte) => {
+      for (const [i, courant] of jours.entries()) {
+        const precedent = jours[i - 1]
+        if (precedent === undefined) continue
+        const ecart = decroissant ? precedent - courant : courant - precedent
+        if (ecart <= 0) {
+          contexte.addIssue({ code: 'custom', path: [i], message: ordre })
+          return
+        }
+        if (ecart < RAPPELS_ECART_MIN_JOURS) {
+          contexte.addIssue({ code: 'custom', path: [i], message: MESSAGE_RAPPELS_ECART })
+          return
+        }
+      }
+    })
+}
+
+/**
+ * Valeurs de la version `rappels` (R1 D1, clé `abonnement`) : `avantEcheanceJours` (1 à 5 jours de 0 à 30, strictement
+ * décroissants, écart d'au moins 2) et `graceApresJours` (0 à 5 jours de 1 à 30, strictement croissants, écart d'au
+ * moins 2). Aucune cohérence avec `abonnement.grace_jours` à l'écriture : les paliers de grâce sont calculés à l'usage.
+ */
+export const schemaValeursRappels = z.strictObject({
+  avantEcheanceJours: schemaListeJoursRappels(0, { min: 1, max: RAPPELS_PALIERS_MAX }, true),
+  graceApresJours: schemaListeJoursRappels(1, { min: 0, max: RAPPELS_PALIERS_MAX }, false),
+})
+export type ValeursRappels = z.infer<typeof schemaValeursRappels>
+
 const nonVide = (texte: string): boolean => texte.trim().length > 0
 
 /**
@@ -211,6 +261,14 @@ export const schemaCreerVersionEssai = z.strictObject({
 })
 export type CreerVersionEssai = z.infer<typeof schemaCreerVersionEssai>
 
+/** `POST /api/admin/versions/rappels` : la clé est toujours `abonnement` (CHECK de la migration 0037). */
+export const schemaCreerVersionRappels = z.strictObject({
+  cle: z.literal(RAPPELS_CLE_CONFIG),
+  valeurs: schemaValeursRappels,
+  motif: schemaMotifAdmin,
+})
+export type CreerVersionRappels = z.infer<typeof schemaCreerVersionRappels>
+
 /** `POST /api/admin/versions/prompts` : une nouvelle ligne `prompts_ia` inactive ; `cle` = type de prompt. */
 export const schemaCreerVersionPrompt = z.strictObject({
   cle: z.enum(IA_TYPES),
@@ -226,6 +284,7 @@ export const schemasCreationVersion = {
   frais: schemaCreerVersionFrais,
   moyens: schemaCreerVersionMoyens,
   essai: schemaCreerVersionEssai,
+  rappels: schemaCreerVersionRappels,
   prompts: schemaCreerVersionPrompt,
 } as const
 
@@ -321,7 +380,7 @@ const baseVersionConfiguration = {
   creeLe: schemaInstant,
 }
 
-function schemaVersionConfiguration<T extends 'plans' | 'prix' | 'frais' | 'moyens' | 'essai', V extends z.ZodType>(type: T, valeurs: V) {
+function schemaVersionConfiguration<T extends 'plans' | 'prix' | 'frais' | 'moyens' | 'essai' | 'rappels', V extends z.ZodType>(type: T, valeurs: V) {
   return z.strictObject({ type: z.literal(type), ...baseVersionConfiguration, valeurs })
 }
 
@@ -355,6 +414,7 @@ export const schemaVersionDto = z.discriminatedUnion('type', [
   schemaVersionConfiguration('frais', schemaValeursFrais),
   schemaVersionConfiguration('moyens', schemaValeursMoyens),
   schemaVersionConfiguration('essai', schemaValeursEssai),
+  schemaVersionConfiguration('rappels', schemaValeursRappels),
   schemaVersionPromptDto,
 ])
 export type VersionDto = z.infer<typeof schemaVersionDto>
