@@ -8,6 +8,7 @@ import { ADMIN_A2_EMAIL_TYPES } from '../../shared/admin-a2'
 import { ESSAI_CONSTAT_EMAIL_TYPE, ESSAI_EMAIL_TYPES } from '../../shared/essai'
 import { TRANSACTIONAL_EMAIL_TYPES } from '../../shared/jobs'
 import { FOURNISSEUR_FORMAT, FRAIS_SUPPORTEURS, PAIEMENT_STATUTS } from '../../shared/paiements'
+import { CONSTAT_ABONNEMENT_EMAIL_TYPE, RAPPEL_GRACE_EMAIL_TYPE } from '../../shared/rappels-abonnement'
 
 // S10 §2 : la migration 0021 (paiements, abonnements, journal des événements de paiement, outbox étendue, motif IA
 // `quota_atteint`). Elle tourne dans un schéma jetable (`mig0021_test`) de la base de test : la base partagée et son
@@ -371,7 +372,8 @@ describe('migration 0021 : fichier, journal et synchronisation avec shared/', ()
   it('recopie exactement TRANSACTIONAL_EMAIL_TYPES dans la CHECK des types', () => {
     // Les 4 types d'administration sont ajoutés par la migration 0029 (A2) : prouvés dans migration-0029.test.ts.
     // Les 2 types d'essai gratuit sont ajoutés par la migration 0036 (E1) : prouvés dans migration-0036-essai-gratuit.test.ts.
-    expect(valeursContrainte('emails_transactionnels_type_check')).toEqual(TRANSACTIONAL_EMAIL_TYPES.filter((type) => !(ADMIN_A2_EMAIL_TYPES as readonly string[]).includes(type) && !(ESSAI_EMAIL_TYPES as readonly string[]).includes(type) && type !== ESSAI_CONSTAT_EMAIL_TYPE))
+    // Les 2 types de rappels de grâce et de constat sont ajoutés par la migration 0037 (R1) : prouvés dans migration-0037-rappels-grace.test.ts.
+    expect(valeursContrainte('emails_transactionnels_type_check')).toEqual(TRANSACTIONAL_EMAIL_TYPES.filter((type) => !(ADMIN_A2_EMAIL_TYPES as readonly string[]).includes(type) && !(ESSAI_EMAIL_TYPES as readonly string[]).includes(type) && type !== ESSAI_CONSTAT_EMAIL_TYPE && type !== RAPPEL_GRACE_EMAIL_TYPE && type !== CONSTAT_ABONNEMENT_EMAIL_TYPE))
   })
 
   it('recopie exactement PAIEMENT_STATUTS, FRAIS_SUPPORTEURS et le format de fournisseur de shared/paiements', () => {

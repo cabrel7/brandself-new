@@ -625,7 +625,9 @@ export const messages = pgTable(
 // `GGGG-Www` pour le résumé hebdomadaire). `categorie` : le résumé et les deux relances de l'essai gratuit (E1,
 // migration 0036 : `abonnement_essai_services`, `abonnement_essai_statistiques`) sont les seuls e-mails `relationnel`
 // (désabonnables, préférence `email_hebdo`) ; tout le reste est `transactionnel`, dont `abonnement_essai_constat`
-// (constat que l'essai est terminé : e-mail de service, occurrence `ESSAI:<fin ISO>` comme les deux relances). Statut `annule` = ligne devenue non pertinente, jamais
+// (constat que l'essai est terminé : e-mail de service, occurrence `ESSAI:<fin ISO>` comme les deux relances). R1
+// (migration 0037) ajoute deux types de service, `transactionnel` : `abonnement_grace_rappel` (occurrence `G{n}:<expire ISO>`)
+// et `abonnement_constat` (occurrence `FIN:<expire ISO>`). Statut `annule` = ligne devenue non pertinente, jamais
 // envoyée (`erreur_code` = code d'annulation). Les listes (types, entités, statuts, catégories, types à
 // occurrence obligatoire) sont recopiées depuis shared/jobs.ts (TRANSACTIONAL_EMAIL_TYPES) et
 // shared/notifications.ts (EMAIL_STATUTS, EMAIL_CATEGORIES) : garder synchronisées.
@@ -686,7 +688,9 @@ export const emailsTransactionnels = pgTable(
         'utilisateur_depubliee',
         'abonnement_essai_services',
         'abonnement_essai_statistiques',
-        'abonnement_essai_constat'
+        'abonnement_essai_constat',
+        'abonnement_grace_rappel',
+        'abonnement_constat'
       )`,
     ),
     check(
@@ -738,7 +742,7 @@ export const emailsTransactionnels = pgTable(
     // Un e-mail récurrent ou replanifiable sans clé d'occurrence ne serait plus idempotent.
     check(
       'emails_transactionnels_occurrence_requise_check',
-      sql`${table.type} NOT IN ('reservation_visiteur_rappel','utilisateur_resume_hebdo','utilisateur_rappel_journee','abonnement_rappel','abonnement_essai_services','abonnement_essai_statistiques','abonnement_essai_constat')
+      sql`${table.type} NOT IN ('reservation_visiteur_rappel','utilisateur_resume_hebdo','utilisateur_rappel_journee','abonnement_rappel','abonnement_essai_services','abonnement_essai_statistiques','abonnement_essai_constat','abonnement_grace_rappel','abonnement_constat')
         OR ${table.occurrence} <> ''`,
     ),
   ],
@@ -1780,8 +1784,8 @@ export const usernamesBloques = pgTable(
   ],
 )
 
-// Versions de configuration commerciale (D-A5-01, D-A5-02) : plan, prix, frais, moyens, et depuis E1 (migration 0036)
-// essai (clé unique `inscription`). UNE seule table, en
+// Versions de configuration commerciale (D-A5-01, D-A5-02) : plan, prix, frais, moyens, depuis E1 (migration 0036)
+// essai (clé unique `inscription`) et depuis R1 (migration 0037) rappels (clé unique `abonnement`). UNE seule table, en
 // AJOUT SEUL : seuls `statut` et `validee_le` (une fois, NULL -> date) évoluent, et `effective_a` une fois posée
 // n'est plus modifiable. Le déclencheur `configuration_versions_proteger` (non généré par drizzle-kit, écrit dans la
 // migration) refuse tout autre UPDATE, tout DELETE et tout TRUNCATE (42501). Une seule version `active` et une
@@ -1815,7 +1819,7 @@ export const configurationVersions = pgTable(
     // Historique d'une clé (numéro décroissant) : parcours de l'unique (categorie, cle, numero).
     unique('configuration_versions_numero_unique').on(table.categorie, table.cle, table.numero),
     check('configuration_versions_id_check', sql`char_length(${table.id}) BETWEEN 8 AND 64`),
-    check('configuration_versions_categorie_check', sql`${table.categorie} IN ('plan','prix','frais','moyens','essai')`),
+    check('configuration_versions_categorie_check', sql`${table.categorie} IN ('plan','prix','frais','moyens','essai','rappels')`),
     check('configuration_versions_cle_check', sql`${table.cle} ~ '^[a-z0-9_:.-]{1,60}$'`),
     check('configuration_versions_numero_check', sql`${table.numero} >= 1`),
     check('configuration_versions_valeurs_check', sql`jsonb_typeof(${table.valeurs}) = 'object'`),
@@ -1825,6 +1829,8 @@ export const configurationVersions = pgTable(
     check('configuration_versions_plan_cle_check', sql`${table.categorie} <> 'plan' OR ${table.cle} IN ('gratuit','payant')`),
     // E1 : la catégorie `essai` n'a qu'une clé, `inscription` (l'essai accordé à la création de la vitrine).
     check('configuration_versions_essai_cle_check', sql`${table.categorie} <> 'essai' OR ${table.cle} = 'inscription'`),
+    // R1 (migration 0037) : la catégorie `rappels` n'a qu'une clé, `abonnement` (calendrier des rappels d'abonnement).
+    check('configuration_versions_rappels_cle_check', sql`${table.categorie} <> 'rappels' OR ${table.cle} = 'abonnement'`),
     // Un brouillon n'a pas de date d'effet, toute autre version en a une.
     check('configuration_versions_effet_check', sql`(${table.statut} = 'brouillon') = (${table.effectiveA} IS NULL)`),
     // Seule une grille de prix se valide (D-A5-07).
