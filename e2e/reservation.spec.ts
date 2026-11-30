@@ -93,6 +93,22 @@ function formaterDateLongue(iso: string, fuseau: string): string {
   return texte.charAt(0).toLocaleUpperCase('fr-FR') + texte.slice(1)
 }
 
+/**
+ * Avance de mois en mois (3 au plus) jusqu'à ce que le bouton « Continuer » existe, signe d'un mois qui porte au moins
+ * un créneau. Renvoie `false` si aucun des mois ne propose de créneau pour ce service (état vide affiché).
+ */
+async function ouvrirUnMoisAvecCreneaux(page: Page): Promise<boolean> {
+  const continuer = page.getByRole('button', { name: /^Continuer / })
+  const moisVide = page.getByRole('status').filter({ hasText: 'Aucun créneau en' })
+  for (let essai = 0; essai < 3; essai += 1) {
+    await expect(continuer.or(moisVide).first()).toBeVisible()
+    if (await continuer.count() > 0) return true
+    await page.getByRole('button', { name: 'Mois suivant', exact: true }).first().click()
+  }
+  await expect(continuer.or(moisVide).first()).toBeVisible()
+  return await continuer.count() > 0
+}
+
 function dateAccessible(iso: string, fuseau: string): string {
   const locale = dateLocale(iso, fuseau)
   return new Intl.DateTimeFormat('fr-FR', {
@@ -102,6 +118,43 @@ function dateAccessible(iso: string, fuseau: string): string {
     year: 'numeric',
     timeZone: 'UTC',
   }).format(new Date(`${locale}T12:00:00.000Z`))
+}
+
+// Source unique du calcul de mois : « YYYY-MM » de la date locale (fuseau de la vitrine).
+function moisLocal(value: string | Date, fuseau: string): string {
+  return dateLocale(value, fuseau).slice(0, 7)
+}
+
+function ecartEnMois(depuis: string, vers: string): number {
+  const [anneeDepuis = 0, moisDepuis = 0] = depuis.split('-').map(Number)
+  const [anneeVers = 0, moisVers = 0] = vers.split('-').map(Number)
+  return (anneeVers - anneeDepuis) * 12 + (moisVers - moisDepuis)
+}
+
+// Même libellé que le titre du calendrier : « Décembre 2026 ».
+function libelleMois(mois: string): string {
+  const [annee = 0, numero = 1] = mois.split('-').map(Number)
+  const texte = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(annee, numero - 1, 1)))
+  return texte.charAt(0).toLocaleUpperCase('fr-FR') + texte.slice(1)
+}
+
+// Le calendrier s'ouvre sur le mois courant (fuseau de la vitrine) : le dernier jour du mois,
+// il n'a plus de créneau. Avance de `nombre` mois via le bouton « Mois suivant » de l'en-tête
+// (le 1er dans le DOM ; l'état vide en propose un second, de même nom).
+async function avancerDeMois(page: Page, moisDepart: string, nombre: number): Promise<void> {
+  const [annee = 0, numero = 1] = moisDepart.split('-').map(Number)
+  const suivant = page.getByRole('button', { name: 'Mois suivant', exact: true }).first()
+  for (let i = 1; i <= nombre; i += 1) {
+    const mois = new Date(Date.UTC(annee, numero - 1 + i, 1)).toISOString().slice(0, 7)
+    await suivant.click()
+    await expect(page.getByRole('heading', { level: 3, name: libelleMois(mois) })).toBeVisible()
+  }
+}
+
+async function ouvrirMoisDuCreneau(page: Page, creneau: { debut: string }, fuseau: string): Promise<void> {
+  const ecart = ecartEnMois(moisLocal(new Date(), fuseau), moisLocal(creneau.debut, fuseau))
+  await avancerDeMois(page, moisLocal(new Date(), fuseau), Math.max(ecart, 0))
 }
 
 function contactUnique(libelle: string): ContactPublic {
@@ -290,6 +343,7 @@ test('un visiteur passe par /agenda, choisit service, jour et heure, confirme vi
   await page.getByRole('option').filter({ hasText: service.titre }).first().click()
   await expect(selecteurService).toContainText(service.titre)
 
+  await ouvrirMoisDuCreneau(page, creneau, reponse.fuseau)
   const jour = page.getByRole('button', { name: dateAccessible(creneau.debut, reponse.fuseau) })
   await jour.click()
   await expect(jour).toHaveAttribute('aria-pressed', 'true')
@@ -455,7 +509,15 @@ test('la nav publique mène vers /agenda et le GET /reserver sans paramètres re
   const { service } = await chargerReservation(request)
   await page.goto(`/${USERNAME_DEMO}/agenda?service=${service.slug}`)
   await expect(page.getByRole('heading', { level: 1, name: 'Agenda' })).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Continuer / })).toBeDisabled()
+  // Le dernier jour du mois, le mois courant est vide (« Aucun créneau en … », sans bouton Continuer) :
+  // on avance jusqu'au premier mois qui porte un créneau, sans dépendre du libellé du mois affiché.
+  if (await ouvrirUnMoisAvecCreneaux(page)) {
+    await expect(page.getByRole('button', { name: /^Continuer / })).toBeDisabled()
+  } else {
+    // Aucun créneau proposé pour ce service : la page ne casse pas et l'état vide reste affiché, sans bouton Continuer.
+    await expect(page.getByRole('status').filter({ hasText: 'Aucun créneau en' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Continuer / })).toHaveCount(0)
+  }
 
   // CA22 : le GET /reserver sans paramètres valide est réorienté en 308 vers /agenda.
   const reponseReserver = await page.context().request.get(`/${USERNAME_DEMO}/reserver`, { maxRedirects: 0 })
