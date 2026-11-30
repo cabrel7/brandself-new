@@ -36,6 +36,7 @@ import {
 import type { CodeAnnulation, EmailCategorie, PreferenceEmail } from '../../shared/notifications'
 import { ABONNEMENT_FUSEAU_REPLI, PERIODES_MOIS } from '../../shared/plans'
 import type { PeriodeMois } from '../../shared/plans'
+import { CONSTAT_ABONNEMENT_EMAIL_TYPE, RAPPEL_GRACE_EMAIL_TYPE } from '../../shared/rappels-abonnement'
 import { getMoyenPaiement } from '../config/paiements'
 import { db } from '../utils/db'
 import { lireGraceJours } from './plans'
@@ -51,7 +52,14 @@ import {
 import type { EmailMessage, EmailTransport } from './emails/transport'
 import { choisirSuggestion, compterActivite } from './notifications/activite'
 import { debutSemaineIso, journeeLocale, periodeResume } from './notifications/fenetres'
-import { analyserOccurrenceRappel, analyserOccurrenceRappelManuel, evaluerPertinence, joursRappelManuel } from './notifications/pertinence'
+import {
+  analyserOccurrenceGrace,
+  analyserOccurrenceRappel,
+  analyserOccurrenceRappelManuel,
+  evaluerPertinence,
+  finGraceEffective,
+  joursRappelManuel,
+} from './notifications/pertinence'
 import { getCompteursResume } from './statistiques'
 
 const PROCESSING_LEASE_MS = 60_000
@@ -738,6 +746,103 @@ async function prepareRappelAbonnement(row: EmailOutboxRow, now: Date): Promise<
   }
 }
 
+/** Faits d'un abonnement lus à l'envoi d'un rappel de grâce ou d'un constat (R1) : une seule requête. */
+async function chargerFaitsAbonnementGrace(abonnementId: string) {
+  const [result] = await db
+    .select({
+      expireLe: abonnements.expireLe,
+      origine: abonnements.origine,
+      fuseau: users.fuseau,
+      email: users.email,
+      prenom: vitrines.prenom,
+      emailContact: vitrines.emailContact,
+      dernierePeriode: paiements.periodeMois,
+    })
+    .from(abonnements)
+    .innerJoin(users, eq(users.id, abonnements.userId))
+    .leftJoin(vitrines, eq(vitrines.userId, users.id))
+    .leftJoin(paiements, eq(paiements.id, abonnements.dernierPaiementId))
+    .where(eq(abonnements.id, abonnementId))
+    .limit(1)
+  return result
+}
+
+/** Dernière période payée présélectionnée dans le lien de renouvellement (repli : la plus courte). */
+function periodeRenouvellement(derniere: number | null): PeriodeMois {
+  return derniere !== null && estPeriodeMois(derniere) ? derniere : PERIODES_MOIS[0]
+}
+
+/**
+ * R1 : rappel pendant la grâce (`G{n}`). Origine, échéance, fuseau, destinataire et durée de grâce COURANTE
+ * (`lireGraceJours`) sont relus à l'envoi puis jugés par `evaluerPertinence` (pure) ; `dernierJour` se calcule ici
+ * (`n === grace_jours`), jamais à la pose.
+ */
+async function prepareRappelGrace(row: EmailOutboxRow, now: Date): Promise<Preparation> {
+  const result = await chargerFaitsAbonnementGrace(row.entiteId)
+  const graceJours = await lireGraceJours()
+  const destinataire = result ? resolveRecipient(result.emailContact, result.email) : null
+  const fuseau = result ? fuseauAffichage(result.fuseau) : ABONNEMENT_FUSEAU_REPLI
+  const code = evaluerPertinence({
+    type: RAPPEL_GRACE_EMAIL_TYPE,
+    occurrence: row.occurrence,
+    createdAt: row.createdAt,
+    abonnement: result
+      ? { origine: result.origine, expireLe: result.expireLe, graceJours, fuseau, destinataire: destinataire !== null }
+      : null,
+  }, now)
+  if (code !== null) return { annule: code }
+  const rappel = analyserOccurrenceGrace(row.occurrence)
+  if (!result || destinataire === null || rappel === null) return { annule: 'ENTITE_INTROUVABLE' }
+  return {
+    contenu: {
+      type: RAPPEL_GRACE_EMAIL_TYPE,
+      outboxId: row.id,
+      generatedAt: row.createdAt,
+      destinataire,
+      prenom: result.prenom ?? '',
+      fuseau,
+      siteUrl: env.NUXT_PUBLIC_SITE_URL,
+      expireLe: result.expireLe,
+      // Fin de grâce telle qu'écrite : minuit qui suit le dernier jour de grâce effectif (« jusqu'au X inclus »).
+      graceJusquau: finGraceEffective(result.expireLe, graceJours, fuseau),
+      dernierJour: rappel.jours === graceJours,
+      periodeMois: periodeRenouvellement(result.dernierePeriode),
+    },
+  }
+}
+
+/** R1 : constat de fin d'abonnement payé (`FIN`). Mêmes faits que le rappel de grâce ; phrase générique (D10). */
+async function prepareConstatAbonnement(row: EmailOutboxRow, now: Date): Promise<Preparation> {
+  const result = await chargerFaitsAbonnementGrace(row.entiteId)
+  const graceJours = await lireGraceJours()
+  const destinataire = result ? resolveRecipient(result.emailContact, result.email) : null
+  const fuseau = result ? fuseauAffichage(result.fuseau) : ABONNEMENT_FUSEAU_REPLI
+  const code = evaluerPertinence({
+    type: CONSTAT_ABONNEMENT_EMAIL_TYPE,
+    occurrence: row.occurrence,
+    createdAt: row.createdAt,
+    abonnement: result
+      ? { origine: result.origine, expireLe: result.expireLe, graceJours, fuseau, destinataire: destinataire !== null }
+      : null,
+  }, now)
+  if (code !== null) return { annule: code }
+  if (!result || destinataire === null) return { annule: 'ENTITE_INTROUVABLE' }
+  return {
+    contenu: {
+      type: CONSTAT_ABONNEMENT_EMAIL_TYPE,
+      outboxId: row.id,
+      generatedAt: row.createdAt,
+      destinataire,
+      prenom: result.prenom ?? '',
+      fuseau,
+      siteUrl: env.NUXT_PUBLIC_SITE_URL,
+      graceJusquau: finGraceEffective(result.expireLe, graceJours, fuseau),
+      periodeMois: periodeRenouvellement(result.dernierePeriode),
+      ...(graceJours === 0 ? { sansGrace: true } : {}),
+    },
+  }
+}
+
 /** S10 #123 : reçu d'un paiement. Le numéro n'existe qu'en version masquée en base ; il n'est jamais reconstitué. */
 async function preparePaiementConfirme(row: EmailOutboxRow, now: Date): Promise<Preparation> {
   const [result] = await db
@@ -973,6 +1078,8 @@ async function prepareEmail(row: EmailOutboxRow, now: Date): Promise<Preparation
   if (isEssaiEmailType(row.type)) return prepareEssaiRelance(row, now)
   if (row.type === ESSAI_CONSTAT_EMAIL_TYPE) return prepareEssaiConstat(row, now)
   if (row.type === 'abonnement_rappel') return prepareRappelAbonnement(row, now)
+  if (row.type === RAPPEL_GRACE_EMAIL_TYPE) return prepareRappelGrace(row, now)
+  if (row.type === CONSTAT_ABONNEMENT_EMAIL_TYPE) return prepareConstatAbonnement(row, now)
   if (row.type === 'paiement_confirme') return preparePaiementConfirme(row, now)
   if (row.type === 'reservation_visiteur_rappel') return prepareRappelVisiteur(row, now)
   if (row.type === 'utilisateur_rappel_journee') return prepareRappelJournee(row, now)

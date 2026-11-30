@@ -364,6 +364,8 @@ export function buildTransactionalEmail(content: TransactionalEmailContent): Ema
     case 'utilisateur_resume_hebdo':
       return buildUtilisateurEmail(content)
     case 'abonnement_rappel':
+    case 'abonnement_grace_rappel':
+    case 'abonnement_constat':
     case 'abonnement_essai_constat':
     case 'paiement_confirme':
       return buildAbonnementEmail(content)

@@ -33,6 +33,12 @@ const ESPACES_INSECABLES = /[\u00A0\u202F]/g
 const LIBELLES_DEVISE: Readonly<Record<string, string>> = { XAF: 'FCFA', XOF: 'FCFA' }
 const PERIODE_MOIS_UNITE = 'mois'
 const JOURS_ISO = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'] as const
+/** Rappel « masqué mais conservé » : même phrase pour le constat de fin d'essai (E1) et de fin d'abonnement payé (R1). */
+const TEXTE_MASQUE_CONSERVE =
+  "Ce qui dépasse les limites du plan gratuit n'est plus visible sur votre vitrine, mais rien n'est supprimé : vos services, réalisations et témoignages restent enregistrés et réapparaissent dès que vous passez au plan payant."
+/** Retour au plan gratuit : mêmes mots pour les trois cas (lendemain, grâce d'un jour, grâce de plusieurs jours). */
+const TEXTE_RIEN_SUPPRIME =
+  "Rien n'est supprimé : vos services, réalisations et témoignages restent enregistrés et réapparaissent dès le renouvellement."
 
 /** Textes réglables (vouvoiement chaleureux). Les gabarits à trous sont des fonctions. */
 export const TEXTES_NOTIFICATIONS = {
@@ -75,8 +81,13 @@ export const TEXTES_NOTIFICATIONS = {
     sansRenouvellementAuto: "Il ne se renouvelle pas automatiquement : rien n'est prélevé sans votre accord.",
     invitation: 'Pour le prolonger, renouvelez-le depuis votre studio :',
     action: 'Renouveler mon abonnement',
-    grace: (jours: number) =>
-      `Si vous ne le renouvelez pas, vous gardez tout pendant une période de grâce de ${jours} jours, puis votre vitrine revient au plan gratuit. Rien n'est supprimé : vos services, réalisations et témoignages restent enregistrés et réapparaissent dès le renouvellement.`,
+    // R1 D8 : « 0 jours » et « 1 jours » corrigés (sans grâce : retour au plan gratuit dès le lendemain ; un jour : singulier).
+    grace: (jours: number) => {
+      const periode = jours === 0
+        ? 'Si vous ne le renouvelez pas, votre vitrine revient au plan gratuit dès le lendemain.'
+        : `Si vous ne le renouvelez pas, vous gardez tout pendant une période de grâce ${jours === 1 ? "d'un jour" : `de ${jours} jours`}, puis votre vitrine revient au plan gratuit.`
+      return `${periode} ${TEXTE_RIEN_SUPPRIME}`
+    },
     cloture: 'À bientôt,',
     pied: "Vous recevez cet e-mail parce que votre vitrine a un abonnement payant qui arrive à échéance. C'est un message de service : il ne peut pas être désactivé.",
     // E1 (D9) : variante pour un essai gratuit. Retour au plan gratuit ; JAMAIS de période de grâce (un essai dure ce
@@ -105,13 +116,44 @@ export const TEXTES_NOTIFICATIONS = {
     preheader: 'Votre vitrine est revenue au plan gratuit. Rien n’est supprimé.',
     intro: (date: string) => `Votre essai gratuit ${MARQUE.nom} s'est terminé le ${date}.`,
     retourGratuit: 'Votre vitrine est revenue au plan gratuit.',
-    masque:
-      "Ce qui dépasse les limites du plan gratuit n'est plus visible sur votre vitrine, mais rien n'est supprimé : vos services, réalisations et témoignages restent enregistrés et réapparaissent dès que vous passez au plan payant.",
+    masque: TEXTE_MASQUE_CONSERVE,
     sansPrelevement: "Rien n'est prélevé sans votre accord.",
     invitation: 'Pour retrouver le plan payant, choisissez votre période depuis votre studio :',
     action: 'Voir mon abonnement',
     cloture: 'À bientôt,',
     pied: "Vous recevez cet e-mail parce que votre essai gratuit est terminé. C'est un message de service : il ne peut pas être désactivé.",
+  },
+  // R1 : rappels PENDANT la grâce (J+n). Messages de service (transactionnels) : ni désabonnement ni List-Unsubscribe.
+  // Aucun montant : le prix s'affiche dans le studio.
+  abonnementGrace: {
+    objet: 'Votre abonnement est arrivé à échéance',
+    objetDernierJour: 'Dernier jour de votre période de grâce',
+    preheader: 'Votre vitrine garde tout jusqu’à la fin de la période de grâce.',
+    intro: (dateFinPayee: string, dateFinGrace: string) =>
+      `Votre abonnement ${MARQUE.nom} s'est terminé le ${dateFinPayee}. Votre vitrine garde tout ce qu'elle propose jusqu'au ${dateFinGrace} inclus : c'est votre période de grâce.`,
+    introDernierJour: "Aujourd'hui est le dernier jour de votre période de grâce. Demain, votre vitrine reviendra au plan gratuit.",
+    conserve:
+      "Rien n'est supprimé : ce qui dépasse les limites du plan gratuit ne sera plus visible sur votre vitrine, mais vos services, réalisations et témoignages restent enregistrés et réapparaissent dès le renouvellement.",
+    sansPrelevement: "Rien n'est prélevé sans votre accord.",
+    invitation: "Pour garder votre vitrine telle qu'elle est, renouvelez votre abonnement depuis votre studio :",
+    action: 'Renouveler mon abonnement',
+    cloture: 'À bientôt,',
+    pied: "Vous recevez cet e-mail parce que l'abonnement payant de votre vitrine est arrivé à échéance. C'est un message de service : il ne peut pas être désactivé.",
+  },
+  // R1 : constat de fin d'abonnement payé (lendemain de la fin de la grâce, 9 h locale). Message de service.
+  abonnementConstat: {
+    objet: 'Votre abonnement est terminé',
+    preheader: 'Votre vitrine est revenue au plan gratuit. Rien n’est supprimé.',
+    intro: (dateFinGrace: string) => `Votre période de grâce s'est terminée le ${dateFinGrace} : votre abonnement ${MARQUE.nom} est terminé.`,
+    // Sans grâce (`abonnement.grace_jours = 0`) : parler d'une période de grâce serait faux.
+    introSansGrace: (dateFinPayee: string) => `Votre abonnement ${MARQUE.nom} s'est terminé le ${dateFinPayee}.`,
+    retourGratuit: 'Votre vitrine est revenue au plan gratuit. Elle reste en ligne.',
+    masque: TEXTE_MASQUE_CONSERVE,
+    sansPrelevement: "Rien n'est prélevé sans votre accord.",
+    invitation: 'Pour retrouver le plan payant, choisissez votre période depuis votre studio :',
+    action: 'Renouveler mon abonnement',
+    cloture: 'À bientôt,',
+    pied: "Vous recevez cet e-mail parce que l'abonnement payant de votre vitrine est terminé. C'est un message de service : il ne peut pas être désactivé.",
   },
   // E1 (D8) : relances de l'essai gratuit. Catégorie `relationnel` : chaque message porte un lien de désabonnement
   // (préférence `email_hebdo`) et l'en-tête List-Unsubscribe.
@@ -319,7 +361,35 @@ export interface EssaiConstatContent extends AbonnementEmailBase {
   periodeMois: number
 }
 
-export type AbonnementEmailContent = AbonnementRappelContent | PaiementConfirmeContent | EssaiConstatContent
+/** R1 : rappel pendant la grâce (J+1, J+4, dernier jour). `expireLe` et `graceJusquau` sont EXCLUSIFS. */
+export interface AbonnementGraceRappelContent extends AbonnementEmailBase {
+  type: 'abonnement_grace_rappel'
+  /** Fin de la période payée (EXCLUSIVE) : « Votre abonnement s'est terminé le {dernier jour payé} ». */
+  expireLe: Date
+  /** Fin de la période de grâce (EXCLUSIVE) : « jusqu'au {dernier jour de grâce} inclus ». */
+  graceJusquau: Date
+  /** Vrai pour le dernier jour de grâce (calculé à l'envoi : `n === grace_jours` courant). */
+  dernierJour: boolean
+  /** Période présélectionnée dans le lien de renouvellement (dernière période payée). */
+  periodeMois: number
+}
+
+/** R1 : constat de fin d'abonnement payé (vitrine revenue au plan gratuit). */
+export interface AbonnementConstatContent extends AbonnementEmailBase {
+  type: 'abonnement_constat'
+  /** Fin de la période de grâce (EXCLUSIVE) : « Votre période de grâce s'est terminée le {dernier jour de grâce} ». */
+  graceJusquau: Date
+  periodeMois: number
+  /** `abonnement.grace_jours = 0` : pas de période de grâce à nommer, la phrase d'introduction parle de la fin payée. */
+  sansGrace?: boolean
+}
+
+export type AbonnementEmailContent =
+  | AbonnementRappelContent
+  | PaiementConfirmeContent
+  | EssaiConstatContent
+  | AbonnementGraceRappelContent
+  | AbonnementConstatContent
 
 /** Socle des e-mails d'administration (A2) : `entite_type = 'utilisateur'`, l'occurrence est le numéro de journal. */
 interface AdminCompteEmailBase {
@@ -708,10 +778,65 @@ export function buildEssaiConstatEmail(content: EssaiConstatContent): EmailMessa
   return { to: content.destinataire, subject, text, html, attachments: [] }
 }
 
+/** R1 : rappel pendant la grâce, HTML et texte du même document. Message de service : pas de List-Unsubscribe. */
+export function buildAbonnementGraceRappelEmail(content: AbonnementGraceRappelContent): EmailMessage {
+  const t = TEXTES_NOTIFICATIONS.abonnementGrace
+  const lien = lienRenouvellement(content.siteUrl, content.periodeMois)
+  const intro = content.dernierJour
+    ? t.introDernierJour
+    : t.intro(dernierJourInclus(content.expireLe, content.fuseau), dernierJourInclus(content.graceJusquau, content.fuseau))
+  const { subject, text, html } = rendreEmail({
+    objet: content.dernierJour ? t.objetDernierJour : t.objet,
+    preheader: t.preheader,
+    siteUrl: content.siteUrl,
+    identite: { type: 'plateforme' },
+    salutation: salutation(content.prenom),
+    elements: [
+      { type: 'paragraphe', texte: intro },
+      { type: 'paragraphe', texte: t.conserve },
+      { type: 'paragraphe', texte: t.sansPrelevement },
+      { type: 'paragraphe', texte: t.invitation },
+      { type: 'bouton', libelle: t.action, url: lien, lignesTexte: [`${t.action} : ${lien}`] },
+    ],
+    cloture: t.cloture,
+    pied: [{ texte: t.pied }],
+  })
+  return { to: content.destinataire, subject, text, html, attachments: [] }
+}
+
+/** R1 : constat de fin d'abonnement payé, HTML et texte du même document. Message de service : pas de List-Unsubscribe. */
+export function buildAbonnementConstatEmail(content: AbonnementConstatContent): EmailMessage {
+  const t = TEXTES_NOTIFICATIONS.abonnementConstat
+  const lien = lienRenouvellement(content.siteUrl, content.periodeMois)
+  const date = dernierJourInclus(content.graceJusquau, content.fuseau)
+  const { subject, text, html } = rendreEmail({
+    objet: t.objet,
+    preheader: t.preheader,
+    siteUrl: content.siteUrl,
+    identite: { type: 'plateforme' },
+    salutation: salutation(content.prenom),
+    elements: [
+      { type: 'paragraphe', texte: content.sansGrace === true ? t.introSansGrace(date) : t.intro(date) },
+      { type: 'paragraphe', texte: t.retourGratuit },
+      { type: 'paragraphe', texte: t.masque },
+      { type: 'paragraphe', texte: t.sansPrelevement },
+      { type: 'paragraphe', texte: t.invitation },
+      { type: 'bouton', libelle: t.action, url: lien, lignesTexte: [`${t.action} : ${lien}`] },
+    ],
+    cloture: t.cloture,
+    pied: [{ texte: t.pied }],
+  })
+  return { to: content.destinataire, subject, text, html, attachments: [] }
+}
+
 export function buildAbonnementEmail(content: AbonnementEmailContent): EmailMessage {
   switch (content.type) {
     case 'abonnement_rappel':
       return buildAbonnementRappelEmail(content)
+    case 'abonnement_grace_rappel':
+      return buildAbonnementGraceRappelEmail(content)
+    case 'abonnement_constat':
+      return buildAbonnementConstatEmail(content)
     case 'abonnement_essai_constat':
       return buildEssaiConstatEmail(content)
     case 'paiement_confirme':

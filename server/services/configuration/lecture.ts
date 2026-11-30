@@ -13,12 +13,15 @@ import { ESSAI_CLE_CONFIG, ESSAI_DEFAUT, ESSAI_VERSION_CODE } from '../../../sha
 import type { ConfigEssai } from '../../../shared/essai'
 import { CAPACITES_PAYANTES, PLAN_IDS } from '../../../shared/plans'
 import type { PlanId } from '../../../shared/plans'
+import { RAPPELS_CLE_CONFIG, RAPPELS_DEFAUT, RAPPELS_VERSION_CODE } from '../../../shared/rappels-abonnement'
+import type { ConfigRappels } from '../../../shared/rappels-abonnement'
 import {
   schemaValeursEssai,
   schemaValeursFrais,
   schemaValeursMoyens,
   schemaValeursPlan,
   schemaValeursPrix,
+  schemaValeursRappels,
 } from '../../../shared/schemas/admin-versions'
 import type { ValeursPlan } from '../../../shared/schemas/admin-versions'
 import { FRAIS_PAIEMENT, MOYENS_PAIEMENT } from '../../config/paiements'
@@ -49,6 +52,8 @@ export interface InstantaneConfiguration {
   moyensActifs: ReadonlyMap<string, ReadonlySet<string>>
   /** E1 : valeurs de la version `essai` active (repli : `ESSAI_DEFAUT`, la v1 seedée). */
   essai: ConfigEssai
+  /** R1 : valeurs de la version `rappels` active (repli : `RAPPELS_DEFAUT`, la v1 seedée par la migration 0037). */
+  rappels: ConfigRappels
 }
 
 export interface ConfigPaiementsLue {
@@ -56,6 +61,11 @@ export interface ConfigPaiementsLue {
   frais: TableFrais
   prix: GrillePrix
   validee: boolean
+}
+
+/** Copie profonde du repli : l'appelant peut modifier le résultat sans toucher la constante partagée. */
+function rappelsDuCode(): ConfigRappels {
+  return { avantEcheanceJours: [...RAPPELS_DEFAUT.avantEcheanceJours], graceApresJours: [...RAPPELS_DEFAUT.graceApresJours] }
 }
 
 function planDuCode(plan: PlanId): ValeursPlan {
@@ -72,6 +82,7 @@ export function instantaneDuCode(): InstantaneConfiguration {
     frais: FRAIS_PAIEMENT,
     moyensActifs: new Map(),
     essai: { ...ESSAI_DEFAUT },
+    rappels: rappelsDuCode(),
   }
 }
 
@@ -93,6 +104,7 @@ export function construireInstantane(lignes: readonly LigneVersionActive[]): Ins
   for (const [fournisseur, methodes] of Object.entries(FRAIS_PAIEMENT)) frais[fournisseur] = { ...methodes }
   const moyensActifs = new Map<string, ReadonlySet<string>>()
   let essai = instantane.essai
+  let rappels = instantane.rappels
 
   for (const ligne of lignes) {
     if (ligne.categorie === VERSION_CATEGORIE_PAR_TYPE.plans) {
@@ -132,9 +144,16 @@ export function construireInstantane(lignes: readonly LigneVersionActive[]): Ins
         continue
       }
       essai = valeurs.data
+    } else if (ligne.categorie === VERSION_CATEGORIE_PAR_TYPE.rappels) {
+      const valeurs = schemaValeursRappels.safeParse(ligne.valeurs)
+      if (!valeurs.success || ligne.cle !== RAPPELS_CLE_CONFIG) {
+        signaler('rappels', ligne.categorie)
+        continue
+      }
+      rappels = valeurs.data
     }
   }
-  return { plans, grille, prixValideeLe, frais: frais as TableFrais, moyensActifs, essai }
+  return { plans, grille, prixValideeLe, frais: frais as TableFrais, moyensActifs, essai, rappels }
 }
 
 /** Applique les drapeaux `actif` d'une version de moyens au catalogue du code (un moyen ne se crée pas, D-A5-08). */
@@ -247,6 +266,7 @@ function versionDuCode(categorie: VersionCategorie, cle: string, instantane: Ins
     return frais === undefined ? null : repli(frais)
   }
   if (categorie === 'essai') return cle === ESSAI_CLE_CONFIG ? repli(instantane.essai) : null
+  if (categorie === 'rappels') return cle === RAPPELS_CLE_CONFIG ? repli(instantane.rappels) : null
   const actifs = instantane.moyensActifs.get(cle)
   return repli({ actifs: actifs === undefined ? MOYENS_PAIEMENT.filter((m) => m.fournisseur === cle && m.actif).map((m) => m.id) : [...actifs] })
 }
@@ -387,5 +407,56 @@ export async function lireConfigEssai(options: OptionsLecture = {}): Promise<Con
   } catch {
     console.error({ configuration: 'lecture_impossible' })
     return configEssaiDuCode()
+  }
+}
+
+export interface ConfigRappelsLue extends ConfigRappels {
+  /** Identifiant de la version lue ; `RAPPELS_VERSION_CODE` ('code') quand la valeur vient du code (repli). */
+  versionId: string
+  /** Alias des valeurs seules (forme commune des versions lues). */
+  valeurs: ConfigRappels
+}
+
+function configRappelsDuCode(): ConfigRappelsLue {
+  return { ...rappelsDuCode(), versionId: RAPPELS_VERSION_CODE, valeurs: rappelsDuCode() }
+}
+
+/**
+ * Calendrier des rappels d'abonnement (R1 D1, version A5 `rappels`, clé `abonnement`). NE LÈVE JAMAIS : ligne absente,
+ * invalide (revalidée par le schéma strict, journal sans valeur) ou base illisible = `RAPPELS_DEFAUT` avec
+ * `versionId = 'code'` (les e-mails de service doivent continuer de partir). Sans `sansCache` : l'instantané de 5 s
+ * (`versionId` vaut 'code', l'identifiant n'est pas conservé en mémoire) ; avec : relue en base (`lecteur` = transaction).
+ */
+export async function lireCalendrierRappels(options: OptionsLecture = {}): Promise<ConfigRappelsLue> {
+  try {
+    if (options.sansCache !== true) {
+      await assurerInstantane()
+      const { avantEcheanceJours, graceApresJours } = instantaneCache().rappels
+      return {
+        avantEcheanceJours: [...avantEcheanceJours],
+        graceApresJours: [...graceApresJours],
+        versionId: RAPPELS_VERSION_CODE,
+        valeurs: { avantEcheanceJours: [...avantEcheanceJours], graceApresJours: [...graceApresJours] },
+      }
+    }
+    const [ligne] = await (options.lecteur ?? db)
+      .select({ id: configurationVersions.id, valeurs: configurationVersions.valeurs })
+      .from(configurationVersions)
+      .where(and(
+        eq(configurationVersions.categorie, VERSION_CATEGORIE_PAR_TYPE.rappels),
+        eq(configurationVersions.cle, RAPPELS_CLE_CONFIG),
+        eq(configurationVersions.statut, 'active'),
+      ))
+      .limit(1)
+    if (ligne === undefined) return configRappelsDuCode()
+    const valeurs = schemaValeursRappels.safeParse(ligne.valeurs)
+    if (!valeurs.success) {
+      signaler('rappels', VERSION_CATEGORIE_PAR_TYPE.rappels)
+      return configRappelsDuCode()
+    }
+    return { ...valeurs.data, versionId: ligne.id, valeurs: valeurs.data }
+  } catch {
+    console.error({ configuration: 'lecture_impossible' })
+    return configRappelsDuCode()
   }
 }
