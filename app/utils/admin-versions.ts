@@ -439,8 +439,8 @@ export const DEFINITIONS_LISTE_RAPPELS: Record<ListeRappels, DefinitionListeRapp
     decroissant: false,
     libelleLigne: 'Jour de grâce',
     legende: 'Jours de grâce',
-    aide: `Jours après l’échéance, du plus proche au plus éloigné. Le dernier jour de la grâce reçoit toujours un rappel. ${AIDE_LIMITES_RAPPELS}`,
-    vide: 'Seul le dernier jour de grâce reçoit un rappel.',
+    aide: `Jours après l’échéance, du plus proche au plus éloigné. Pour une grâce de 2 jours ou plus, le dernier jour de la grâce reçoit toujours un rappel. ${AIDE_LIMITES_RAPPELS}`,
+    vide: 'Aucun rappel pendant la grâce, hormis le dernier jour pour une grâce de 2 jours ou plus.',
   },
 }
 
@@ -546,7 +546,7 @@ const libelleJoursApres = (n: number): string => `J+${n}`
 export function apercuGrace(graceApresJours: readonly number[], graceJours: number): string {
   const jours = `${graceJours} ${graceJours > 1 ? 'jours' : 'jour'}`
   const paliers = paliersGraceEffectifs(graceApresJours, graceJours)
-  if (paliers.length === 0) return `Avec une grâce de ${jours} : aucun rappel pendant la grâce, puis e-mail de fin de grâce le lendemain de l’échéance.`
+  if (paliers.length === 0) return `Avec une grâce de ${jours} : aucun rappel de grâce, e-mail de fin le lendemain du dernier jour.`
   return `Avec une grâce de ${jours} : ${paliers.map(libelleJoursApres).join(', ')}, puis e-mail de fin de grâce le lendemain.`
 }
 

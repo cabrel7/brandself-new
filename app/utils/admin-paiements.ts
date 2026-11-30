@@ -145,6 +145,7 @@ const MESSAGES_ERREUR: Partial<Record<ErrorCode, string>> = {
   REAUTH_REQUISE: 'Saisissez le code de confirmation reçu par e-mail.',
   REAUTH_INVALIDE: 'Code invalide ou expiré. Demandez-en un nouveau.',
   PAIEMENT_OUVERT: 'Cet utilisateur a déjà un paiement en cours. Attendez son issue ou revérifiez-le.',
+  ABONNEMENT_ECHU: 'Cet abonnement est échu et sa période de grâce est terminée : un rappel n’est plus possible.',
   DEJA_PAYE: 'Ce paiement est déjà réussi : rien à marquer.',
   REVERIFICATION_REQUISE: 'Revérifiez d’abord ce paiement auprès de K-PAY (moins de 30 minutes) avant de le marquer comme payé.',
   RAPPEL_RECENT: 'Un rappel a déjà été envoyé à cet abonné ces dernières 24 heures.',
