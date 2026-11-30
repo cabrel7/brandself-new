@@ -1,5 +1,5 @@
 // A3 (D-A3-07, D-A3-14) : onglets d'abonnements et rappel manuel « envoyer maintenant ».
-import { and, asc, count, desc, eq, gt, like, lte, ne, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, like, lte, ne, sql } from 'drizzle-orm'
 import { ADMIN_ACTIONS, ADMIN_CIBLES } from '../../../shared/admin'
 import { ABONNEMENT_ONGLETS } from '../../../shared/admin-paiements'
 import type { AbonnementOnglet } from '../../../shared/admin-paiements'
@@ -10,6 +10,7 @@ import {
   ADMIN_RAPPEL_INTERVALLE_HEURES,
 } from '../../../shared/limites'
 import { ABONNEMENT_GRACE_JOURS } from '../../../shared/plans'
+import { RAPPEL_GRACE_EMAIL_TYPE } from '../../../shared/rappels-abonnement'
 import type { EtatAbonnement } from '../../../shared/plans'
 import type { ListeAbonnementsQuery, RappelAbonnement } from '../../../shared/schemas/admin-paiements'
 import { HEURE_MS, JOUR_MS } from '../../../shared/temps'
@@ -21,10 +22,12 @@ import {
   construireOccurrenceRappelManuel,
 } from '../notifications/pertinence'
 import { lireGraceJours, resoudrePlanEffectif } from '../plans'
+import { ajouterJoursLocaux } from '../plans-regles'
 import { enregistrer } from './audit'
 import type { ActeurAdmin } from './paiements-journal'
 
 const ORIGINE_ESSAI = 'essai'
+const TYPE_RAPPEL_ABONNEMENT = 'abonnement_rappel'
 
 /** Fenêtre d'un onglet : `expire_le > apres` ET `expire_le <= jusqua`. */
 export interface FenetreOnglet {
@@ -146,9 +149,13 @@ export async function listerAbonnements(query: ListeAbonnementsQuery, now: Date 
 }
 
 /**
- * Rappel « envoyer maintenant » (D-A3-07) : une ligne d'outbox `abonnement_rappel`, occurrence `MANUEL:<ISO>`, catégorie
- * `transactionnel`. Un par abonnement et par `ADMIN_RAPPEL_INTERVALLE_HEURES` heures, vérifié SOUS verrou consultatif
- * (deux demandes simultanées : une seule ligne). Refusé si l'abonnement est échu. Le jour restant est calculé à l'envoi.
+ * Rappel « envoyer maintenant » (D-A3-07) : une ligne d'outbox, occurrence `MANUEL:<ISO>`, catégorie `transactionnel`.
+ *  - abonnement non échu : `abonnement_rappel` (le jour restant est calculé à l'envoi) ;
+ *  - R1, abonnement échu mais encore EN GRÂCE (`now < expire_le + grace_jours`, jours civils locaux) : `abonnement_grace_rappel`
+ *    (le jour de grâce, le dernier jour et la date de fin sont calculés à l'envoi) ;
+ *  - au-delà de la grâce, ou essai échu (un essai n'a pas de grâce) : 409 `ABONNEMENT_ECHU`, rien n'est posé.
+ * Un par abonnement et par `ADMIN_RAPPEL_INTERVALLE_HEURES` heures, TOUS types de rappel manuel confondus, vérifié SOUS
+ * verrou consultatif (deux demandes simultanées : une seule ligne).
  */
 export async function rappelerAbonnement(
   acteur: ActeurAdmin,
@@ -159,18 +166,24 @@ export async function rappelerAbonnement(
   await db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`rappel-admin:${abonnementId}`}, 0))`)
     const [abonnement] = await tx
-      .select({ id: abonnements.id, expireLe: abonnements.expireLe })
+      .select({ id: abonnements.id, expireLe: abonnements.expireLe, origine: abonnements.origine, fuseau: users.fuseau })
       .from(abonnements)
+      .innerJoin(users, eq(users.id, abonnements.userId))
       .where(eq(abonnements.id, abonnementId))
     if (abonnement === undefined) throw new NotFoundError('ABONNEMENT_INTROUVABLE')
-    if (abonnement.expireLe.getTime() <= now.getTime()) throw new ConflictError('ABONNEMENT_ECHU')
+    const echu = abonnement.expireLe.getTime() <= now.getTime()
+    if (echu) {
+      const graceJusquau = ajouterJoursLocaux(abonnement.expireLe, await lireGraceJours(), abonnement.fuseau)
+      if (abonnement.origine === ORIGINE_ESSAI || now.getTime() >= graceJusquau.getTime()) throw new ConflictError('ABONNEMENT_ECHU')
+    }
+    const type = echu ? RAPPEL_GRACE_EMAIL_TYPE : TYPE_RAPPEL_ABONNEMENT
 
     const depuis = new Date(now.getTime() - ADMIN_RAPPEL_INTERVALLE_HEURES * HEURE_MS)
     const [recent] = await tx
       .select({ id: emailsTransactionnels.id })
       .from(emailsTransactionnels)
       .where(and(
-        eq(emailsTransactionnels.type, 'abonnement_rappel'),
+        inArray(emailsTransactionnels.type, [TYPE_RAPPEL_ABONNEMENT, RAPPEL_GRACE_EMAIL_TYPE]),
         eq(emailsTransactionnels.entiteType, 'abonnement'),
         eq(emailsTransactionnels.entiteId, abonnement.id),
         like(emailsTransactionnels.occurrence, `${OCCURRENCE_RAPPEL_MANUEL_PREFIXE}%`),
@@ -182,7 +195,7 @@ export async function rappelerAbonnement(
     const creees = await insertScheduledEmailEvents(tx, [{
       entiteType: 'abonnement',
       entiteId: abonnement.id,
-      type: 'abonnement_rappel',
+      type,
       occurrence: construireOccurrenceRappelManuel(now),
       prochaineTentative: now,
       categorie: 'transactionnel',

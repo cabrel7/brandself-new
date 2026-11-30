@@ -59,6 +59,7 @@ import {
   evaluerPertinence,
   finGraceEffective,
   joursRappelManuel,
+  situationGraceManuelle,
 } from './notifications/pertinence'
 import { getCompteursResume } from './statistiques'
 
@@ -767,6 +768,11 @@ async function chargerFaitsAbonnementGrace(abonnementId: string) {
   return result
 }
 
+/** Accès au plan payant OFFERT (`offert`, `admin`) : les e-mails de grâce et de fin n'écrivent pas « abonnement payant ». */
+function estOrigineOfferte(origine: string): boolean {
+  return origine === 'offert' || origine === 'admin'
+}
+
 /** Dernière période payée présélectionnée dans le lien de renouvellement (repli : la plus courte). */
 function periodeRenouvellement(derniere: number | null): PeriodeMois {
   return derniere !== null && estPeriodeMois(derniere) ? derniere : PERIODES_MOIS[0]
@@ -792,7 +798,12 @@ async function prepareRappelGrace(row: EmailOutboxRow, now: Date): Promise<Prepa
   }, now)
   if (code !== null) return { annule: code }
   const rappel = analyserOccurrenceGrace(row.occurrence)
-  if (!result || destinataire === null || rappel === null) return { annule: 'ENTITE_INTROUVABLE' }
+  // Rappel manuel de l'administrateur (`MANUEL:…`) : pas de palier, le jour de grâce se calcule à l'envoi.
+  const manuel = rappel === null && analyserOccurrenceRappelManuel(row.occurrence) !== null
+  if (!result || destinataire === null || (rappel === null && !manuel)) return { annule: 'ENTITE_INTROUVABLE' }
+  const dernierJour = rappel === null
+    ? situationGraceManuelle(result.expireLe, now, graceJours, fuseau).dernierJour
+    : rappel.jours === graceJours
   return {
     contenu: {
       type: RAPPEL_GRACE_EMAIL_TYPE,
@@ -805,8 +816,9 @@ async function prepareRappelGrace(row: EmailOutboxRow, now: Date): Promise<Prepa
       expireLe: result.expireLe,
       // Fin de grâce telle qu'écrite : minuit qui suit le dernier jour de grâce effectif (« jusqu'au X inclus »).
       graceJusquau: finGraceEffective(result.expireLe, graceJours, fuseau),
-      dernierJour: rappel.jours === graceJours,
+      dernierJour,
       periodeMois: periodeRenouvellement(result.dernierePeriode),
+      ...(estOrigineOfferte(result.origine) ? { offert: true } : {}),
     },
   }
 }
@@ -839,6 +851,7 @@ async function prepareConstatAbonnement(row: EmailOutboxRow, now: Date): Promise
       graceJusquau: finGraceEffective(result.expireLe, graceJours, fuseau),
       periodeMois: periodeRenouvellement(result.dernierePeriode),
       ...(graceJours === 0 ? { sansGrace: true } : {}),
+      ...(estOrigineOfferte(result.origine) ? { offert: true } : {}),
     },
   }
 }

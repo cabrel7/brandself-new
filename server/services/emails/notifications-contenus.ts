@@ -139,6 +139,17 @@ export const TEXTES_NOTIFICATIONS = {
     action: 'Renouveler mon abonnement',
     cloture: 'À bientôt,',
     pied: "Vous recevez cet e-mail parce que l'abonnement payant de votre vitrine est arrivé à échéance. C'est un message de service : il ne peut pas être désactivé.",
+    // Accès au plan payant OFFERT (origines `offert` et `admin`) : jamais « abonnement payant ». Mêmes autres phrases.
+    offert: {
+      objet: 'Votre accès au plan payant est arrivé à son terme',
+      intro: (dateFinOfferte: string, dateFinGrace: string) =>
+        `L'accès au plan payant qui vous avait été offert s'est terminé le ${dateFinOfferte}. Votre vitrine garde tout ce qu'elle propose jusqu'au ${dateFinGrace} inclus : c'est votre période de grâce.`,
+      conserve:
+        "Rien n'est supprimé : ce qui dépasse les limites du plan gratuit ne sera plus visible sur votre vitrine, mais vos services, réalisations et témoignages restent enregistrés et réapparaissent dès que vous passez au plan payant.",
+      invitation: "Pour garder votre vitrine telle qu'elle est, choisissez le plan payant depuis votre studio :",
+      action: 'Choisir le plan payant',
+      pied: "Vous recevez cet e-mail parce que l'accès au plan payant de votre vitrine, qui vous avait été offert, est arrivé à son terme. C'est un message de service : il ne peut pas être désactivé.",
+    },
   },
   // R1 : constat de fin d'abonnement payé (lendemain de la fin de la grâce, 9 h locale). Message de service.
   abonnementConstat: {
@@ -154,6 +165,15 @@ export const TEXTES_NOTIFICATIONS = {
     action: 'Renouveler mon abonnement',
     cloture: 'À bientôt,',
     pied: "Vous recevez cet e-mail parce que l'abonnement payant de votre vitrine est terminé. C'est un message de service : il ne peut pas être désactivé.",
+    // Accès au plan payant OFFERT (origines `offert` et `admin`).
+    offert: {
+      objet: 'Votre accès au plan payant est terminé',
+      intro: (dateFinGrace: string) =>
+        `Votre période de grâce s'est terminée le ${dateFinGrace} : l'accès au plan payant qui vous avait été offert est terminé.`,
+      introSansGrace: (dateFinOfferte: string) => `L'accès au plan payant qui vous avait été offert s'est terminé le ${dateFinOfferte}.`,
+      action: 'Choisir le plan payant',
+      pied: "Vous recevez cet e-mail parce que l'accès au plan payant de votre vitrine, qui vous avait été offert, est terminé. C'est un message de service : il ne peut pas être désactivé.",
+    },
   },
   // E1 (D8) : relances de l'essai gratuit. Catégorie `relationnel` : chaque message porte un lien de désabonnement
   // (préférence `email_hebdo`) et l'en-tête List-Unsubscribe.
@@ -372,6 +392,8 @@ export interface AbonnementGraceRappelContent extends AbonnementEmailBase {
   dernierJour: boolean
   /** Période présélectionnée dans le lien de renouvellement (dernière période payée). */
   periodeMois: number
+  /** Accès OFFERT (`origine` `offert` ou `admin`) : textes sans « abonnement payant ». Absent : abonnement payé. */
+  offert?: boolean
 }
 
 /** R1 : constat de fin d'abonnement payé (vitrine revenue au plan gratuit). */
@@ -382,6 +404,8 @@ export interface AbonnementConstatContent extends AbonnementEmailBase {
   periodeMois: number
   /** `abonnement.grace_jours = 0` : pas de période de grâce à nommer, la phrase d'introduction parle de la fin payée. */
   sansGrace?: boolean
+  /** Accès OFFERT (`origine` `offert` ou `admin`) : textes sans « abonnement payant ». Absent : abonnement payé. */
+  offert?: boolean
 }
 
 export type AbonnementEmailContent =
@@ -780,7 +804,9 @@ export function buildEssaiConstatEmail(content: EssaiConstatContent): EmailMessa
 
 /** R1 : rappel pendant la grâce, HTML et texte du même document. Message de service : pas de List-Unsubscribe. */
 export function buildAbonnementGraceRappelEmail(content: AbonnementGraceRappelContent): EmailMessage {
-  const t = TEXTES_NOTIFICATIONS.abonnementGrace
+  const base = TEXTES_NOTIFICATIONS.abonnementGrace
+  // Accès offert : les phrases propres à l'origine remplacent celles de l'abonnement payé, les autres sont communes.
+  const t = content.offert === true ? { ...base, ...base.offert } : base
   const lien = lienRenouvellement(content.siteUrl, content.periodeMois)
   const intro = content.dernierJour
     ? t.introDernierJour
@@ -806,7 +832,8 @@ export function buildAbonnementGraceRappelEmail(content: AbonnementGraceRappelCo
 
 /** R1 : constat de fin d'abonnement payé, HTML et texte du même document. Message de service : pas de List-Unsubscribe. */
 export function buildAbonnementConstatEmail(content: AbonnementConstatContent): EmailMessage {
-  const t = TEXTES_NOTIFICATIONS.abonnementConstat
+  const base = TEXTES_NOTIFICATIONS.abonnementConstat
+  const t = content.offert === true ? { ...base, ...base.offert } : base
   const lien = lienRenouvellement(content.siteUrl, content.periodeMois)
   const date = dernierJourInclus(content.graceJusquau, content.fuseau)
   const { subject, text, html } = rendreEmail({

@@ -98,7 +98,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   REVERIFICATION_REQUISE: 'Vérifiez d’abord ce paiement auprès du fournisseur.',
   RAPPEL_RECENT: 'Un rappel a déjà été envoyé récemment.',
   ABONNEMENT_INTROUVABLE: 'Cet abonnement est introuvable.',
-  ABONNEMENT_ECHU: 'Cet abonnement est échu : un rappel n’est plus possible.',
+  ABONNEMENT_ECHU: 'Cet abonnement est échu et sa période de grâce est terminée : un rappel n’est plus possible.',
   EXPORT_TROP_GRAND: 'Cet export dépasse la taille autorisée : réduisez la période.',
   // A4 : supervision et réglages. `INSCRIPTIONS_FERMEES` reste neutre : il ne dit rien d'une adresse en particulier.
   MAINTENANCE: 'Le service est en maintenance. Réessayez dans quelques minutes.',

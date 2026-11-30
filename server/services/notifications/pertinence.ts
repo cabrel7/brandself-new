@@ -494,16 +494,22 @@ function pertinenceEssaiConstat(entree: EntreeEssaiConstat, now: Date): CodeAnnu
  * R1 : rappel de grâce `G{n}`. Revalidé à l'envoi avec les faits COURANTS : renouvelé ou prolongé (échéance différente :
  * `ABONNEMENT_RENOUVELE`), devenu un essai, palier au-delà de la grâce courante (réglage réduit depuis la pose), grâce
  * terminée, ou rattrapage de 6 h dépassé (`RAPPEL_PERIME`). E-mail de service : aucun plafond relationnel.
+ * Le rappel manuel de l'administrateur (`MANUEL:…`) suit les mêmes contrôles, sans palier.
  */
 function pertinenceRappelGrace(entree: EntreeRappelGrace, now: Date, reglages: ReglagesPertinence): CodeAnnulation | null {
   const { abonnement } = entree
   if (abonnement === null) return 'ENTITE_INTROUVABLE'
-  const rappel = analyserOccurrenceGrace(entree.occurrence)
-  if (rappel === null) return 'RAPPEL_PERIME'
-  if (rappel.expireLe.getTime() !== abonnement.expireLe.getTime()) return 'ABONNEMENT_RENOUVELE'
+  // Rappel MANUEL de l'administrateur (`MANUEL:<ISO de la demande>`, A3) : la clé ne porte pas l'échéance. Il n'est posé que
+  // pour un abonnement échu : une échéance désormais dans le futur signifie « renouvelé depuis la demande ».
+  const manuel = analyserOccurrenceRappelManuel(entree.occurrence) !== null
+  const rappel = manuel ? null : analyserOccurrenceGrace(entree.occurrence)
+  if (!manuel && rappel === null) return 'RAPPEL_PERIME'
+  if (manuel ? now.getTime() < abonnement.expireLe.getTime() : rappel?.expireLe.getTime() !== abonnement.expireLe.getTime()) {
+    return 'ABONNEMENT_RENOUVELE'
+  }
   if (abonnement.origine === ORIGINE_ESSAI) return 'RAPPEL_PERIME'
   const graceJusquau = graceJusquauDe(abonnement.expireLe, abonnement.graceJours, abonnement.fuseau)
-  if (rappel.jours > abonnement.graceJours || now.getTime() >= graceJusquau.getTime()) return 'RAPPEL_PERIME'
+  if ((rappel !== null && rappel.jours > abonnement.graceJours) || now.getTime() >= graceJusquau.getTime()) return 'RAPPEL_PERIME'
   if (apresRattrapage(entree.createdAt, now, reglages.abonnementRattrapageHeures)) return 'RAPPEL_PERIME'
   if (!abonnement.destinataire) return 'DESTINATAIRE_ABSENT'
   return null
@@ -527,6 +533,19 @@ function pertinenceConstatAbonnement(entree: EntreeConstatAbonnement, now: Date)
   if (now.getTime() > prevu.getTime() + CONSTAT_ABONNEMENT_PEREMPTION_JOURS * JOUR_MS) return 'RAPPEL_PERIME'
   if (!abonnement.destinataire) return 'DESTINATAIRE_ABSENT'
   return null
+}
+
+/**
+ * Rappel de grâce MANUEL (A3 pendant la grâce) : jours calendaires locaux depuis le dernier jour payé `D` (1 = le lendemain
+ * de la fin de la période payée ; 0 possible si l'échéance tombe avant 9 h), et vrai si c'est le dernier jour de grâce
+ * effectif ou après. Calculé à l'ENVOI. `graceJours >= 1`. PURE.
+ */
+export function situationGraceManuelle(expireLe: Date, now: Date, graceJours: number, fuseau: string): { jours: number, dernierJour: boolean } {
+  const zone = normaliserFuseau(fuseau)
+  const dernierJourPaye = Temporal.Instant.fromEpochMilliseconds(expireLe.getTime() - 1).toZonedDateTimeISO(zone).toPlainDate()
+  const aujourdhui = Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO(zone).toPlainDate()
+  const jours = Math.max(0, dernierJourPaye.until(aujourdhui, { largestUnit: 'days' }).days)
+  return { jours, dernierJour: graceJours >= 1 && jours >= dernierJourGraceEffectif(expireLe, graceJours, zone) }
 }
 
 export function evaluerPertinence(
