@@ -70,13 +70,14 @@ describe('fenêtre d’envoi et idempotence (CA71)', () => {
     expect(await rappels()).toEqual([`J7:${ISO}`])
   })
 
-  it('should return the counter `rappelsAbonnement` next to the S9 counters, which keep working (CA77)', async () => {
+  it('should return the counter `rappelsAbonnement` next to the S9 counters, which keep working, and the two R1 counters at zero (CA77)', async () => {
     await abonne()
 
     const resultat = await planifier('2026-11-26T08:00:00.000Z')
 
-    expect(Object.keys(resultat).sort()).toEqual(['fuseauxInvalides', 'rappelsAbonnement', 'rappelsJour', 'resumes'])
-    expect(resultat).toMatchObject({ resumes: 0, rappelsJour: 0, rappelsAbonnement: 1, fuseauxInvalides: 0 })
+    // R1 : `rappelsGrace` et `constatsAbonnement` s'ajoutent (rappels pendant la grâce, constat de fin d'abonnement payé).
+    expect(Object.keys(resultat).sort()).toEqual(['constatsAbonnement', 'fuseauxInvalides', 'rappelsAbonnement', 'rappelsGrace', 'rappelsJour', 'resumes'])
+    expect(resultat).toMatchObject({ resumes: 0, rappelsJour: 0, rappelsAbonnement: 1, rappelsGrace: 0, constatsAbonnement: 0, fuseauxInvalides: 0 })
   })
 })
 

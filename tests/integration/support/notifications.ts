@@ -91,7 +91,7 @@ export async function lireOutboxParId(id: string): Promise<OutboxRow> {
 export interface OutboxSeed {
   id?: string
   type: TransactionalEmailType
-  entiteType: 'reservation' | 'demande' | 'message' | 'utilisateur'
+  entiteType: 'reservation' | 'demande' | 'message' | 'utilisateur' | 'abonnement'
   entiteId: string
   occurrence?: string
   categorie?: EmailCategorie

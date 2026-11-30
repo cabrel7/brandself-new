@@ -291,6 +291,25 @@ function casRappelEssai(fuseau: Fuseau): Cas[] {
   ]
 }
 
+const GRACE_JUSQUAU = new Date('2026-08-07T23:00:00.000Z')
+
+/** R1 : rappel pendant la grâce (e-mail de service, HTML et texte) : jour ordinaire et dernier jour. */
+function casGraceRappel(fuseau: Fuseau): Cas[] {
+  const base = { type: 'abonnement_grace_rappel' as const, expireLe: EXPIRE_LE, graceJusquau: GRACE_JUSQUAU, periodeMois: 3 }
+  return [
+    { label: 'jour ordinaire, avec prénom', contenu: { ...baseAbonnement(fuseau), ...base, dernierJour: false } },
+    { label: 'dernier jour, sans prénom', contenu: { ...baseAbonnement(fuseau, ''), ...base, dernierJour: true } },
+  ]
+}
+
+/** R1 : constat de fin d'abonnement payé (e-mail de service, HTML et texte). */
+function casConstatAbonnement(fuseau: Fuseau): Cas[] {
+  return [
+    { label: 'avec prénom', contenu: { ...baseAbonnement(fuseau), type: 'abonnement_constat', graceJusquau: GRACE_JUSQUAU, periodeMois: 3 } },
+    { label: 'sans prénom', contenu: { ...baseAbonnement(fuseau, ''), type: 'abonnement_constat', graceJusquau: GRACE_JUSQUAU, periodeMois: 1 } },
+  ]
+}
+
 const CAS_PAR_TYPE: Record<TransactionalEmailType, (fuseau: Fuseau) => Cas[]> = {
   reservation_visiteur_recue: (f) => casReservation('reservation_visiteur_recue', f),
   reservation_visiteur_confirmee: (f) => casReservation('reservation_visiteur_confirmee', f),
@@ -315,6 +334,9 @@ const CAS_PAR_TYPE: Record<TransactionalEmailType, (fuseau: Fuseau) => Cas[]> = 
   abonnement_essai_statistiques: casEssaiStatistiques,
   // E1 : constat de fin d'essai (e-mail de service : aucun désabonnement).
   abonnement_essai_constat: casEssaiConstat,
+  // R1 : rappels de grâce et constat de fin d'abonnement payé (e-mails de service).
+  abonnement_grace_rappel: casGraceRappel,
+  abonnement_constat: casConstatAbonnement,
 }
 
 /** Rend visibles les espaces insécables d'Intl (sinon invisibles dans un diff) ; l'échappement est réversible. */
@@ -385,7 +407,7 @@ describe('e-mails : caractérisation du contenu actuel (texte seul)', () => {
     await expect(decrireHtml('abonnement_rappel', casRappelEssai)).toMatchFileSnapshot('./__snapshots__/emails/abonnement_rappel_essai.html')
   })
 
-  it.each(['abonnement_essai_services', 'abonnement_essai_statistiques', 'abonnement_essai_constat'] as const)('should keep the exact HTML of %s', async (type) => {
+  it.each(['abonnement_essai_services', 'abonnement_essai_statistiques', 'abonnement_essai_constat', 'abonnement_grace_rappel', 'abonnement_constat'] as const)('should keep the exact HTML of %s', async (type) => {
     await expect(decrireHtml(type, CAS_PAR_TYPE[type])).toMatchFileSnapshot(`./__snapshots__/emails/${type}.html`)
   })
 

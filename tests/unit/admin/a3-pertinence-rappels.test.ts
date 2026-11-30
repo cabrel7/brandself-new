@@ -65,7 +65,8 @@ describe('rappels automatiques J-7, J-3, J0 : non-régression (R10)', () => {
   })
 
   it.each([
-    ['J5:2026-12-03T23:00:00.000Z', 'un nombre de jours inconnu'],
+    ['J31:2026-12-03T23:00:00.000Z', 'un nombre de jours hors de 0 à 30 (R1 : tout entier de 0 à 30 est admis)'],
+    ['J07:2026-12-03T23:00:00.000Z', 'des jours avec un zéro initial'],
     ['J7:2026-12-03', 'une date sans heure'],
     ['J7:2026-12-03T23:00:00Z', 'une date sans millisecondes'],
     ['J7:2026-12-04T00:00:00.000+01:00', 'un fuseau explicite'],
