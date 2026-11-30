@@ -104,6 +104,43 @@ function dateAccessible(iso: string, fuseau: string): string {
   }).format(new Date(`${locale}T12:00:00.000Z`))
 }
 
+// Source unique du calcul de mois : « YYYY-MM » de la date locale (fuseau de la vitrine).
+function moisLocal(value: string | Date, fuseau: string): string {
+  return dateLocale(value, fuseau).slice(0, 7)
+}
+
+function ecartEnMois(depuis: string, vers: string): number {
+  const [anneeDepuis = 0, moisDepuis = 0] = depuis.split('-').map(Number)
+  const [anneeVers = 0, moisVers = 0] = vers.split('-').map(Number)
+  return (anneeVers - anneeDepuis) * 12 + (moisVers - moisDepuis)
+}
+
+// Même libellé que le titre du calendrier : « Décembre 2026 ».
+function libelleMois(mois: string): string {
+  const [annee = 0, numero = 1] = mois.split('-').map(Number)
+  const texte = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(annee, numero - 1, 1)))
+  return texte.charAt(0).toLocaleUpperCase('fr-FR') + texte.slice(1)
+}
+
+// Le calendrier s'ouvre sur le mois courant (fuseau de la vitrine) : le dernier jour du mois,
+// il n'a plus de créneau. Avance de `nombre` mois via le bouton « Mois suivant » de l'en-tête
+// (le 1er dans le DOM ; l'état vide en propose un second, de même nom).
+async function avancerDeMois(page: Page, moisDepart: string, nombre: number): Promise<void> {
+  const [annee = 0, numero = 1] = moisDepart.split('-').map(Number)
+  const suivant = page.getByRole('button', { name: 'Mois suivant', exact: true }).first()
+  for (let i = 1; i <= nombre; i += 1) {
+    const mois = new Date(Date.UTC(annee, numero - 1 + i, 1)).toISOString().slice(0, 7)
+    await suivant.click()
+    await expect(page.getByRole('heading', { level: 3, name: libelleMois(mois) })).toBeVisible()
+  }
+}
+
+async function ouvrirMoisDuCreneau(page: Page, creneau: { debut: string }, fuseau: string): Promise<void> {
+  const ecart = ecartEnMois(moisLocal(new Date(), fuseau), moisLocal(creneau.debut, fuseau))
+  await avancerDeMois(page, moisLocal(new Date(), fuseau), Math.max(ecart, 0))
+}
+
 function contactUnique(libelle: string): ContactPublic {
   const identifiant = randomUUID().replaceAll('-', '')
   const chiffres = (BigInt(`0x${identifiant.slice(0, 12)}`) % 100_000_000n).toString().padStart(8, '0')
@@ -290,6 +327,7 @@ test('un visiteur passe par /agenda, choisit service, jour et heure, confirme vi
   await page.getByRole('option').filter({ hasText: service.titre }).first().click()
   await expect(selecteurService).toContainText(service.titre)
 
+  await ouvrirMoisDuCreneau(page, creneau, reponse.fuseau)
   const jour = page.getByRole('button', { name: dateAccessible(creneau.debut, reponse.fuseau) })
   await jour.click()
   await expect(jour).toHaveAttribute('aria-pressed', 'true')
@@ -452,9 +490,17 @@ test('la nav publique mène vers /agenda et le GET /reserver sans paramètres re
 
   // CA21 : recharger l'agenda avec un service ne casse pas la page ; les jours passés
   // du mois courant sont grisés et ne sont pas cliquables.
-  const { service } = await chargerReservation(request)
+  const { service, reponse } = await chargerReservation(request)
   await page.goto(`/${USERNAME_DEMO}/agenda?service=${service.slug}`)
   await expect(page.getByRole('heading', { level: 1, name: 'Agenda' })).toBeVisible()
+  // Le dernier jour du mois, le mois courant est vide (« Aucun créneau en … », sans bouton Continuer) :
+  // on ouvre alors le premier mois qui porte un créneau.
+  const moisCourant = moisLocal(new Date(), reponse.fuseau)
+  const premier = reponse.creneaux[0]
+  if (!premier) throw new Error('Aucun créneau pour le scénario CA21.')
+  if (!reponse.creneaux.some(creneau => moisLocal(creneau.debut, reponse.fuseau) === moisCourant)) {
+    await ouvrirMoisDuCreneau(page, premier, reponse.fuseau)
+  }
   await expect(page.getByRole('button', { name: /^Continuer / })).toBeDisabled()
 
   // CA22 : le GET /reserver sans paramètres valide est réorienté en 308 vers /agenda.
