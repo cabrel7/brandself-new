@@ -201,9 +201,10 @@ describe('A5 UI : rappels d’abonnement', () => {
 
   it('calcule l’aperçu avec les paliers effectifs', () => {
     expect(apercuGrace([1, 4], 7)).toBe('Avec une grâce de 7 jours : J+1, J+4, J+7, puis e-mail de fin de grâce le lendemain.')
-    expect(apercuGrace([1, 4], 1)).toBe('Avec une grâce de 1 jour : J+1, puis e-mail de fin de grâce le lendemain.')
+    expect(apercuGrace([1, 4], 1)).toBe('Avec une grâce de 1 jour : aucun rappel de grâce, e-mail de fin le lendemain du dernier jour.')
+    expect(apercuGrace([1, 4], 2)).toBe('Avec une grâce de 2 jours : J+2, puis e-mail de fin de grâce le lendemain.')
     expect(apercuGrace([1, 4], 3)).toBe('Avec une grâce de 3 jours : J+1, J+3, puis e-mail de fin de grâce le lendemain.')
-    expect(apercuGrace([1, 4], 0)).toMatch(/aucun rappel pendant la grâce, puis e-mail de fin de grâce/)
+    expect(apercuGrace([1, 4], 0)).toMatch(/aucun rappel de grâce, e-mail de fin le lendemain/)
   })
 
   it('décrit les valeurs d’une version', () => {
@@ -244,7 +245,7 @@ describe('A5 UI : rappels d’abonnement', () => {
     for (const nom of ['avantEcheanceJours', 'graceApresJours'] as const) {
       expect(DEFINITIONS_LISTE_RAPPELS[nom].aide).toContain('5 rappels au plus, espacés d’au moins 2 jours')
     }
-    expect(DEFINITIONS_LISTE_RAPPELS.graceApresJours.vide).toBe('Seul le dernier jour de grâce reçoit un rappel.')
+    expect(DEFINITIONS_LISTE_RAPPELS.graceApresJours.vide).toMatch(/^Aucun rappel pendant la grâce/)
   })
 
   it('lit les erreurs par champ du 422', () => {

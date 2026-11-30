@@ -337,10 +337,10 @@ describe('durée de grâce variable, réglage A4 `abonnement.grace_jours` (CA-R1
   })
 
   it.each([
-    [1, { '2026-12-12': [G(1)], '2026-12-13': [FIN()] }],
+    [1, { '2026-12-13': [FIN()] }], // G = 1 : aucun rappel de grâce (J0 le 11, puis l'e-mail de fin le 13)
     [2, { '2026-12-13': [G(2)], '2026-12-14': [FIN()] }],
     [30, { '2026-12-12': [G(1)], '2026-12-15': [G(4)], '2027-01-10': [G(30)], '2027-01-11': [FIN()] }],
-  ])('should plan the right days for a grace of %i day(s) (the last day of grace is always reminded, then the notice)', async (grace, attendu) => {
+  ])('should plan the right days for a grace of %i day(s) (the last day of grace is reminded from G = 2, G = 1 has only the notice)', async (grace, attendu) => {
     const { pro } = await abonneRappels()
     await fixerGrace(grace, pro.user.id)
     const instants = [
@@ -530,13 +530,22 @@ describe('échéance entre minuit et 9 h locale (CA-R23 bis)', () => {
     })
   })
 
-  it('should plan G1 on the 12th and the notice on the 13th for a 1-day grace', async () => {
+  it('should plan only the notice, on the 13th, for a 1-day grace (no grace reminder: G = 1)', async () => {
     const { pro } = await abonneRappels({ expire: MATIN })
     await fixerGrace(1, pro.user.id)
 
     const poses = await poseesParInstant(joursDecembre(12, 16))
 
-    expect(poses).toEqual({ '2026-12-12': [G(1, ISO)], '2026-12-13': [FIN(ISO)] })
+    expect(poses).toEqual({ '2026-12-13': [FIN(ISO)] })
+  })
+
+  it('should plan only the notice, on the 13th, for a 1-day grace and an aligned deadline (J0 the 11th, nothing on the 12th)', async () => {
+    const { pro } = await abonneRappels()
+    await fixerGrace(1, pro.user.id)
+
+    const poses = await poseesParInstant(joursDecembre(12, 16))
+
+    expect(poses).toEqual({ '2026-12-13': [FIN()] })
   })
 
   it('should plan only the notice, on the 12th, without grace', async () => {

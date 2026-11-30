@@ -19,7 +19,7 @@ const CONFIG: readonly number[] = [1, 4]
 describe('CA-R01 : paliersGraceEffectifs, table d’exemples (configuration [1, 4])', () => {
   it.each([
     [0, []],
-    [1, [1]],
+    [1, []], // G = 1 : J0 la veille, e-mail de fin le lendemain du dernier jour : aucun rappel de grâce (trois jours d'affilée sinon)
     [2, [2]],
     [3, [1, 3]],
     [4, [1, 4]],
@@ -55,7 +55,8 @@ describe('CA-R02 : propriété de paliersGraceEffectifs pour tout G de 0 à 30',
         expect(n, `G=${g}`).toBeGreaterThanOrEqual(1)
         expect(n, `G=${g}`).toBeLessThanOrEqual(g)
       }
-      if (g >= 1) expect(paliers.at(-1), `G=${g}`).toBe(g)
+      // Contient G (dernier jour) pour G >= 2 ; aucun palier pour G = 0 et G = 1.
+      if (g >= 2) expect(paliers.at(-1), `G=${g}`).toBe(g)
       else expect(paliers, `G=${g}`).toEqual([])
       expect(new Set(paliers).size, `G=${g}`).toBe(paliers.length)
     }

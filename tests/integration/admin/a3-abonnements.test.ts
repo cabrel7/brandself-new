@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { TEMP_EMAIL_DOMAIN } from '../../../shared/compte'
 import { ADMIN_RAPPEL_INTERVALLE_HEURES } from '../../../shared/limites'
 import { schemaListeAbonnementsDto, schemaRappelAbonnementReponse } from '../../../shared/schemas/admin-paiements'
 import { db } from '../../../server/utils/db'
@@ -222,8 +223,7 @@ describe('rappel manuel : succès et limite de 24 heures (CA11, D-A3-07)', () =>
   })
 
   it.each([
-    ['échu depuis une seconde', -1_000],
-    ['en grâce (échu depuis 2 jours)', -jours(2)],
+    ['échu depuis 10 jours (au-delà de la grâce de 7 jours)', -jours(10)],
     ['expiré depuis 40 jours', -jours(40)],
   ])('should answer 409 ABONNEMENT_ECHU for a subscription %s: nothing queued, nothing journalled', async (_titre, decalage) => {
     const { abonnement } = await abonne(plus(new Date(), decalage))
@@ -291,5 +291,130 @@ describe('rappel manuel : l\'e-mail part réellement, avec les jours restants ca
     await rappeler(abonnement.id)
 
     expect(await lireAbonnement(user.id)).toEqual(abonnement)
+  })
+})
+
+describe('rappel manuel PENDANT la grâce (R1) : e-mail de grâce, occurrence manuelle, revalidation fermée', () => {
+  const rappeler = (id: string) =>
+    appelerAdmin(ROUTES.abonnementRappel, connecte, { chemin: `/api/admin/abonnements/${id}/rappel`, methode: 'POST', params: { id }, corps: { motif: MOTIF } })
+  const lignesGrace = (entiteId: string) => lireOutbox({ type: 'abonnement_grace_rappel', entiteId })
+  const definirOrigine = (id: string, origine: string) => db.execute(sql`UPDATE abonnements SET origine = ${origine} WHERE id = ${id}`)
+  /** Échéance alignée sur minuit local (Africa/Douala), échue depuis 1 à 2 jours : grâce de 7 jours (défaut), 2e jour de grâce. */
+  const enGrace = (): Date => minuitLocalSuivant(plus(new Date(), -jours(2)), 'Africa/Douala')
+  /** Dernier jour de grâce : la fin de grâce est le prochain minuit local. */
+  const dernierJour = (): Date => minuitLocalSuivant(plus(new Date(), -jours(7)), 'Africa/Douala')
+
+  it('should answer 202, queue ONE `abonnement_grace_rappel` row with a manual occurrence and journal it like the J-n reminder', async () => {
+    const { abonnement } = await abonne(enGrace())
+
+    const reponse = await rappeler(abonnement.id)
+
+    expect(reponse.status).toBe(202)
+    expect(schemaRappelAbonnementReponse.parse(reponse.corps)).toEqual({ planifie: true })
+    const lignes = await lignesGrace(abonnement.id)
+    expect(lignes).toHaveLength(1)
+    expect(lignes[0]).toMatchObject({ entiteType: 'abonnement', categorie: 'transactionnel', statut: 'en_attente' })
+    expect(lignes[0]?.occurrence).toMatch(/^MANUEL:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/)
+    expect(lignes[0]?.occurrence.length).toBeLessThanOrEqual(32)
+    expect(await lireOutbox({ type: 'abonnement_rappel', entiteId: abonnement.id })).toHaveLength(0)
+    const journal = await journalDe('abonnement.rappeler')
+    expect(journal).toHaveLength(1)
+    expect(journal[0]).toMatchObject({ cible_type: 'abonnement', cible_id: abonnement.id, motif: MOTIF })
+  })
+
+  it('should send the grace e-mail with the ordinary subject on an ordinary grace day, to the account address', async () => {
+    const { abonnement } = await abonne(enGrace(), { email: 'pro-grace@exemple.test' })
+    await rappeler(abonnement.id)
+    const [ligne] = await lignesGrace(abonnement.id)
+
+    const { ligne: apres, transport } = await traiter(ligne?.id ?? '', plus(new Date(), minutes(1)), new RecordingTransport())
+
+    expect(apres.statut).toBe('envoye')
+    expect(transport.dernier.subject).toBe('Votre abonnement est arrivé à échéance')
+    expect(transport.dernier.to).toBe('pro-grace@exemple.test')
+    expect(transport.dernier.headers).toBeUndefined()
+  })
+
+  it('should send the last-day wording on the last grace day', async () => {
+    const { abonnement } = await abonne(dernierJour())
+    await rappeler(abonnement.id)
+    const [ligne] = await lignesGrace(abonnement.id)
+
+    const { transport } = await traiter(ligne?.id ?? '', plus(new Date(), minutes(1)), new RecordingTransport())
+
+    expect(transport.dernier.subject).toBe('Dernier jour de votre période de grâce')
+  })
+
+  it('should word an offered access as such (origins offert and admin), never as a paid subscription', async () => {
+    const { abonnement } = await abonne(enGrace())
+    await definirOrigine(abonnement.id, 'offert')
+    await rappeler(abonnement.id)
+    const [ligne] = await lignesGrace(abonnement.id)
+
+    const { transport } = await traiter(ligne?.id ?? '', plus(new Date(), minutes(1)), new RecordingTransport())
+
+    expect(transport.dernier.subject).toBe('Votre accès au plan payant est arrivé à son terme')
+    expect(transport.dernier.text).toContain('qui vous avait été offert')
+    expect(transport.dernier.text).not.toContain('abonnement payant')
+  })
+
+  it.each([
+    ['échu depuis 10 jours, au-delà de la grâce', -jours(10), 'paiement'],
+    ['un essai échu depuis un jour (aucune grâce pour un essai)', -jours(1), 'essai'],
+  ])('should answer 409 ABONNEMENT_ECHU for %s: nothing queued, nothing journalled', async (_titre, decalage, origine) => {
+    const { abonnement } = await abonne(plus(new Date(), decalage))
+    await definirOrigine(abonnement.id, origine)
+
+    const reponse = await rappeler(abonnement.id)
+
+    expect(reponse).toMatchObject({ status: 409, code: 'ABONNEMENT_ECHU' })
+    expect(await lignesGrace(abonnement.id)).toHaveLength(0)
+    expect(await journalDe('abonnement.rappeler')).toHaveLength(0)
+  })
+
+  it('should keep the 24-hour minimum interval for grace reminders, and share it with the J-n manual reminder', async () => {
+    const { abonnement } = await abonne(enGrace())
+    await rappeler(abonnement.id)
+
+    const seconde = await rappeler(abonnement.id)
+
+    expect(seconde).toMatchObject({ status: 409, code: 'RAPPEL_RECENT' })
+    expect(await lignesGrace(abonnement.id)).toHaveLength(1)
+    expect(await journalDe('abonnement.rappeler')).toHaveLength(1)
+  })
+
+  it('should cancel with ABONNEMENT_RENOUVELE, sending nothing, when the subscription was renewed after the request', async () => {
+    const { abonnement } = await abonne(enGrace())
+    await rappeler(abonnement.id)
+    const [ligne] = await lignesGrace(abonnement.id)
+    await db.execute(sql`UPDATE abonnements SET expire_le = now() + interval '20 days' WHERE id = ${abonnement.id}`)
+
+    const { ligne: apres, transport } = await traiter(ligne?.id ?? '', plus(new Date(), minutes(1)), new RecordingTransport())
+
+    expect(apres).toMatchObject({ statut: 'annule', erreurCode: 'ABONNEMENT_RENOUVELE' })
+    expect(transport.sends).toHaveLength(0)
+  })
+
+  it('should cancel with RAPPEL_PERIME when the grace is over by the time the e-mail goes out', async () => {
+    const { abonnement } = await abonne(enGrace())
+    await rappeler(abonnement.id)
+    const [ligne] = await lignesGrace(abonnement.id)
+
+    const tard = await traiter(ligne?.id ?? '', plus(new Date(), jours(9)), new RecordingTransport())
+
+    expect(tard.ligne).toMatchObject({ statut: 'annule', erreurCode: 'RAPPEL_PERIME' })
+    expect(tard.transport.sends).toHaveLength(0)
+  })
+
+  it('should cancel with DESTINATAIRE_ABSENT when the account has no usable address any more', async () => {
+    const { user, abonnement } = await abonne(enGrace())
+    await rappeler(abonnement.id)
+    const [ligne] = await lignesGrace(abonnement.id)
+    await db.execute(sql`UPDATE users SET email = ${`${user.id}@${TEMP_EMAIL_DOMAIN}`} WHERE id = ${user.id}`)
+
+    const { ligne: apres, transport } = await traiter(ligne?.id ?? '', plus(new Date(), minutes(1)), new RecordingTransport())
+
+    expect(apres).toMatchObject({ statut: 'annule', erreurCode: 'DESTINATAIRE_ABSENT' })
+    expect(transport.sends).toHaveLength(0)
   })
 })

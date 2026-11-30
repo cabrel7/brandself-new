@@ -13,6 +13,7 @@ import {
   dernierJourGraceEffectif,
   evaluerPertinence,
   finGraceEffective,
+  situationGraceManuelle,
 } from '../../server/services/notifications/pertinence'
 import type { FaitsAbonnementGrace } from '../../server/services/notifications/pertinence'
 import { paliersGraceEffectifs } from '../../shared/rappels-abonnement'
@@ -153,9 +154,13 @@ describe('CA-R23 bis : échéance entre minuit et 9 h locale (07:30Z = 08:30 à 
     expect(instantConstatAbonnement(MATIN, 0, DOUALA)).toEqual(z('2026-12-12T08:00:00.000Z'))
   })
 
-  it('should give G1 on the 12th for a 1-day grace (the only 9 h inside the grace) and nothing on the 13th', () => {
-    expect(rappelGraceDu(MATIN, DOUALA, z('2026-12-12T08:00:00.000Z'), paliersGraceEffectifs([1, 4], 1))).toBe(1)
-    expect(rappelGraceDu(MATIN, DOUALA, z('2026-12-13T08:00:00.000Z'), paliersGraceEffectifs([1, 4], 1))).toBeNull()
+  it('should give no grace reminder for a 1-day grace (R1: J0 then the notice only), the notice staying the day after the last effective day', () => {
+    const paliers = paliersGraceEffectifs([1, 4], 1)
+    expect(paliers).toEqual([])
+    expect(rappelGraceDu(MATIN, DOUALA, z('2026-12-12T08:00:00.000Z'), paliers)).toBeNull()
+    expect(rappelGraceDu(MATIN, DOUALA, z('2026-12-13T08:00:00.000Z'), paliers)).toBeNull()
+    expect(dernierJourGraceEffectif(MATIN, 1, DOUALA)).toBe(0)
+    expect(constatDu(MATIN, DOUALA, z('2026-12-13T08:00:00.000Z'), 1)).toBe(true)
   })
 
   it('should give no reminder for G = 0 and the constat the same day', () => {
@@ -263,6 +268,39 @@ describe('pertinence du rappel de grâce', () => {
 
   it('should keep the order: renewed wins over trial origin and recipient', () => {
     expect(evaluerPertinence(grace(G4, faits({ expireLe: z('2027-01-10T23:00:00.000Z'), origine: 'essai', destinataire: false })), NOW)).toBe('ABONNEMENT_RENOUVELE')
+  })
+})
+
+describe('pertinence du rappel de grâce MANUEL (A3 pendant la grâce)', () => {
+  const MANUEL = 'MANUEL:2026-12-14T10:15:00.000Z'
+  const NOW = z('2026-12-14T10:16:00.000Z')
+  const manuelCree = (abonnement: FaitsAbonnementGrace | null) =>
+    ({ type: 'abonnement_grace_rappel', occurrence: MANUEL, createdAt: z('2026-12-14T10:15:00.000Z'), abonnement }) as const
+
+  it('should let a manual reminder go during the grace', () => {
+    expect(evaluerPertinence(manuelCree(faits()), NOW)).toBeNull()
+  })
+
+  it.each([
+    ['missing subscription', null, 'ENTITE_INTROUVABLE'],
+    ['renewed (deadline in the future)', faits({ expireLe: z('2027-01-10T23:00:00.000Z') }), 'ABONNEMENT_RENOUVELE'],
+    ['trial origin', faits({ origine: 'essai' }), 'RAPPEL_PERIME'],
+    ['grace reduced: the grace is over', faits({ graceJours: 2 }), 'RAPPEL_PERIME'],
+    ['no recipient', faits({ destinataire: false }), 'DESTINATAIRE_ABSENT'],
+  ])('should cancel: %s', (_nom, abonnement, code) => {
+    expect(evaluerPertinence(manuelCree(abonnement), NOW)).toBe(code)
+  })
+
+  it('should cancel a manual line older than the 6 h catch-up and refuse a malformed key', () => {
+    expect(evaluerPertinence(manuelCree(faits()), z('2026-12-14T16:16:00.000Z'))).toBe('RAPPEL_PERIME')
+    expect(evaluerPertinence({ ...manuelCree(faits()), occurrence: 'MANUEL:hier' }, NOW)).toBe('RAPPEL_PERIME')
+  })
+
+  it('should compute the grace day and the last day at sending time', () => {
+    expect(situationGraceManuelle(EXPIRE, z('2026-12-14T10:00:00.000Z'), 7, DOUALA)).toEqual({ jours: 3, dernierJour: false })
+    expect(situationGraceManuelle(EXPIRE, z('2026-12-18T10:00:00.000Z'), 7, DOUALA)).toEqual({ jours: 7, dernierJour: true })
+    // Échéance avant 9 h (07:30Z = 08:30 local) : le dernier jour effectif est le 18.
+    expect(situationGraceManuelle(z('2026-12-12T07:30:00.000Z'), z('2026-12-18T10:00:00.000Z'), 7, DOUALA)).toEqual({ jours: 6, dernierJour: true })
   })
 })
 
