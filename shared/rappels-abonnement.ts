@@ -23,6 +23,8 @@ export const RAPPELS_PALIERS_MAX = 5
 export const RAPPELS_ECART_MIN_JOURS = 2
 /** Jours : un constat non envoyé plus de 3 jours après l'instant prévu est périmé. */
 export const CONSTAT_ABONNEMENT_PEREMPTION_JOURS = 3
+/** Durée de grâce (jours) à partir de laquelle des rappels de grâce sont posés ; en dessous (0 et 1), seul l'e-mail de fin part. */
+export const RAPPELS_GRACE_MIN_AVEC_RAPPELS = 2
 
 /** Valeurs d'une version `rappels`. Structurellement égal à `ValeursRappels` (schemas/admin-versions.ts). */
 export interface ConfigRappels {
@@ -41,10 +43,12 @@ export const RAPPELS_DEFAUT: ConfigRappels = {
 /**
  * Paliers de grâce effectifs pour une durée de grâce `graceJours` (G) : les jours de la configuration au plus égaux à
  * `G - RAPPELS_ECART_MIN_JOURS` (jamais deux jours de suite avec le dernier jour), puis le dernier jour G si G >= 1.
- * Trié, sans doublon, jamais supérieur à G. G = 0 : aucun rappel de grâce.
+ * Trié, sans doublon, jamais supérieur à G. G = 0 : aucun rappel de grâce. G = 1 : aucun non plus (R1, décision du
+ * propriétaire) : l'abonné a déjà reçu J0 la veille du premier jour de grâce, et l'e-mail de fin suit le lendemain du
+ * dernier jour : un rappel de grâce ferait trois jours d'e-mails d'affilée.
  */
 export function paliersGraceEffectifs(graceApresJours: readonly number[], graceJours: number): number[] {
-  if (!Number.isInteger(graceJours) || graceJours < 1) return []
+  if (!Number.isInteger(graceJours) || graceJours < RAPPELS_GRACE_MIN_AVEC_RAPPELS) return []
   const limite = graceJours - RAPPELS_ECART_MIN_JOURS
   const paliers = new Set<number>(graceApresJours.filter((n) => Number.isInteger(n) && n >= 1 && n <= limite))
   paliers.add(graceJours)
