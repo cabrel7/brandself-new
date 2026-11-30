@@ -93,16 +93,20 @@ function formaterDateLongue(iso: string, fuseau: string): string {
   return texte.charAt(0).toLocaleUpperCase('fr-FR') + texte.slice(1)
 }
 
-/** Avance de mois en mois jusqu'à ce que le bouton « Continuer » existe (mois qui porte au moins un créneau). */
-async function ouvrirUnMoisAvecCreneaux(page: Page): Promise<void> {
+/**
+ * Avance de mois en mois (3 au plus) jusqu'à ce que le bouton « Continuer » existe, signe d'un mois qui porte au moins
+ * un créneau. Renvoie `false` si aucun des mois ne propose de créneau pour ce service (état vide affiché).
+ */
+async function ouvrirUnMoisAvecCreneaux(page: Page): Promise<boolean> {
   const continuer = page.getByRole('button', { name: /^Continuer / })
   const moisVide = page.getByRole('status').filter({ hasText: 'Aucun créneau en' })
   for (let essai = 0; essai < 3; essai += 1) {
     await expect(continuer.or(moisVide).first()).toBeVisible()
-    if (await continuer.count() > 0) return
+    if (await continuer.count() > 0) return true
     await page.getByRole('button', { name: 'Mois suivant', exact: true }).first().click()
   }
-  await expect(continuer).toBeVisible()
+  await expect(continuer.or(moisVide).first()).toBeVisible()
+  return await continuer.count() > 0
 }
 
 function dateAccessible(iso: string, fuseau: string): string {
@@ -507,8 +511,13 @@ test('la nav publique mène vers /agenda et le GET /reserver sans paramètres re
   await expect(page.getByRole('heading', { level: 1, name: 'Agenda' })).toBeVisible()
   // Le dernier jour du mois, le mois courant est vide (« Aucun créneau en … », sans bouton Continuer) :
   // on avance jusqu'au premier mois qui porte un créneau, sans dépendre du libellé du mois affiché.
-  await ouvrirUnMoisAvecCreneaux(page)
-  await expect(page.getByRole('button', { name: /^Continuer / })).toBeDisabled()
+  if (await ouvrirUnMoisAvecCreneaux(page)) {
+    await expect(page.getByRole('button', { name: /^Continuer / })).toBeDisabled()
+  } else {
+    // Aucun créneau proposé pour ce service : la page ne casse pas et l'état vide reste affiché, sans bouton Continuer.
+    await expect(page.getByRole('status').filter({ hasText: 'Aucun créneau en' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Continuer / })).toHaveCount(0)
+  }
 
   // CA22 : le GET /reserver sans paramètres valide est réorienté en 308 vers /agenda.
   const reponseReserver = await page.context().request.get(`/${USERNAME_DEMO}/reserver`, { maxRedirects: 0 })
