@@ -93,6 +93,18 @@ function formaterDateLongue(iso: string, fuseau: string): string {
   return texte.charAt(0).toLocaleUpperCase('fr-FR') + texte.slice(1)
 }
 
+/** Avance de mois en mois jusqu'à ce que le bouton « Continuer » existe (mois qui porte au moins un créneau). */
+async function ouvrirUnMoisAvecCreneaux(page: Page): Promise<void> {
+  const continuer = page.getByRole('button', { name: /^Continuer / })
+  const moisVide = page.getByRole('status').filter({ hasText: 'Aucun créneau en' })
+  for (let essai = 0; essai < 3; essai += 1) {
+    await expect(continuer.or(moisVide).first()).toBeVisible()
+    if (await continuer.count() > 0) return
+    await page.getByRole('button', { name: 'Mois suivant', exact: true }).first().click()
+  }
+  await expect(continuer).toBeVisible()
+}
+
 function dateAccessible(iso: string, fuseau: string): string {
   const locale = dateLocale(iso, fuseau)
   return new Intl.DateTimeFormat('fr-FR', {
@@ -490,17 +502,12 @@ test('la nav publique mène vers /agenda et le GET /reserver sans paramètres re
 
   // CA21 : recharger l'agenda avec un service ne casse pas la page ; les jours passés
   // du mois courant sont grisés et ne sont pas cliquables.
-  const { service, reponse } = await chargerReservation(request)
+  const { service } = await chargerReservation(request)
   await page.goto(`/${USERNAME_DEMO}/agenda?service=${service.slug}`)
   await expect(page.getByRole('heading', { level: 1, name: 'Agenda' })).toBeVisible()
   // Le dernier jour du mois, le mois courant est vide (« Aucun créneau en … », sans bouton Continuer) :
-  // on ouvre alors le premier mois qui porte un créneau.
-  const moisCourant = moisLocal(new Date(), reponse.fuseau)
-  const premier = reponse.creneaux[0]
-  if (!premier) throw new Error('Aucun créneau pour le scénario CA21.')
-  if (!reponse.creneaux.some(creneau => moisLocal(creneau.debut, reponse.fuseau) === moisCourant)) {
-    await ouvrirMoisDuCreneau(page, premier, reponse.fuseau)
-  }
+  // on avance jusqu'au premier mois qui porte un créneau, sans dépendre du libellé du mois affiché.
+  await ouvrirUnMoisAvecCreneaux(page)
   await expect(page.getByRole('button', { name: /^Continuer / })).toBeDisabled()
 
   // CA22 : le GET /reserver sans paramètres valide est réorienté en 308 vers /agenda.
