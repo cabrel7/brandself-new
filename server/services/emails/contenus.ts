@@ -412,8 +412,8 @@ interface ProfessionalNoticeOptions {
 function visitorRows(visiteur: EmailVisiteur): LigneRecapitulatif[] {
   return [
     { libelle: 'Visiteur', valeur: singleLine(visiteur.nom) },
-    { libelle: 'Email', valeur: visiteur.email },
-    ...(visiteur.telephone ? [{ libelle: 'Téléphone', valeur: visiteur.telephone }] : []),
+    { libelle: 'Email', valeur: singleLine(visiteur.email) },
+    ...(visiteur.telephone ? [{ libelle: 'Téléphone', valeur: singleLine(visiteur.telephone) }] : []),
   ]
 }
 
