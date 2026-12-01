@@ -1,0 +1,181 @@
+# Environnement de TEST en production (D1) : Brandself sur un VPS partagé. Rien ici n'est exécuté par le dépôt.
+#
+# Usage (via deploy/deploy-test.sh, qui fournit les deux fichiers d'environnement) :
+#   IMAGE_TAG=<sha> docker compose -p brandself-test \
+#     --env-file /opt/brandself/.env --env-file /opt/brandself/etat/image.env \
+#     -f /opt/brandself/docker-compose.test.yml up -d
+#   (IMAGE_TAG de l'environnement l'emporte sur etat/image.env : deploy-test.sh ne l'écrit dans image.env qu'APRES succès)
+#
+# Principes :
+#  - images construites en CI (GHCR), jamais sur le VPS : ${IMAGE} (cible app) et ${IMAGE}-outils (worker, migrations) ;
+#    même valeur que `IMAGE` de .github/workflows/image.yml ; étiquette = IMAGE_TAG ;
+#  - CHEMIN FIXE : /opt/brandself/.env (les `env_file` ci-dessous n'interpolent pas de variable : convention du runbook) ;
+#  - SEULE publication de port : 127.0.0.1:${APP_PORT_HOTE:-3001}, portée par `relais` (Docker contourne ufw : tout autre port serait public) ;
+#  - PostgreSQL et Redis : réseau `backend` interne (sans accès extérieur), aucun port publié ;
+#  - le projet « brandself-test » est isolé : ses réseaux et volumes n'entrent jamais en collision avec CD Holding
+#    (qui n'est pas dans Docker) ni avec le PostgreSQL de l'hôte (5432 hôte : on ne publie rien dessus).
+#  - Variables d'interpolation (POSTGRES_*, REDIS_PASSWORD, IMAGE_*) : lues dans les --env-file ; les secrets de
+#    l'application passent par `env_file` (jamais dans le fichier Compose).
+
+x-journaux: &journaux
+  driver: json-file
+  options:
+    max-size: ${LOG_MAX_SIZE:-10m}
+    max-file: ${LOG_MAX_FILE:-5}
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER requis}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD requis}
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB requis}
+    volumes:
+      # PostgreSQL 18 : le répertoire à monter est /var/lib/postgresql (et non plus .../data, voir le README de l'image).
+      - pgdata:/var/lib/postgresql
+    networks: [backend]
+    mem_limit: ${POSTGRES_MEM_LIMIT:-1g}
+    cpus: ${POSTGRES_CPUS:-1}
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    logging: *journaux
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    # BullMQ exige `noeviction` ; l'AOF évite de perdre les jobs au redémarrage. Mot de passe obligatoire.
+    command: >
+      sh -c 'exec redis-server --appendonly yes --maxmemory ${REDIS_MAXMEMORY:-200mb}
+      --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD requis}
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redisdata:/data
+    networks: [backend]
+    mem_limit: ${REDIS_MEM_LIMIT:-320m}
+    cpus: ${REDIS_CPUS:-0.5}
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *journaux
+
+  # Conteneur ponctuel : migrations Drizzle jouées AVANT l'application et le worker.
+  migrate:
+    image: ${IMAGE:?IMAGE requis}-outils:${IMAGE_TAG:?IMAGE_TAG requis}
+    restart: 'no'
+    command: ['node', 'node_modules/drizzle-kit/bin.cjs', 'migrate']
+    env_file: [/opt/brandself/.env]
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [backend]
+    mem_limit: ${MIGRATE_MEM_LIMIT:-512m}
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    logging: *journaux
+
+  # Propriétaire de l'espace réseau : `app` le REJOINT (network_mode: service:relais). Nginx reçoit la connexion de l'hôte
+  # (127.0.0.1:3001 -> 8080) et la transmet à Nitro sur 127.0.0.1:3000 DEPUIS le loopback du conteneur : server/utils/client-ip.ts
+  # ne croit X-Forwarded-For que dans ce cas (sans relais, la connexion arriverait depuis la passerelle Docker et tous les
+  # visiteurs auraient la même IP). Voir deploy/docker/relais.conf. Seul port publié de toute la pile.
+  # ATTENTION : redémarrer/recréer `relais` coupe l'espace réseau de `app` : toujours `up -d --force-recreate relais app`
+  # (deploy-test.sh fait `up -d app worker relais`). Redémarrer `app` seul est sans risque.
+  relais:
+    image: nginxinc/nginx-unprivileged:1.28-alpine
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${APP_PORT_HOTE:-3001}:8080'
+    networks: [backend, sortie]
+    volumes:
+      - ./docker/relais.conf:/etc/nginx/conf.d/default.conf:ro
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    init: true
+    mem_limit: 64m
+    cpus: 0.5
+    # Passe par le relais JUSQU'À l'application : une panne de Nitro (502 du relais) rend ce conteneur « unhealthy ».
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/api/health']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    logging: *journaux
+
+  app:
+    image: ${IMAGE:?IMAGE requis}:${IMAGE_TAG:?IMAGE_TAG requis}
+    restart: unless-stopped
+    network_mode: 'service:relais'
+    env_file: [/opt/brandself/.env]
+    environment:
+      NITRO_HOST: 127.0.0.1
+      NITRO_PORT: '3000'
+      NODE_OPTIONS: --max-old-space-size=${APP_HEAP_MB:-768}
+      APP_VERSION: ${IMAGE_TAG}
+    volumes:
+      - medias:/data/medias
+    depends_on:
+      relais: { condition: service_started }
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    # Durcissement. Système de fichiers en lecture seule + /tmp en mémoire : Nitro n'écrit que dans /tmp et /data/medias
+    # (volume). NON VÉRIFIÉ sans Docker : si `app` échoue au démarrage avec EROFS, retirer `read_only` et noter le chemin.
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    init: true
+    mem_limit: ${APP_MEM_LIMIT:-1g}
+    cpus: ${APP_CPUS:-2}
+    # Via le relais (8080), pas directement Nitro : le test voit aussi une panne du relais.
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8080/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    logging: *journaux
+
+  worker:
+    image: ${IMAGE:?IMAGE requis}-outils:${IMAGE_TAG:?IMAGE_TAG requis}
+    restart: unless-stopped
+    # UN SEUL worker : les tâches planifiées (BullMQ job schedulers) ne doivent pas être multipliées.
+    command: ['node', 'node_modules/tsx/dist/cli.mjs', 'worker/index.ts']
+    env_file: [/opt/brandself/.env]
+    environment:
+      NODE_OPTIONS: --max-old-space-size=${WORKER_HEAP_MB:-512}
+      APP_VERSION: ${IMAGE_TAG}
+    volumes:
+      - medias:/data/medias
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    networks: [backend, sortie]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    init: true
+    mem_limit: ${WORKER_MEM_LIMIT:-768m}
+    cpus: ${WORKER_CPUS:-1}
+    logging: *journaux
+
+networks:
+  # Sans accès extérieur : PostgreSQL et Redis n'ont ni route sortante ni port publié.
+  backend:
+    internal: true
+  # Accès sortant (Resend, IA, fournisseurs de paiement) pour app et worker uniquement.
+  sortie: {}
+
+volumes:
+  pgdata:
+  redisdata:
+  medias:

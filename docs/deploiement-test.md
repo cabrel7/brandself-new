@@ -1,0 +1,256 @@
+# Déploiement de l'environnement de test en production (D1)
+
+Brandself en Docker sur le VPS partagé `207.180.201.184` (Ubuntu 24.04, nginx 1.30 stable (dépôt nginx.org) sur l'hôte, HTTP/2 et HTTP/3). Site : `https://jesuis.komerce.store`. Administration : `https://admin-jesuis.komerce.store`. Application : `127.0.0.1:3001`.
+
+Rien n'est exécuté automatiquement : chaque commande est lancée à la main, avec sa vérification. **CD Holding (`cd-holding`, `/opt/cd-holding`, `127.0.0.1:3000`, base `cd_holding`, certificat `chauvierdelor.com`) ne doit jamais être modifié** : aucune étape ci-dessous ne le touche (§13).
+
+Qui : **P** = propriétaire, **M** = moi (l'assistant, sur demande explicite du propriétaire, un pas à la fois), **CI** = GitHub Actions.
+
+Fichiers du dépôt : `Dockerfile`, `.dockerignore`, `.github/workflows/image.yml`, `deploy/docker-compose.test.yml`, `deploy/docker/relais.conf`, `deploy/env.production.example`, `deploy/nginx/jesuis-komerce*.example`, `deploy/{deploy-test,sauvegarde-postgres,restaurer-postgres,verifier-test}.sh`.
+
+## 0. Architecture en bref
+
+- Images construites en CI (GHCR). Nom de référence `IMAGE` = `ghcr.io/<proprietaire>/brandself` (cible `app`, Nitro seul) et `IMAGE-outils` (cible `outils` : worker, migrations, scripts). Même valeur dans `.github/workflows/image.yml` (variable `IMAGE`), `etat/image.env`, le Compose, `deploy-test.sh` et ce document. Étiquettes : SHA court et `test` (seul le SHA est déployable). **Jamais de build sur le VPS** (pic mémoire > 2 Go).
+- Compose (projet `brandself-test`) : `postgres` 18, `redis` 8 (réseau `backend` interne, aucun port publié), `migrate` (ponctuel, avant tout), `relais` (nginx, propriétaire de l'espace réseau et du port publié), `app` (rejoint l'espace réseau du relais), `worker`. Volumes nommés : `pgdata`, `redisdata`, `medias`.
+- Un seul port publié : `127.0.0.1:3001->8080`, porté par `relais` ; `app` le rejoint (`network_mode: service:relais`) et n'écoute que sur son loopback. Raison : `server/utils/client-ip.ts` ne croit `X-Forwarded-For` que si la connexion vient du loopback ; un port publié ordinaire arriverait depuis la passerelle Docker et tous les visiteurs auraient la même IP (limitation de débit, journaux, détection d'abus faussés). Ici nginx se connecte à Nitro depuis le loopback commun. Piège : recréer `relais` coupe l'espace réseau de `app` : toujours `up -d --force-recreate relais app` (`deploy-test.sh` le gère) ; `docker restart <app>` seul est sans risque.
+- nginx hôte : deux hôtes, Basic Auth sur tout sauf `/api/health` (public, limité à 1 requête/s par IP). `/api/webhooks/` reste derrière Basic tant que les paiements sont désactivés (à exempter plus tard, voir le commentaire du fichier nginx).
+
+## 1. DNS chez OVH (P)
+
+Créer **uniquement** deux enregistrements A, TTL 300 s :
+
+| Nom | Type | Valeur |
+| --- | --- | --- |
+| `jesuis.komerce.store` | A | `207.180.201.184` |
+| `admin-jesuis.komerce.store` | A | `207.180.201.184` |
+
+**Ne pas toucher** à l'apex, à `www` ni au joker `*.komerce.store` (vers `51.210.246.33`, un autre serveur). Effet du joker : tout nom sans enregistrement propre continue de résoudre vers l'autre serveur ; un enregistrement explicite l'emporte sur le joker pour son nom exact seulement. Les noms déjà interrogés peuvent rester en cache résolveur jusqu'au TTL de l'ancienne réponse (le joker) : attendre avant d'émettre le certificat.
+
+Vérification (M ou P) :
+
+```bash
+dig +short jesuis.komerce.store @8.8.8.8          # 207.180.201.184
+dig +short admin-jesuis.komerce.store @8.8.8.8    # 207.180.201.184
+dig +short autre.komerce.store @8.8.8.8           # 51.210.246.33 (joker intact)
+```
+
+## 2. Docker Engine sur le VPS (M, après accord de P)
+
+Méthode officielle apt (Ubuntu 24.04, `noble`). N'installe ni ne redémarre nginx, PostgreSQL ni CD Holding.
+
+```bash
+sudo apt-get update && sudo apt-get install -y ca-certificates curl
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update && sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+# Rotation par défaut des journaux de tous les conteneurs (en plus de celle du fichier Compose) ; live-restore garde les
+# conteneurs en vie si le démon redémarre.
+printf '{\n  "log-driver": "json-file",\n  "log-opts": { "max-size": "10m", "max-file": "3" },\n  "live-restore": true\n}\n' | sudo tee /etc/docker/daemon.json >/dev/null
+sudo systemctl restart docker
+# Vérifications :
+sudo docker version && sudo docker compose version   # Engine >= 28 exigé : si plus ancien, ne pas continuer
+sudo docker run --rm hello-world
+systemctl is-active cd-holding nginx postgresql   # trois fois « active » : rien n'a bougé
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/   # CD Holding répond toujours
+```
+
+Effets à connaître :
+- Docker écrit ses propres règles iptables (chaînes `DOCKER`, `DOCKER-USER`, table `nat`) et active `net.ipv4.ip_forward`. Il ne modifie pas la chaîne `INPUT` : 22/80/443 d'ufw et le 127.0.0.1:3000 de CD Holding sont inchangés.
+- **Docker contourne ufw pour les ports publiés** (le trafic publié passe par `FORWARD`, pas par `INPUT`) : c'est pourquoi le Compose ne publie que sur `127.0.0.1`. Règle : ne jamais écrire `ports: - '3001:...'` (toutes interfaces). `verifier-test.sh` le contrôle.
+- Le pare-feu ufw n'autorise pas (à vérifier avec `sudo ufw status`) le port 443 en IPv6 : si `ufw status` ne liste pas `443 (v6)`, l'accès HTTPS en IPv6 est fermé (comportement actuel de l'hôte, sans lien avec Docker) ; les clients IPv6 retombent alors sur IPv4 si le DNS n'a pas d'AAAA : ne créer **aucun** enregistrement AAAA pour ces hôtes.
+- Épinglage par digest (amélioration à décider) : `postgres:18-alpine`, `redis:8-alpine` et `nginx-unprivileged` utilisent des étiquettes mobiles ; pour des déploiements rigoureusement reproductibles, les remplacer par `image@sha256:<digest>` (`docker buildx imagetools inspect <image>`), au prix de mises à jour manuelles.
+- Réseaux Docker : `172.17.0.0/16` (défaut) puis `172.18+` pour Compose ; la table de routage actuelle ne contient que la route par défaut : pas de collision.
+- Groupe `docker` (P décide) : `sudo usermod -aG docker cabrel` (reconnexion nécessaire) donne un accès équivalent à root sur la machine. `cabrel` ayant déjà `sudo` sans mot de passe, le gain d'escalade est nul ; ne jamais l'accorder à un autre compte. Sans cela, préfixer par `sudo` (les scripts attendent un `docker` utilisable sans `sudo`).
+
+## 3. Arborescence `/opt/brandself` (M)
+
+```bash
+sudo install -d -m 750 -o cabrel -g cabrel /opt/brandself /opt/brandself/etat /opt/brandself/docker
+# Depuis le poste de développement (P ou M) :
+scp -i ~/.ssh/id_ed25519_vps207 deploy/docker-compose.test.yml deploy/{deploy-test,sauvegarde-postgres,restaurer-postgres,verifier-test}.sh cabrel@207.180.201.184:/opt/brandself/
+scp -i ~/.ssh/id_ed25519_vps207 deploy/docker/relais.conf cabrel@207.180.201.184:/opt/brandself/docker/
+scp -i ~/.ssh/id_ed25519_vps207 deploy/env.production.example cabrel@207.180.201.184:/opt/brandself/env.production.example
+# Sur le VPS :
+chmod +x /opt/brandself/*.sh && install -m 600 /opt/brandself/env.production.example /opt/brandself/.env
+ls -la /opt/brandself     # .env en -rw-------
+```
+
+## 4. Secrets du `.env` (P)
+
+Sur le VPS, `nano /opt/brandself/.env`. Générer chaque secret séparément (`openssl rand -hex 32`), ne jamais les coller dans un chat ni un ticket :
+- `POSTGRES_PASSWORD` (même valeur dans `DATABASE_URL`) ; `REDIS_PASSWORD` (même valeur dans `REDIS_URL`) ;
+- `NUXT_BETTER_AUTH_SECRET`, `ESSAI_EMPREINTE_SECRET` (différents l'un de l'autre), `MEDIAS_CACHE_REFRESH_SECRET`.
+
+**`ESSAI_EMPREINTE_SECRET` : ne jamais le changer ni le perdre.** Le copier immédiatement dans un gestionnaire de secrets hors du serveur (`docs/exploitation-admin.md` §13). Le `.env` est exigé en mode 600 par `deploy-test.sh`, qui refuse aussi toute valeur `CHANGER` restante.
+
+Valeurs fixes : `NODE_ENV=production`, `NUXT_PUBLIC_SITE_URL=https://jesuis.komerce.store`, `ADMIN_HOST=admin-jesuis.komerce.store`.
+
+Indexation : `nuxt-site-config` déduit l'environnement de `NODE_ENV` ; `production` rend le site indexable (`nuxt.config.ts` : `indexable` volontairement absent). `NUXT_PUBLIC_SITE_ENV=staging` (déjà dans le modèle) force `noindex` partout ; nginx ajoute en plus `X-Robots-Tag: noindex`. Le Basic Auth rend de toute façon le site inaccessible aux robots.
+
+Paiements : verrouillés par construction en production tant que `PRIX_STATUT = 'a_valider'` (`server/config/plans.ts`, `paiementVerrouille` dans `server/config/paiements.ts`) ou tant que la grille de prix n'est pas validée en base ; `PAIEMENT_EN_LIGNE=false`. Ne pas renseigner `KPAY_*` ni `MERCY_PAY_*` (une clé de test est refusée en production, un secret de webhook devient obligatoire).
+
+## 5. E-mail : Resend (P)
+
+L'apex `komerce.store` porte `v=spf1 -all` : ne pas l'utiliser pour l'envoi. Utiliser un **sous-domaine d'envoi** `mail.komerce.store` :
+1. Resend > Domains > Add Domain > `mail.komerce.store` (région au choix).
+2. Resend affiche les enregistrements exacts (DKIM `resend._domainkey.mail`, SPF et MX sur `send.mail`) : les créer chez OVH tels quels, sans toucher à l'apex. Ajouter aussi `_dmarc.mail` en `v=DMARC1; p=none;` si souhaité.
+3. Attendre « Verified » dans Resend. Les enregistrements TXT/MX du sous-domaine `mail` n'entrent pas en conflit avec le joker A.
+4. `.env` : `RESEND_API_KEY=<clé d'envoi limitée à ce domaine>`, `EMAIL_EXPEDITEUR="Brandself Test <noreply@mail.komerce.store>"`.
+
+Sans domaine vérifié, la production refuse d'envoyer à d'autres adresses que celle du titulaire du compte Resend : aucune connexion possible pour les autres testeurs.
+
+## 6. Images : publication (P puis CI)
+
+1. GitHub > Actions > « Image » > Run workflow (branche choisie). Le workflow refuse de publier un commit sans exécution réussie de `ci.yml` (job `ci-verte`) et valide `site_url`/`admin_host`. Alternative : étiquette `v*`.
+2. Récupérer le SHA court affiché dans le résumé du job. Vérification : onglet Packages du dépôt, deux images (`brandself` et `brandself-outils`) avec les étiquettes `<sha>` et `test`.
+3. Visibilité : les paquets d'un dépôt privé sont privés. Soit les rendre publics (P décide : l'image ne contient aucun secret, mais le code), soit créer un jeton classique `read:packages` et, sur le VPS : `docker login ghcr.io -u <utilisateur>` (jeton saisi à l'invite ; il est stocké en base64 dans `~/.docker/config.json` : mode 600, jeton révocable et en lecture seule).
+
+## 7. nginx et certificat Let's Encrypt (M)
+
+Ordre contraint : `jesuis-komerce.conf.example` référence le certificat, donc l'amorçage HTTP vient d'abord. Aucun fichier existant n'est modifié ; le certificat de `chauvierdelor.com` n'est pas touché (`certonly` avec `--cert-name jesuis-komerce` crée une entrée distincte).
+
+```bash
+# 7.1 Amorçage : port 80 uniquement. Fichiers copiés au préalable vers /tmp du VPS (depuis le poste de développement) :
+#   scp -i ~/.ssh/id_ed25519_vps207 deploy/nginx/jesuis-komerce*.example cabrel@207.180.201.184:/tmp/
+cd /tmp
+sudo mkdir -p /var/www/certbot-jesuis
+sudo cp jesuis-komerce-http.conf.example /etc/nginx/sites-available/jesuis-komerce.conf
+sudo ln -s /etc/nginx/sites-available/jesuis-komerce.conf /etc/nginx/sites-enabled/jesuis-komerce.conf
+sudo nginx -t                      # OBLIGATOIRE : « syntax is ok » et « test is successful »
+sudo systemctl reload nginx        # reload, jamais restart
+# 7.2 Certificat (un seul, deux noms)
+sudo certbot certonly --webroot -w /var/www/certbot-jesuis --cert-name jesuis-komerce -d jesuis.komerce.store -d admin-jesuis.komerce.store \
+  --deploy-hook 'nginx -t && systemctl reload nginx'   # sans hook, nginx ne rechargerait jamais le certificat renouvelé
+sudo certbot certificates          # jesuis-komerce listé ; le certificat chauvierdelor.com est inchangé
+# 7.3 Mot de passe de l'environnement de test (P saisit à l'invite)
+sudo apt-get install -y apache2-utils
+sudo htpasswd -c /etc/nginx/htpasswd-jesuis-komerce <utilisateur>
+sudo chown root:www-data /etc/nginx/htpasswd-jesuis-komerce && sudo chmod 640 /etc/nginx/htpasswd-jesuis-komerce
+# 7.4 Configuration complète (toujours depuis /tmp, où sont les fichiers)
+cd /tmp
+sudo cp jesuis-komerce-proxy.conf.example /etc/nginx/jesuis-komerce-proxy.conf
+sudo cp jesuis-komerce.conf.example /etc/nginx/sites-available/jesuis-komerce.conf
+sudo nginx -t && sudo systemctl reload nginx
+# 7.5 Renouvellement : le minuteur certbot existant renouvelle toutes les entrées (défi sur le port 80 du bloc ci-dessus).
+sudo certbot renew --dry-run       # « Congratulations, all simulated renewals succeeded » ; le hook est enregistré dans /etc/letsencrypt/renewal/jesuis-komerce.conf (deploy_hook)
+sudo grep -n deploy_hook /etc/letsencrypt/renewal/jesuis-komerce.conf
+```
+
+L'étape 7.4 se fait après le premier déploiement si l'on veut éviter une 502 : sans application, nginx répond 502 sur ces deux hôtes seulement (aucun effet sur les autres).
+
+## 8. Premier déploiement (M)
+
+```bash
+cd /opt/brandself
+# Registre des images (minuscules), une seule fois :
+echo 'IMAGE=ghcr.io/<proprietaire>/brandself' > etat/image.env     # minuscules ; MÊME valeur que `IMAGE` du workflow
+# Déploiement de l'étiquette publiée en §6 :
+./deploy-test.sh <sha-court>
+```
+
+Le script : contrôle `.env` (600, sans `CHANGER`), tire les images, démarre PostgreSQL et Redis, sauvegarde (vide au premier déploiement), joue la migration (`migrate`, `service_completed_successfully`), démarre `app`, `worker`, `relais`, attend `/api/health` puis affiche `docker compose ps`. En cas d'échec il revient à l'étiquette précédente. `etat/image.env` ne reçoit la nouvelle étiquette (`IMAGE_TAG`) qu'**après** le constat de santé : il désigne toujours la dernière étiquette saine ; pendant le déploiement la candidate est passée par l'environnement. Vérifications manuelles :
+
+```bash
+docker compose -p brandself-test --env-file .env --env-file etat/image.env -f docker-compose.test.yml ps   # app « healthy », migrate « Exited (0) »
+curl -s http://127.0.0.1:3001/api/health
+TEST_BASIC_UTILISATEUR=<utilisateur> ./verifier-test.sh    # le mot de passe est demandé par l'environnement TEST_BASIC_MOT_DE_PASSE (ne pas l'écrire dans l'historique : le lire avec `read -rs`)
+```
+
+Test du relais (l'IP cliente et la santé passent par le loopback partagé) : redémarrer `app` seul doit se rétablir sans intervention.
+
+```bash
+docker restart brandself-test-app-1 && sleep 20 && curl -fsS http://127.0.0.1:3001/api/health   # 200 : l'espace réseau du relais est intact
+# Après une panne de Nitro, le relais répond 502 et passe « unhealthy » (le healthcheck traverse le relais) :
+docker inspect -f '{{.State.Health.Status}}' brandself-test-relais-1 brandself-test-app-1
+```
+
+## 9. Données et premier superadmin (M)
+
+`pnpm db:seed` **ne doit pas** être lancé : `server/db/seed.ts` lève une erreur en production (`NODE_ENV=production`), de même `admin:demo` (refusé en production). Les données de test se créent par le studio, comme un vrai utilisateur.
+
+Premier superadmin (aucune interface ne permet de le devenir : `docs/exploitation-admin.md` §2) :
+
+```bash
+cd /opt/brandself
+docker compose -p brandself-test --env-file .env --env-file etat/image.env -f docker-compose.test.yml \
+  run --rm --no-deps worker node node_modules/tsx/dist/cli.mjs scripts/admin-creer.ts <email>
+# Vérification : la commande écrit « superadmin.creer » au journal ; ouvrir https://admin-jesuis.komerce.store/admin/connexion
+# (Basic Auth, puis code reçu par e-mail : Resend doit être vérifié, §5). Créer un second superadmin de secours (§3 de l'autre document).
+```
+
+## 10. Tests de fumée (P)
+
+1. `https://jesuis.komerce.store` : fenêtre de mot de passe, puis la page d'accueil (mobile compris).
+2. Création d'un compte par code e-mail, onboarding, création d'une vitrine, téléversement d'une image (< 10 Mio ; au-delà : 413 attendu).
+3. Vitrine publique `https://jesuis.komerce.store/<username>` après publication ; `robots.txt` en `Disallow`.
+4. Réservation si un agenda est configuré ; e-mail de confirmation reçu.
+5. Administration : connexion superadmin, vue d'ensemble, santé des files (le worker tourne).
+6. `./verifier-test.sh` complet (avec identifiants) : tout « OK ».
+
+## 11. Sauvegardes, mise à jour, retour arrière, supervision
+
+Sauvegardes (cron de `cabrel`, `crontab -e`) : base chaque nuit, rétention 14 jours, chiffrement optionnel.
+
+```bash
+# Chiffrement (recommandé) : phrase de passe dans un fichier 600, et la copier AUSSI hors du serveur.
+openssl rand -hex 32 > /opt/brandself/etat/sauvegarde.pass && chmod 600 /opt/brandself/etat/sauvegarde.pass
+# Crontab (heure serveur). Le script prend lui-même un `flock` (etat/sauvegarde.lock), partagé avec deploy-test.sh et restaurer-postgres.sh :
+30 3 * * * SAUVEGARDE_PASSPHRASE_FICHIER=/opt/brandself/etat/sauvegarde.pass /opt/brandself/sauvegarde-postgres.sh >> /opt/brandself/etat/sauvegarde.log 2>&1
+# Vérification : le lendemain, ls -l /opt/brandself/sauvegardes (mode -rw-------, taille non nulle) ; l'administration affiche la dernière sauvegarde.
+# Médias (volume `medias`) : même traitement que la base (chiffrés, mode 600, rotation 14 jours) ; à ajouter si les images de test ont de la valeur.
+# Crontab : 45 3 * * * ( umask 077; docker run --rm -v brandself-test_medias:/d:ro alpine tar czf - -C /d . | gpg --batch --yes --pinentry-mode loopback --passphrase-file /opt/brandself/etat/sauvegarde.pass --symmetric --cipher-algo AES256 -o /opt/brandself/sauvegardes/medias-$(date -u +\%Y\%m\%d).tgz.gpg ) && find /opt/brandself/sauvegardes -maxdepth 1 -name 'medias-*.tgz.gpg' -mtime +14 -delete
+```
+
+Pour restaurer l'archive des médias : `gpg -d medias-<date>.tgz.gpg | docker run --rm -i -v brandself-test_medias:/d alpine tar xzf - -C /d`.
+
+Une copie **hors du serveur** (rsync/rclone vers un autre hôte) reste à mettre en place : un seul disque n'est pas une sauvegarde. La restauration doit être essayée au moins une fois : `./restaurer-postgres.sh /opt/brandself/sauvegardes/<fichier>`. Elle restaure dans une base neuve `<base>_restauration` (une erreur ne touche rien d'autre), puis échange les noms (l'ancienne base est conservée sous `<base>_avant_<horodatage>`), après confirmation par saisie du nom de la base et de l'étiquette d'image relancée (`up -d` rejoue `migrate`), et après une sauvegarde de sécurité automatique.
+
+Mise à jour : publier une nouvelle image (§6), puis `./deploy-test.sh <nouveau-sha>` (sauvegarde, pull, migration, démarrage, santé, retour arrière automatique). Migrations Drizzle : avant la mise à jour, lire les nouveaux fichiers de `server/db/migrations` ; une migration destructive ne se rattrape que par la restauration.
+
+Retour arrière manuel : `./deploy-test.sh <ancien-sha>` (les étiquettes précédentes restent dans GHCR). Si la dernière migration a modifié le schéma de façon incompatible avec l'ancien code : `./restaurer-postgres.sh <sauvegarde-d-avant-le-déploiement>` (la sauvegarde pré-migration est dans `/opt/brandself/sauvegardes`). Une restauration ne rejoue pas les migrations d'une étiquette plus ancienne que le schéma : vérifier l'étiquette affichée par le script.
+
+Supervision minimale :
+- `docker compose ... ps` et `docker logs --tail 100 brandself-test-app-1` ; les conteneurs redémarrent seuls (`unless-stopped`) et Docker démarre au boot (`systemctl is-enabled docker`) ;
+- une sonde externe gratuite (UptimeRobot ou équivalent) sur `https://jesuis.komerce.store/api/health` (sans mot de passe) ;
+- `df -h /` et `docker system df` de temps en temps ; `docker image prune -f` (images non utilisées seulement) après une mise à jour ;
+- l'administration (état des files, alertes d'échecs, dernière sauvegarde).
+
+## 12. Ce qui ne fonctionnera pas en test
+
+- **SMS / connexion par téléphone** : aucun fournisseur SMS n'est configurable dans `shared/env.ts` ; indisponible.
+- **Google** : exige un client OAuth et l'URI de redirection `https://jesuis.komerce.store/api/auth/callback/google` déclarée chez Google ; sans cela, laisser `GOOGLE_*` absents. Avec le Basic Auth, le retour de Google fonctionne dans un navigateur ayant déjà saisi le mot de passe.
+- **Paiements en ligne** : verrouillés (§4) ; seul le règlement sur place est proposé. `/api/webhooks/` reste derrière Basic (aucun fournisseur ne peut appeler) : à exempter, avec limite de débit, le jour où un paiement de test sera ouvert (location commentée dans `jesuis-komerce.conf.example`).
+- **Éviction du cache des médias** : pas de cache nginx en test ; la tâche de rafraîchissement (`rafraichir-cache-medias`) tente le site, reçoit 401 (Basic) et l'ignore sans erreur. Les scripts `verifier-cache*.sh` ne s'appliquent pas.
+- **MCP / OAuth** : désactivé (`MCP_ACTIF=false`) ; Basic occupe l'en-tête `Authorization`.
+- **E-mails** : seulement si Resend est vérifié (§5).
+
+## 13. CD Holding : pourquoi il n'est pas affecté
+
+| Point | Pourquoi aucun effet |
+| --- | --- |
+| Ports | Nous utilisons `127.0.0.1:3001` ; CD Holding garde `127.0.0.1:3000`. Aucun port publié sur `0.0.0.0`. 5432 hôte : on n'y touche pas, PostgreSQL de Docker est interne. |
+| nginx | Fichier nouveau `sites-enabled/jesuis-komerce.conf` à `server_name` exacts ; aucune directive globale (pas de `conf.d`, `map_hash_bucket_size`, `proxy_cache_path`) ; `cd-holding.conf` et `00-http.conf` inchangés ; `nginx -t` avant `reload`, jamais `restart`. Pas de `ipv6only` ni de `reuseport` (déjà posés par CD Holding). `http2 on;` et `listen 443 quic;` par bloc `server`, UDP 443 ouvert dans ufw, en-tête Alt-Svc. |
+| Certificats | `certbot certonly --cert-name jesuis-komerce` crée une entrée séparée ; le renouvellement de `chauvierdelor.com` est inchangé. |
+| PostgreSQL hôte | Non utilisé : base du test dans un conteneur dédié. |
+| Réseau/pare-feu | Docker ajoute ses chaînes, ne modifie pas `INPUT` ; ufw 22/80/443 identique. |
+| Ressources | Plafonds mémoire (~3,6 Go cumulés sur 11 Go, 1,5 Go déjà utilisés), CPU limités (2 + 1 cœurs sur 6). |
+| Build | Hors VPS (CI). |
+
+## 14. Checklist sécurité
+
+- [ ] `.env` en 600, hors dépôt ; `ESSAI_EMPREINTE_SECRET` sauvegardé hors serveur ; aucun secret dans l'historique shell.
+- [ ] `ss -ltn` : 6379 absent ; 5432 uniquement sur loopback ; 3001 sur 127.0.0.1 (`verifier-test.sh`).
+- [ ] ufw inchangé (22/80/443) ; aucun port publié sans `127.0.0.1:` dans le Compose.
+- [ ] Basic Auth actif (mot de passe fort) ; `htpasswd` en 640 `root:www-data`.
+- [ ] HTTPS forcé, HSTS sans `includeSubDomains`, `nginx -t` avant chaque reload.
+- [ ] fail2ban (sshd) actif : `sudo fail2ban-client status sshd` ; **à faire** : activer la jail `nginx-http-auth` (échecs Basic) pour ces deux hôtes, dans un NOUVEAU fichier `/etc/fail2ban/jail.d/jesuis-komerce.local` limité à leurs journaux (`logpath = /var/log/nginx/jesuis.komerce.store.error.log /var/log/nginx/admin-jesuis.komerce.store.error.log`), sans toucher aux jails existantes ; `fail2ban-client reload` puis `fail2ban-client status nginx-http-auth`.
+- [ ] Sauvegarde nocturne chiffrée testée par une restauration ; copie hors serveur.
+- [ ] Mises à jour : `apt` (dont Docker) ; images `postgres:18-alpine` / `redis:8-alpine` à rafraîchir de temps en temps (`pull` puis `up -d`, sauvegarde avant) ; image applicative reconstruite par la CI.
+- [ ] `docker version` : Engine >= 28 ; `sudo ufw status` : 443 (v6) non autorisé, aucun AAAA créé.
+- [ ] Jeton GHCR en lecture seule (ou paquet public).
+
+## 15. Estimation
+
+Propriétaire : DNS 10 min, Resend 20 min (+ propagation), `.env` 15 min, mot de passe nginx 2 min. Assistant : Docker 10 min, nginx + certificat 15 min, premier déploiement 15 min (hors build CI, environ 10 à 20 min), superadmin et fumée 20 min. Total : environ 2 h de travail, 3 h avec les attentes de propagation DNS et de vérification Resend.
