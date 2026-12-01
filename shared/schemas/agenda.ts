@@ -131,6 +131,8 @@ export const schemaDemandeUpdate = z
 export const schemaAgendaIdParams = z.object({ id: z.uuid('Identifiant invalide.') }).strict()
 export const schemaPublicUsernameParams = z.object({ username: z.string().trim().min(1).max(30) }).strict()
 export const schemaConfirmationToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Jeton de confirmation invalide.')
+/** Jeton du lien d'agenda : `base64url(charge).base64url(HMAC-SHA256 = 32 octets = 43 caractères)`. */
+export const schemaAgendaIcsJeton = z.string().max(256).regex(/^[A-Za-z0-9_-]{1,200}\.[A-Za-z0-9_-]{43}$/, 'Jeton d’agenda invalide.')
 
 export type DisponibiliteInput = z.infer<typeof schemaDisponibilite>
 export type ReservationCreateInput = z.infer<typeof schemaReservationCreate>

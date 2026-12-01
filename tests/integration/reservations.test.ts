@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { sql } from 'drizzle-orm'
 import { db } from '../../server/utils/db'
+import { buildAgendaIcsUrl } from '../../server/utils/agenda-lien'
 import { exigerModulesPresents, rejet } from './support/erreurs'
 import {
   DEBUT_CRENEAU,
@@ -219,7 +220,7 @@ describe('réservations : confirmation publique', () => {
     expect(persistee?.confirmationExpireLe.getTime()).toBeGreaterThan(REFERENCE_AGENDA.getTime())
 
     const confirmation = await getReservationConfirmation(token, REFERENCE_AGENDA)
-    const dto = toReservationConfirmationResource(confirmation)
+    const dto = toReservationConfirmationResource(confirmation, buildAgendaIcsUrl(vitrine.username, creee.reservation.id, REFERENCE_AGENDA))
     expect(dto.service).toMatchObject({ tarif: 'gratuit', prixMontant: null, prixDevise: null })
     expect(dto.vitrine.lieu).toBe('Douala, Cameroun')
     const interdites = ['nom', 'email', 'telephone', 'note', 'vitrineId', 'serviceId', 'confirmationTokenHash']

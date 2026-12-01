@@ -110,7 +110,10 @@ export function toReservationCreatedResource(value: CreatedReservation): Reserva
   }
 }
 
-export function toReservationConfirmationResource(value: ReservationConfirmation): ReservationConfirmationDTO {
+export function toReservationConfirmationResource(
+  value: ReservationConfirmation,
+  agendaIcsUrl: string,
+): ReservationConfirmationDTO {
   const tarif = tarifService(value.service.tarif)
   const ville = value.vitrine.ville
   const libellePays = paysLibelle(value.vitrine.pays)
@@ -139,6 +142,7 @@ export function toReservationConfirmationResource(value: ReservationConfirmation
       ville: value.vitrine.ville,
       lieu,
     },
+    agendaIcsUrl,
   }
 }
 

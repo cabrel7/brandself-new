@@ -31,6 +31,13 @@ export const PREAVIS_HEURES_MAX = 24 * 30
 export const HORIZON_JOURS_MAX = 365
 export const CONFIRMATION_DUREE_MINUTES = 30
 
+/** Validité (heures) du jeton signé du lien « Ajouter à mon agenda » (`?t=`). */
+export const AGENDA_ICS_JETON_VALIDITE_HEURES = 24
+/** Paramètre `info` de la dérivation HKDF-SHA256 de la clé de signature du lien d'agenda. */
+export const AGENDA_ICS_HKDF_INFO = 'agenda-ics-v1'
+/** Nom du paramètre de requête portant le jeton du lien d'agenda. */
+export const AGENDA_ICS_PARAM_JETON = 't'
+
 /** Indisponibilités : une plage « du… au… » ferme au plus ce nombre de jours (une ligne par jour en base). */
 export const INDISPONIBILITE_PLAGE_MAX_JOURS = 60
 /** Une indisponibilité dont la date est plus ancienne que ce nombre de jours est purgée (jamais une date future ou récente). */
