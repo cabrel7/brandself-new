@@ -27,7 +27,8 @@
 
 limit_req_zone $binary_remote_addr zone=jesuis_pro_sante:1m rate=1r/s;
 # Journal d'accès avec durées (rt = temps total, urt = temps de l'application). `$request` contient la requête COMPLÈTE, paramètres
-# d'URL compris (comme le format par défaut) : ne jamais faire passer un jeton secret dans l'URL.
+# d'URL compris (comme le format par défaut) : ne jamais faire passer un jeton SECRET dans l'URL. Seul le jeton `?t=` du lien d'agenda y figure :
+# portée limitée à un événement (service, horaires, lieu), 24 h, aucune donnée du visiteur.
 log_format jesuis_pro '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent rt=$request_time urt=$upstream_response_time';
 
 # ---------------------------------------------------------------------------------------------

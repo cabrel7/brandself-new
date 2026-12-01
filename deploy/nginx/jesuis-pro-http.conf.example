@@ -1,0 +1,23 @@
+# Amorçage de jesuis.pro : port 80 UNIQUEMENT, pour obtenir le certificat (défi ACME http-01) avant d'installer
+# jesuis-pro.conf.example (qui référence le certificat). À installer, utiliser, puis REMPLACER par le fichier complet.
+#   sudo mkdir -p /var/www/certbot-jesuis
+#   sudo cp deploy/nginx/jesuis-pro-http.conf.example /etc/nginx/sites-available/jesuis-pro.conf
+#   sudo ln -sf /etc/nginx/sites-available/jesuis-pro.conf /etc/nginx/sites-enabled/jesuis-pro.conf
+#   sudo nginx -t && sudo systemctl reload nginx
+#   sudo certbot certonly --webroot -w /var/www/certbot-jesuis --cert-name jesuis-pro \
+#     -d jesuis.pro -d www.jesuis.pro -d admin.jesuis.pro --deploy-hook 'nginx -t && systemctl reload nginx'
+# Les trois noms doivent déjà pointer SEULEMENT sur ce serveur (un seul enregistrement A par nom, aucune redirection d'URL Namecheap).
+server {
+  listen 80;
+  listen [::]:80;
+  server_name jesuis.pro www.jesuis.pro admin.jesuis.pro;
+  server_tokens off;
+
+  location ^~ /.well-known/acme-challenge/ {
+    root /var/www/certbot-jesuis;
+    default_type "text/plain";
+  }
+  location / {
+    return 301 https://$host$request_uri;
+  }
+}
