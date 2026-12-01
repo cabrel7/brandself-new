@@ -16,10 +16,13 @@
 #  - pas de microcache HTML ni de cache /medias/ : donc pas de refresh par X-Cache-Refresh et les scripts
 #    deploy/verifier-cache*.sh NE S'APPLIQUENT PAS à ce test ;
 #  - pas de liste d'IP (geo) sur l'administration : l'accès est protégé par auth_basic sur tout l'environnement ;
-#  - AUCUN `http2` dans les `listen` : sous nginx 1.24, l'option `http2` d'un `listen` est FUSIONNÉE pour toutes les adresses
-#    identiques (443) : elle passerait aussi les serveurs de CD Holding en HTTP/2, donc modifierait son comportement. Ce test se
-#    contente de HTTP/1.1 sur 443. NE PAS l'ajouter ici ; JAMAIS `ipv6only=on` non plus (déjà déclaré par CD Holding sur [::]:443 :
-#    une seconde déclaration ferait échouer `nginx -t`).
+#  - HTTP/2 et HTTP/3 : nginx ≥ 1.26 (dépôt nginx.org ; le serveur est en 1.30). `http2 on;` est une directive PAR bloc `server`
+#    (plus l'option de `listen`, donc plus de fusion entre sites), et `listen 443 quic;` ouvre l'UDP 443 (pare-feu : `ufw allow 443/udp`).
+#    `reuseport` ne se déclare qu'UNE fois par adresse:port pour tout nginx : il est déjà posé sur un bloc de CD Holding, donc
+#    NE PAS le répéter ici (nginx -t échouerait). JAMAIS `ipv6only=on` non plus (déjà déclaré sur [::]:443).
+#    L'en-tête Alt-Svc annonce h3 aux navigateurs (le 1er chargement reste en h2, les suivants passent en h3).
+#    Sous nginx 1.24 (paquet Ubuntu, sans HTTP/3), retirer les lignes `quic`, `http2 on` et Alt-Svc : ne PAS mettre `http2` dans
+#    un `listen` (fusionné entre tous les serveurs de :443, il changerait le comportement de CD Holding).
 #
 # Protection par mot de passe (fichier hors dépôt, créé par l'opérateur) :
 #   sudo apt-get install -y apache2-utils      # fournit htpasswd (paquet sans service, n'affecte pas nginx)
@@ -63,6 +66,9 @@ server {
 server {
   listen 443 ssl;
   listen [::]:443 ssl;
+  listen 443 quic;
+  listen [::]:443 quic;
+  http2 on;
   server_name jesuis.komerce.store;
   server_tokens off;
 
@@ -84,6 +90,7 @@ server {
 
   # `always` : présents aussi sur les 401/404. Aucune location n'a d'add_header (sinon l'héritage serait coupé).
   add_header Strict-Transport-Security "max-age=31536000" always;
+  add_header Alt-Svc 'h3=":443"; ma=86400' always;
   add_header X-Frame-Options "SAMEORIGIN" always;
   add_header X-Content-Type-Options "nosniff" always;
   add_header Referrer-Policy "strict-origin-when-cross-origin" always;
@@ -132,6 +139,9 @@ server {
 server {
   listen 443 ssl;
   listen [::]:443 ssl;
+  listen 443 quic;
+  listen [::]:443 quic;
+  http2 on;
   server_name admin-jesuis.komerce.store;
   server_tokens off;
 
@@ -154,6 +164,7 @@ server {
   add_header X-Content-Type-Options "nosniff" always;
   add_header Referrer-Policy "no-referrer" always;
   add_header Strict-Transport-Security "max-age=31536000" always;
+  add_header Alt-Svc 'h3=":443"; ma=86400' always;
 
   gzip on;
   gzip_types text/css application/json application/javascript image/svg+xml;

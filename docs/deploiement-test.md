@@ -1,6 +1,6 @@
 # Déploiement de l'environnement de test en production (D1)
 
-Brandself en Docker sur le VPS partagé `207.180.201.184` (Ubuntu 24.04, nginx 1.24 sur l'hôte). Site : `https://jesuis.komerce.store`. Administration : `https://admin-jesuis.komerce.store`. Application : `127.0.0.1:3001`.
+Brandself en Docker sur le VPS partagé `207.180.201.184` (Ubuntu 24.04, nginx 1.30 stable (dépôt nginx.org) sur l'hôte, HTTP/2 et HTTP/3). Site : `https://jesuis.komerce.store`. Administration : `https://admin-jesuis.komerce.store`. Application : `127.0.0.1:3001`.
 
 Rien n'est exécuté automatiquement : chaque commande est lancée à la main, avec sa vérification. **CD Holding (`cd-holding`, `/opt/cd-holding`, `127.0.0.1:3000`, base `cd_holding`, certificat `chauvierdelor.com`) ne doit jamais être modifié** : aucune étape ci-dessous ne le touche (§13).
 
@@ -231,7 +231,7 @@ Supervision minimale :
 | Point | Pourquoi aucun effet |
 | --- | --- |
 | Ports | Nous utilisons `127.0.0.1:3001` ; CD Holding garde `127.0.0.1:3000`. Aucun port publié sur `0.0.0.0`. 5432 hôte : on n'y touche pas, PostgreSQL de Docker est interne. |
-| nginx | Fichier nouveau `sites-enabled/jesuis-komerce.conf` à `server_name` exacts ; aucune directive globale (pas de `conf.d`, `map_hash_bucket_size`, `proxy_cache_path`) ; `cd-holding.conf` et `00-http.conf` inchangés ; `nginx -t` avant `reload`, jamais `restart`. Pas de `ipv6only` ni de `http2` (nginx 1.24 fusionne l'option `http2` entre tous les `listen 443` : elle changerait le protocole de CD Holding). |
+| nginx | Fichier nouveau `sites-enabled/jesuis-komerce.conf` à `server_name` exacts ; aucune directive globale (pas de `conf.d`, `map_hash_bucket_size`, `proxy_cache_path`) ; `cd-holding.conf` et `00-http.conf` inchangés ; `nginx -t` avant `reload`, jamais `restart`. Pas de `ipv6only` ni de `reuseport` (déjà posés par CD Holding). `http2 on;` et `listen 443 quic;` par bloc `server`, UDP 443 ouvert dans ufw, en-tête Alt-Svc. |
 | Certificats | `certbot certonly --cert-name jesuis-komerce` crée une entrée séparée ; le renouvellement de `chauvierdelor.com` est inchangé. |
 | PostgreSQL hôte | Non utilisé : base du test dans un conteneur dédié. |
 | Réseau/pare-feu | Docker ajoute ses chaînes, ne modifie pas `INPUT` ; ufw 22/80/443 identique. |
