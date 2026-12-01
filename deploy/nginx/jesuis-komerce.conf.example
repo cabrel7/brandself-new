@@ -36,7 +36,8 @@
 # /api/health est public (sans Basic) : limite par IP pour qu'il ne serve pas de levier de charge (chaque appel lit la base).
 limit_req_zone $binary_remote_addr zone=jesuis_test_sante:1m rate=1r/s;
 # Journal d'accès avec durées (rt = temps total, urt = temps de l'application) : sans cela, impossible de dire si une lenteur
-# vient du réseau du visiteur ou de l'application. Ni agent utilisateur ni requête complète au-delà du chemin.
+# vient du réseau du visiteur ou de l'application. Pas d'agent utilisateur ; `$request` contient la requête COMPLÈTE, paramètres
+# d'URL compris (comme le format par défaut de nginx) : ne jamais faire passer un jeton dans l'URL.
 log_format jesuis_test '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent rt=$request_time urt=$upstream_response_time';
 # Webhooks (désactivés tant que les paiements le sont) : à leur activation, ajouter ici une zone dédiée, par exemple
 #   limit_req_zone $binary_remote_addr zone=jesuis_test_webhooks:5m rate=10r/s;
