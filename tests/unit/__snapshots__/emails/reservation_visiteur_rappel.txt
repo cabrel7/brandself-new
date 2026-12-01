@@ -21,13 +21,17 @@ Tarif : 15<NNBSP>000 XAF
 Règlement : sur place
 
 Un empêchement ? Prévenez Dr Cabrel Nguesso dès que possible depuis sa vitrine :
+
 https://jesuis.pro/dr-cabrel
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
 
 —
 Vous recevez ce rappel parce que vous l'avez demandé en réservant sur la vitrine de Dr Cabrel Nguesso. C'est le seul rappel prévu pour ce rendez-vous.
+Envoyé via jesuis.pro
 
 ==========
 type: reservation_visiteur_rappel | cas: gratuit sans durée ni ville | fuseau: Africa/Douala
@@ -49,13 +53,17 @@ Date : mardi 14 juillet 2026 à 23:30
 Tarif : Gratuit
 
 Un empêchement ? Prévenez Dr Cabrel Nguesso dès que possible depuis sa vitrine :
+
 https://jesuis.pro/dr-cabrel
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
 
 —
 Vous recevez ce rappel parce que vous l'avez demandé en réservant sur la vitrine de Dr Cabrel Nguesso. C'est le seul rappel prévu pour ce rendez-vous.
+Envoyé via jesuis.pro
 
 ==========
 type: reservation_visiteur_rappel | cas: sur devis, durée 90 min | fuseau: Africa/Douala
@@ -79,13 +87,17 @@ Lieu : Paris
 Tarif : Sur devis
 
 Un empêchement ? Prévenez Dr Cabrel Nguesso dès que possible depuis sa vitrine :
+
 https://jesuis.pro/dr-cabrel
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
 
 —
 Vous recevez ce rappel parce que vous l'avez demandé en réservant sur la vitrine de Dr Cabrel Nguesso. C'est le seul rappel prévu pour ce rendez-vous.
+Envoyé via jesuis.pro
 
 ==========
 type: reservation_visiteur_rappel | cas: payant USD en centimes | fuseau: Africa/Douala
@@ -109,13 +121,17 @@ Lieu : Douala
 Tarif : 25,5 USD
 
 Un empêchement ? Prévenez Dr Cabrel Nguesso dès que possible depuis sa vitrine :
+
 https://jesuis.pro/dr-cabrel
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
 
 —
 Vous recevez ce rappel parce que vous l'avez demandé en réservant sur la vitrine de Dr Cabrel Nguesso. C'est le seul rappel prévu pour ce rendez-vous.
+Envoyé via jesuis.pro
 
 ==========
 type: reservation_visiteur_rappel | cas: payant sans montant | fuseau: Africa/Douala
@@ -139,13 +155,17 @@ Lieu : Douala
 Tarif : Payant
 
 Un empêchement ? Prévenez Dr Cabrel Nguesso dès que possible depuis sa vitrine :
+
 https://jesuis.pro/dr-cabrel
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
 
 —
 Vous recevez ce rappel parce que vous l'avez demandé en réservant sur la vitrine de Dr Cabrel Nguesso. C'est le seul rappel prévu pour ce rendez-vous.
+Envoyé via jesuis.pro
 
 ==========
 type: reservation_visiteur_rappel | cas: payant XAF sur place avec instructions | fuseau: Europe/Paris
@@ -170,13 +190,17 @@ Tarif : 15<NNBSP>000 XAF
 Règlement : sur place
 
 Un empêchement ? Prévenez Dr Cabrel Nguesso dès que possible depuis sa vitrine :
+
 https://jesuis.pro/dr-cabrel
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
 
 —
 Vous recevez ce rappel parce que vous l'avez demandé en réservant sur la vitrine de Dr Cabrel Nguesso. C'est le seul rappel prévu pour ce rendez-vous.
+Envoyé via jesuis.pro
 
 ==========
 type: reservation_visiteur_rappel | cas: gratuit sans durée ni ville | fuseau: Europe/Paris
@@ -198,13 +222,17 @@ Date : mercredi 15 juillet 2026 à 00:30
 Tarif : Gratuit
 
 Un empêchement ? Prévenez Dr Cabrel Nguesso dès que possible depuis sa vitrine :
+
 https://jesuis.pro/dr-cabrel
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
 
 —
 Vous recevez ce rappel parce que vous l'avez demandé en réservant sur la vitrine de Dr Cabrel Nguesso. C'est le seul rappel prévu pour ce rendez-vous.
+Envoyé via jesuis.pro
 
 ==========
 type: reservation_visiteur_rappel | cas: sur devis, durée 90 min | fuseau: Europe/Paris
@@ -228,13 +256,17 @@ Lieu : Paris
 Tarif : Sur devis
 
 Un empêchement ? Prévenez Dr Cabrel Nguesso dès que possible depuis sa vitrine :
+
 https://jesuis.pro/dr-cabrel
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
 
 —
 Vous recevez ce rappel parce que vous l'avez demandé en réservant sur la vitrine de Dr Cabrel Nguesso. C'est le seul rappel prévu pour ce rendez-vous.
+Envoyé via jesuis.pro
 
 ==========
 type: reservation_visiteur_rappel | cas: payant USD en centimes | fuseau: Europe/Paris
@@ -258,13 +290,17 @@ Lieu : Paris
 Tarif : 25,5 USD
 
 Un empêchement ? Prévenez Dr Cabrel Nguesso dès que possible depuis sa vitrine :
+
 https://jesuis.pro/dr-cabrel
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
 
 —
 Vous recevez ce rappel parce que vous l'avez demandé en réservant sur la vitrine de Dr Cabrel Nguesso. C'est le seul rappel prévu pour ce rendez-vous.
+Envoyé via jesuis.pro
 
 ==========
 type: reservation_visiteur_rappel | cas: payant sans montant | fuseau: Europe/Paris
@@ -288,10 +324,14 @@ Lieu : Douala
 Tarif : Payant
 
 Un empêchement ? Prévenez Dr Cabrel Nguesso dès que possible depuis sa vitrine :
+
 https://jesuis.pro/dr-cabrel
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
 
 —
 Vous recevez ce rappel parce que vous l'avez demandé en réservant sur la vitrine de Dr Cabrel Nguesso. C'est le seul rappel prévu pour ce rendez-vous.
+Envoyé via jesuis.pro

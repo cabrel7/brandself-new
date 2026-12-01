@@ -16,8 +16,6 @@ import {
   formatJour,
   formatJourComplet,
   formatHeure,
-  joinUrl,
-  pied,
   singleLine,
 } from './notifications-contenus'
 import type {
@@ -27,7 +25,7 @@ import type {
   UtilisateurEmailContent,
 } from './notifications-contenus'
 import { rendreEmail, urlEmail } from './gabarit'
-import type { DocumentEmail, ElementEmail, LigneRecapitulatif } from './gabarit'
+import type { DocumentEmail, ElementEmail, IdentiteEmail, LigneRecapitulatif } from './gabarit'
 import type { EmailAttachment, EmailMessage } from './transport'
 
 export type {
@@ -83,7 +81,7 @@ interface BaseEmailContent {
   siteUrl: string
 }
 
-/** S9 : rappel envoyé au visiteur avant son rendez-vous (texte seul, sans ICS, sans désabonnement). */
+/** S9 : rappel envoyé au visiteur avant son rendez-vous (HTML + texte, sans ICS, sans désabonnement). */
 export interface RappelVisiteurContent extends BaseEmailContent {
   type: 'reservation_visiteur_rappel'
   service: ServiceEmailInfo
@@ -174,12 +172,6 @@ function paymentRows(service: ServiceEmailInfo, paiementChoisi?: string): LigneR
   return rows
 }
 
-const rowToLine = (row: LigneRecapitulatif): string => `${row.libelle} : ${row.valeur}`
-
-function paymentLines(service: ServiceEmailInfo, paiementChoisi?: string): string[] {
-  return paymentRows(service, paiementChoisi).map((row) => rowToLine(row))
-}
-
 function reservationRows(content: Extract<TransactionalEmailContent, { type: ReservationEmailType }>): LigneRecapitulatif[] {
   return [
     { libelle: 'Service', valeur: content.service.titre },
@@ -191,16 +183,12 @@ function reservationRows(content: Extract<TransactionalEmailContent, { type: Res
   ]
 }
 
-function reservationRecap(content: Extract<TransactionalEmailContent, { type: ReservationEmailType }>): string[] {
-  return reservationRows(content).map((row) => rowToLine(row))
-}
-
-function demandeRecap(content: Extract<TransactionalEmailContent, { type: DemandeEmailType }>): string[] {
+function demandeRows(content: Extract<TransactionalEmailContent, { type: DemandeEmailType }>): LigneRecapitulatif[] {
   return [
-    `Service : ${content.service.titre}`,
-    `Professionnel : ${professionalName(content)}`,
-    ...(content.vitrine.ville ? [`Ville : ${content.vitrine.ville}`] : []),
-    ...paymentLines(content.service),
+    { libelle: 'Service', valeur: content.service.titre },
+    { libelle: 'Professionnel', valeur: professionalName(content) },
+    ...(content.vitrine.ville ? [{ libelle: 'Ville', valeur: content.vitrine.ville }] : []),
+    ...paymentRows(content.service),
   ]
 }
 
@@ -242,6 +230,48 @@ const TEXTES_RESERVATION_VISITEUR = {
   pied: (professionnel: string) => `Vous recevez cet e-mail à la suite de votre réservation sur la vitrine de ${professionnel}.`,
   boutonAnnulee: 'Reprendre rendez-vous',
   boutonRefusee: 'Choisir un autre créneau',
+} as const
+
+/** Pages du studio ouvertes par les boutons des e-mails destinés au professionnel (routes de `app/pages/studio/`). */
+const CHEMIN_STUDIO_AGENDA = '/studio/agenda'
+const CHEMIN_STUDIO_MESSAGES = '/studio/messages'
+
+/** Textes des e-mails destinés au professionnel et des e-mails de demande / rappel au visiteur (vouvoiement chaleureux). */
+const TEXTES_RECEPTION = {
+  bonjour: 'Bonjour,',
+  cloture: 'À bientôt,',
+  motif: 'Motif :',
+  reservationPro: {
+    objet: 'Nouvelle réservation reçue',
+    intro: 'Vous avez reçu une nouvelle demande de réservation.',
+    suite: 'Connectez-vous à votre studio pour la confirmer.',
+    bouton: 'Ouvrir mon agenda',
+    pied: 'Vous recevez cet e-mail parce qu’un visiteur a réservé sur votre vitrine. C’est un message de service : il ne peut pas être désactivé.',
+  },
+  demandePro: {
+    objet: 'Nouvelle demande reçue',
+    intro: 'Vous avez reçu une nouvelle demande.',
+    suite: 'Répondez directement au visiteur lorsque vous êtes disponible.',
+    bouton: 'Ouvrir mes messages',
+    pied: 'Vous recevez cet e-mail parce qu’un visiteur a fait une demande depuis votre vitrine. C’est un message de service : il ne peut pas être désactivé.',
+  },
+  messagePro: {
+    intro: 'Vous avez reçu un nouveau message depuis votre vitrine.',
+    suite: 'Vous pouvez répondre directement à votre visiteur depuis votre messagerie.',
+    bouton: 'Ouvrir mes messages',
+    pied: 'Vous recevez cet e-mail parce qu’un visiteur vous a écrit depuis votre vitrine. C’est un message de service : il ne peut pas être désactivé.',
+  },
+  demandeVisiteur: {
+    objet: 'Votre demande a bien été reçue',
+    intro: 'Votre demande a bien été transmise au professionnel.',
+    suite: 'Vous recevrez sa réponse directement.',
+    pied: (professionnel: string) => `Vous recevez cet e-mail à la suite de votre demande sur la vitrine de ${professionnel}.`,
+  },
+  rappelVisiteur: {
+    intro: (professionnel: string) => `Petit rappel : votre rendez-vous avec ${professionnel} approche.`,
+    empechement: (professionnel: string) => `Un empêchement ? Prévenez ${professionnel} dès que possible depuis sa vitrine :`,
+    bouton: 'Voir la vitrine',
+  },
 } as const
 
 const replyToSchema = z.email()
@@ -313,47 +343,149 @@ function visitorReservationEmail(
   }
 }
 
-function rappelVisiteurRecap(content: RappelVisiteurContent): string[] {
+function rappelVisiteurRows(content: RappelVisiteurContent): LigneRecapitulatif[] {
   const { service, vitrine, reservation } = content
   return [
-    `Service : ${singleLine(service.titre)}`,
-    `Professionnel : ${professionalName(content)}`,
-    `Date : ${formatJourComplet(reservation.debut, vitrine.fuseau)}`,
-    ...(service.dureeMin === null ? [] : [`Durée : ${formatDureeLongue(service.dureeMin)}`]),
-    ...(vitrine.ville ? [`Lieu : ${singleLine(vitrine.ville)}`] : []),
-    `Tarif : ${formatPrice(service)}`,
-    ...(reservation.paiementChoisi === 'sur_place' ? ['Règlement : sur place'] : []),
+    { libelle: 'Service', valeur: singleLine(service.titre) },
+    { libelle: 'Professionnel', valeur: professionalName(content) },
+    { libelle: 'Date', valeur: formatJourComplet(reservation.debut, vitrine.fuseau) },
+    ...(service.dureeMin === null ? [] : [{ libelle: 'Durée', valeur: formatDureeLongue(service.dureeMin) }]),
+    ...(vitrine.ville ? [{ libelle: 'Lieu', valeur: singleLine(vitrine.ville) }] : []),
+    { libelle: 'Tarif', valeur: formatPrice(service) },
+    ...(reservation.paiementChoisi === 'sur_place' ? [{ libelle: 'Règlement', valeur: 'sur place' }] : []),
   ]
 }
 
+/** Identité « professionnel » : e-mails écrits au nom du professionnel, à son visiteur (décision #26). */
+function professionalIdentity(content: BaseEmailContent): IdentiteEmail {
+  return {
+    type: 'professionnel',
+    nom: professionalName(content),
+    metier: singleLine(content.vitrine.metier),
+    palette: content.vitrine.palette,
+    vitrineUrl: urlEmail(content.siteUrl, `/${content.vitrine.username}`),
+  }
+}
+
 /**
- * S9 §5.1 : rappel au visiteur. Minimisation (#100) : ni motif ni téléphone ; pas de « demain »
- * (le rattrapage peut le rendre faux) ; pas d'ICS (l'événement existe déjà dans son agenda) ; pas
+ * S9 §5.1 : rappel au visiteur, HTML + texte du même document. Minimisation (#100) : ni motif ni téléphone ; pas
+ * de « demain » (le rattrapage peut le rendre faux) ; pas d'ICS (l'événement existe déjà dans son agenda) ; pas
  * de List-Unsubscribe (le visiteur l'a demandé pour CE rendez-vous).
  */
 function rappelVisiteurEmail(content: RappelVisiteurContent): EmailMessage {
   const { debut } = content.reservation
   const { fuseau, username } = content.vitrine
   const professionnel = professionalName(content)
-  return {
-    to: content.visiteur.email,
-    subject: `Rappel : votre rendez-vous du ${formatJour(debut, fuseau)} à ${formatHeure(debut, fuseau)}`,
-    text: [
-      'Bonjour,',
-      '',
-      `Petit rappel : votre rendez-vous avec ${professionnel} approche.`,
-      '',
-      ...rappelVisiteurRecap(content),
-      '',
-      `Un empêchement ? Prévenez ${professionnel} dès que possible depuis sa vitrine :`,
-      joinUrl(content.siteUrl, `/${username}`),
-      '',
-      'À bientôt,',
-      TEXTES_NOTIFICATIONS.signatureMarque,
-      ...pied([TEXTES_NOTIFICATIONS.pied.rappelVisiteur(professionnel)]),
-    ].join('\n'),
-    attachments: [],
-  }
+  const t = TEXTES_RECEPTION.rappelVisiteur
+  const vitrineUrl = urlEmail(content.siteUrl, `/${username}`)
+  const { subject, text, html } = rendreEmail({
+    objet: `Rappel : votre rendez-vous du ${formatJour(debut, fuseau)} à ${formatHeure(debut, fuseau)}`,
+    preheader: t.intro(professionnel),
+    siteUrl: content.siteUrl,
+    identite: professionalIdentity(content),
+    salutation: TEXTES_RECEPTION.bonjour,
+    elements: [
+      { type: 'paragraphe', texte: t.intro(professionnel) },
+      { type: 'recapitulatif', lignes: rappelVisiteurRows(content) },
+      { type: 'paragraphe', texte: t.empechement(professionnel) },
+      { type: 'bouton', libelle: t.bouton, url: vitrineUrl, lignesTexte: [vitrineUrl] },
+    ],
+    cloture: TEXTES_RECEPTION.cloture,
+    pied: [{ texte: TEXTES_NOTIFICATIONS.pied.rappelVisiteur(professionnel) }],
+  })
+  return { to: content.visiteur.email, subject, text, html, attachments: [] }
+}
+
+interface ProfessionalNoticeOptions {
+  objet: string
+  intro: string
+  rows: readonly LigneRecapitulatif[]
+  /** Texte saisi par le visiteur (motif ou message), échappé par le gabarit ; jamais de HTML brut. */
+  saisi: { libelle: string | null, texte: string | null }
+  suite: string
+  bouton: string
+  chemin: string
+  pied: string
+}
+
+/** Visiteur d'une réservation ou d'une demande, vu par le professionnel : nom, e-mail, téléphone (s'il existe). */
+function visitorRows(visiteur: EmailVisiteur): LigneRecapitulatif[] {
+  return [
+    { libelle: 'Visiteur', valeur: singleLine(visiteur.nom) },
+    { libelle: 'Email', valeur: visiteur.email },
+    ...(visiteur.telephone ? [{ libelle: 'Téléphone', valeur: visiteur.telephone }] : []),
+  ]
+}
+
+/** E-mail de service au professionnel : identité plateforme, récapitulatif, bouton vers la bonne page du studio. */
+function professionalNotice(content: BaseEmailContent, options: ProfessionalNoticeOptions): EmailMessage {
+  const { saisi } = options
+  const url = urlEmail(content.siteUrl, options.chemin)
+  const { subject, text, html } = rendreEmail({
+    objet: options.objet,
+    preheader: options.intro,
+    siteUrl: content.siteUrl,
+    identite: { type: 'plateforme' },
+    salutation: TEXTES_RECEPTION.bonjour,
+    elements: [
+      { type: 'paragraphe', texte: options.intro },
+      { type: 'recapitulatif', lignes: options.rows },
+      ...(saisi.libelle === null ? [] : [{ type: 'paragraphe', texte: saisi.libelle } as const]),
+      ...(saisi.texte ? [{ type: 'texteSaisi', texte: saisi.texte } as const] : []),
+      { type: 'paragraphe', texte: options.suite },
+      { type: 'bouton', libelle: options.bouton, url, lignesTexte: [`${options.bouton} : ${url}`] },
+    ],
+    cloture: null,
+    pied: [{ texte: options.pied }],
+  })
+  return { to: content.professionnelEmail, subject, text, html, attachments: [] }
+}
+
+function reservationProfessionnelEmail(content: Extract<TransactionalEmailContent, { type: ReservationEmailType }>): EmailMessage {
+  const t = TEXTES_RECEPTION.reservationPro
+  return professionalNotice(content, {
+    objet: t.objet,
+    intro: t.intro,
+    rows: [...reservationRows(content), ...visitorRows(content.visiteur)],
+    saisi: { libelle: content.visiteur.motif ? TEXTES_RECEPTION.motif : null, texte: content.visiteur.motif },
+    suite: t.suite,
+    bouton: t.bouton,
+    chemin: CHEMIN_STUDIO_AGENDA,
+    pied: t.pied,
+  })
+}
+
+function demandeProfessionnelEmail(content: Extract<TransactionalEmailContent, { type: DemandeEmailType }>): EmailMessage {
+  const t = TEXTES_RECEPTION.demandePro
+  return professionalNotice(content, {
+    objet: t.objet,
+    intro: t.intro,
+    rows: [...demandeRows(content), ...visitorRows(content.visiteur)],
+    saisi: { libelle: content.visiteur.motif ? TEXTES_RECEPTION.motif : null, texte: content.visiteur.motif },
+    suite: t.suite,
+    bouton: t.bouton,
+    chemin: CHEMIN_STUDIO_MESSAGES,
+    pied: t.pied,
+  })
+}
+
+function demandeVisiteurEmail(content: Extract<TransactionalEmailContent, { type: DemandeEmailType }>): EmailMessage {
+  const t = TEXTES_RECEPTION.demandeVisiteur
+  const { subject, text, html } = rendreEmail({
+    objet: t.objet,
+    preheader: t.intro,
+    siteUrl: content.siteUrl,
+    identite: professionalIdentity(content),
+    salutation: TEXTES_RECEPTION.bonjour,
+    elements: [
+      { type: 'paragraphe', texte: t.intro },
+      { type: 'recapitulatif', lignes: demandeRows(content) },
+      { type: 'paragraphe', texte: t.suite },
+    ],
+    cloture: TEXTES_RECEPTION.cloture,
+    pied: [{ texte: t.pied(professionalName(content)) }],
+  })
+  return { to: content.visiteur.email, subject, text, html, attachments: [] }
 }
 
 export function buildTransactionalEmail(content: TransactionalEmailContent): EmailMessage {
@@ -378,26 +510,7 @@ export function buildTransactionalEmail(content: TransactionalEmailContent): Ema
     case 'utilisateur_depubliee':
       return buildAdminCompteEmail(content)
     case 'reservation_professionnel_nouvelle':
-      return {
-        to: content.professionnelEmail,
-        subject: 'Nouvelle réservation reçue',
-        text: [
-          'Bonjour,',
-          '',
-          'Vous avez reçu une nouvelle demande de réservation.',
-          '',
-          ...reservationRecap(content),
-          `Visiteur : ${singleLine(content.visiteur.nom)}`,
-          `Email : ${content.visiteur.email}`,
-          ...(content.visiteur.telephone ? [`Téléphone : ${content.visiteur.telephone}`] : []),
-          ...(content.visiteur.motif ? [`Motif : ${content.visiteur.motif}`] : []),
-          '',
-          'Connectez-vous à votre studio pour la confirmer.',
-          '',
-          TEXTES_NOTIFICATIONS.signatureMarque,
-        ].join('\n'),
-        attachments: [],
-      }
+      return reservationProfessionnelEmail(content)
     case 'reservation_visiteur_recue':
       return visitorReservationEmail(
         content,
@@ -424,73 +537,34 @@ export function buildTransactionalEmail(content: TransactionalEmailContent): Ema
         'Votre demande n’a pas pu être confirmée. Vous pouvez choisir un autre créneau sur la vitrine.',
       )
     case 'demande_professionnel_nouvelle':
-      return {
-        to: content.professionnelEmail,
-        subject: 'Nouvelle demande reçue',
-        text: [
-          'Bonjour,',
-          '',
-          'Vous avez reçu une nouvelle demande.',
-          '',
-          ...demandeRecap(content),
-          `Visiteur : ${singleLine(content.visiteur.nom)}`,
-          `Email : ${content.visiteur.email}`,
-          ...(content.visiteur.telephone ? [`Téléphone : ${content.visiteur.telephone}`] : []),
-          ...(content.visiteur.motif ? [`Motif : ${content.visiteur.motif}`] : []),
-          '',
-          'Répondez directement au visiteur lorsque vous êtes disponible.',
-          '',
-          TEXTES_NOTIFICATIONS.signatureMarque,
-        ].join('\n'),
-        attachments: [],
-      }
+      return demandeProfessionnelEmail(content)
     case 'demande_visiteur_recue':
-      return {
-        to: content.visiteur.email,
-        subject: 'Votre demande a bien été reçue',
-        text: [
-          'Bonjour,',
-          '',
-          'Votre demande a bien été transmise au professionnel.',
-          '',
-          ...demandeRecap(content),
-          '',
-          'Vous recevrez sa réponse directement.',
-          '',
-          'À bientôt,',
-          TEXTES_NOTIFICATIONS.signatureMarque,
-        ].join('\n'),
-        attachments: [],
-      }
+      return demandeVisiteurEmail(content)
     case 'message_professionnel_nouvelle':
       return messageProfessionnelEmail(content)
   }
 }
 
-/** S7-bis : le texte du visiteur est transmis tel quel (email texte pur, jamais de HTML). */
+/** S7-bis : le texte du visiteur est transmis tel quel dans le texte, échappé dans le HTML (jamais de HTML brut). */
 function messageProfessionnelEmail(
   content: Extract<TransactionalEmailContent, { type: MessageEmailType }>,
 ): EmailMessage {
-  const sujetLibelle = SUJET_LIBELLES[content.message.sujet]
-  return {
-    to: content.professionnelEmail,
-    subject: `Nouveau message de ${singleLine(content.message.nom)} — ${sujetLibelle}`,
-    text: [
-      'Bonjour,',
-      '',
-      'Vous avez reçu un nouveau message depuis votre vitrine.',
-      '',
-      `De : ${singleLine(content.message.nom)}`,
-      `Email : ${content.message.email}`,
-      ...(content.message.telephone ? [`Téléphone : ${content.message.telephone}`] : []),
-      `Sujet : ${sujetLibelle}`,
-      '',
-      content.message.texte,
-      '',
-      'Vous pouvez répondre directement à votre visiteur depuis votre messagerie.',
-      '',
-      TEXTES_NOTIFICATIONS.signatureMarque,
-    ].join('\n'),
-    attachments: [],
-  }
+  const { message } = content
+  const t = TEXTES_RECEPTION.messagePro
+  const sujetLibelle = SUJET_LIBELLES[message.sujet]
+  return professionalNotice(content, {
+    objet: `Nouveau message de ${singleLine(message.nom)} — ${sujetLibelle}`,
+    intro: t.intro,
+    rows: [
+      { libelle: 'De', valeur: singleLine(message.nom) },
+      { libelle: 'Email', valeur: message.email },
+      ...(message.telephone ? [{ libelle: 'Téléphone', valeur: message.telephone }] : []),
+      { libelle: 'Sujet', valeur: sujetLibelle },
+    ],
+    saisi: { libelle: null, texte: message.texte },
+    suite: t.suite,
+    bouton: t.bouton,
+    chemin: CHEMIN_STUDIO_MESSAGES,
+    pied: t.pied,
+  })
 }

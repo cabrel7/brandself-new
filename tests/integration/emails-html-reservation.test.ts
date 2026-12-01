@@ -19,7 +19,7 @@ import type { Pro } from './support/notifications'
 
 // ÉTAPE 1 (RED) — décision #26, lot 1 : les 4 e-mails de réservation au visiteur partent en HTML + texte, avec la palette
 // du professionnel et `Reply-To` = e-mail de contact PUBLIC de la vitrine. Vraie base ; seul le transport est factice.
-// Les e-mails destinés au professionnel restent en texte seul (lot 2).
+// Les e-mails destinés au professionnel passent aussi par le gabarit (HTML + texte, identité plateforme).
 
 type MessageHtml = EmailMessage & { html?: string, replyTo?: string }
 
@@ -163,19 +163,21 @@ describe('e-mails de réservation au visiteur : HTML + palette + Reply-To (lot 1
     for (const href of hrefs) expect(href.startsWith(SITE), href).toBe(true)
   })
 
-  it('should keep reservation_professionnel_nouvelle text-only and unchanged in lot 1 (no html, no replyTo)', async () => {
+  it('should send reservation_professionnel_nouvelle in HTML and text under the platform identity, with a link to the agenda', async () => {
     const cas = await preparer('reservation_professionnel_nouvelle')
 
     const message = await envoyer(cas)
 
     expect(message.to).toBe(cas.pro.user.email)
     expect(message.subject).toBe('Nouvelle réservation reçue')
-    expect(message.html).toBeUndefined()
+    expect(message.html).toMatch(/^<!DOCTYPE html>/)
     expect(message.replyTo).toBeUndefined()
     expect(message.text.startsWith('Bonjour,\n\nVous avez reçu une nouvelle demande de réservation.\n\nService : Consultation de cardiologie\nProfessionnel : Dr Cabrel Nguesso\n')).toBe(true)
     expect(message.text).toContain(`Visiteur : ${VISITEUR_DEFAUT.nom}`)
     expect(message.text).toContain(`Email : ${VISITEUR_DEFAUT.email}`)
-    expect(message.text.endsWith('Connectez-vous à votre studio pour la confirmer.\n\njesuis.pro')).toBe(true)
+    expect(message.text).toContain('Connectez-vous à votre studio pour la confirmer.')
+    expect(message.text).toContain(`Ouvrir mon agenda : ${SITE}/studio/agenda`)
+    expect(message.html).toMatch(new RegExp(`<a\\b[^>]*href="${SITE.replaceAll('.', '\\.')}/studio/agenda"`))
     expect(message.attachments).toEqual([])
   })
 })
