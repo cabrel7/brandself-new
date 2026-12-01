@@ -19,8 +19,9 @@ interface UsePartageVitrineOptions {
 export function usePartageVitrine(options: UsePartageVitrineOptions = {}) {
   const { vitrine } = useStudioVitrine()
 
-  const adresse = computed(() => (vitrine.value ? `${HOTE_VITRINES}/${vitrine.value.username}` : ''))
-  const url = computed(() => (adresse.value ? `https://${adresse.value}` : ''))
+  const { affichee, complete } = useAdressePublique(() => vitrine.value?.username)
+  const adresse = computed(() => (vitrine.value ? affichee.value : ''))
+  const url = computed(() => (vitrine.value ? complete.value : ''))
 
   const message = computed(() => {
     if (!vitrine.value) return ''

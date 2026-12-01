@@ -21,7 +21,13 @@ Instructions : Orange Money au 699 00 00 11
 Vous recevrez sa réponse directement.
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
+
+—
+Vous recevez cet e-mail à la suite de votre demande sur la vitrine de Dr Cabrel Nguesso.
+Envoyé via jesuis.pro
 
 ==========
 type: demande_visiteur_recue | cas: gratuit sans durée ni ville | fuseau: Africa/Douala
@@ -44,7 +50,13 @@ Tarif : Gratuit
 Vous recevrez sa réponse directement.
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
+
+—
+Vous recevez cet e-mail à la suite de votre demande sur la vitrine de Dr Cabrel Nguesso.
+Envoyé via jesuis.pro
 
 ==========
 type: demande_visiteur_recue | cas: sur devis, durée 90 min | fuseau: Africa/Douala
@@ -68,7 +80,13 @@ Tarif : Sur devis
 Vous recevrez sa réponse directement.
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
+
+—
+Vous recevez cet e-mail à la suite de votre demande sur la vitrine de Dr Cabrel Nguesso.
+Envoyé via jesuis.pro
 
 ==========
 type: demande_visiteur_recue | cas: payant USD en centimes | fuseau: Africa/Douala
@@ -92,7 +110,13 @@ Tarif : 25,5 USD
 Vous recevrez sa réponse directement.
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
+
+—
+Vous recevez cet e-mail à la suite de votre demande sur la vitrine de Dr Cabrel Nguesso.
+Envoyé via jesuis.pro
 
 ==========
 type: demande_visiteur_recue | cas: payant sans montant | fuseau: Africa/Douala
@@ -116,7 +140,13 @@ Tarif : Payant
 Vous recevrez sa réponse directement.
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
+
+—
+Vous recevez cet e-mail à la suite de votre demande sur la vitrine de Dr Cabrel Nguesso.
+Envoyé via jesuis.pro
 
 ==========
 type: demande_visiteur_recue | cas: payant XAF sur place avec instructions | fuseau: Europe/Paris
@@ -141,7 +171,13 @@ Instructions : Orange Money au 699 00 00 11
 Vous recevrez sa réponse directement.
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
+
+—
+Vous recevez cet e-mail à la suite de votre demande sur la vitrine de Dr Cabrel Nguesso.
+Envoyé via jesuis.pro
 
 ==========
 type: demande_visiteur_recue | cas: gratuit sans durée ni ville | fuseau: Europe/Paris
@@ -164,7 +200,13 @@ Tarif : Gratuit
 Vous recevrez sa réponse directement.
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
+
+—
+Vous recevez cet e-mail à la suite de votre demande sur la vitrine de Dr Cabrel Nguesso.
+Envoyé via jesuis.pro
 
 ==========
 type: demande_visiteur_recue | cas: sur devis, durée 90 min | fuseau: Europe/Paris
@@ -188,7 +230,13 @@ Tarif : Sur devis
 Vous recevrez sa réponse directement.
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
+
+—
+Vous recevez cet e-mail à la suite de votre demande sur la vitrine de Dr Cabrel Nguesso.
+Envoyé via jesuis.pro
 
 ==========
 type: demande_visiteur_recue | cas: payant USD en centimes | fuseau: Europe/Paris
@@ -212,7 +260,13 @@ Tarif : 25,5 USD
 Vous recevrez sa réponse directement.
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
+
+—
+Vous recevez cet e-mail à la suite de votre demande sur la vitrine de Dr Cabrel Nguesso.
+Envoyé via jesuis.pro
 
 ==========
 type: demande_visiteur_recue | cas: payant sans montant | fuseau: Europe/Paris
@@ -236,4 +290,10 @@ Tarif : Payant
 Vous recevrez sa réponse directement.
 
 À bientôt,
-jesuis.pro
+Dr Cabrel Nguesso
+Cardiologue
+https://jesuis.pro/dr-cabrel
+
+—
+Vous recevez cet e-mail à la suite de votre demande sur la vitrine de Dr Cabrel Nguesso.
+Envoyé via jesuis.pro

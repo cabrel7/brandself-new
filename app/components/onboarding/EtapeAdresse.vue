@@ -14,6 +14,7 @@ const emit = defineEmits<{ soumettre: [] }>()
 const username = defineModel<string>('username', { required: true })
 const palette = defineModel<Palette>('palette', { required: true })
 
+const { hote } = useAdressePublique('')
 const racine = useTemplateRef<HTMLFormElement>('racine')
 
 function saisir(valeur: string | number | undefined): void {
@@ -39,7 +40,7 @@ defineExpose({ focusErreur })
         <span
           class="flex shrink-0 items-center rounded-s-(--rayon-interne) border border-e-0 border-bordure bg-surface px-3 text-texte-secondaire"
         >
-          {{ HOTE_VITRINES }}/
+          {{ hote }}/
         </span>
         <!-- L'adresse se met en forme toute seule (espaces en tirets, minuscules, sans accents) : aucune erreur de format à afficher. -->
         <UInput

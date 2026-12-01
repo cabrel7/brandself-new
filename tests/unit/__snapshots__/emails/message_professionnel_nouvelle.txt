@@ -24,7 +24,12 @@ Merci & à bientôt.
 
 Vous pouvez répondre directement à votre visiteur depuis votre messagerie.
 
+Ouvrir mes messages : https://jesuis.pro/studio/messages
+
 jesuis.pro
+
+—
+Vous recevez cet e-mail parce qu’un visiteur vous a écrit depuis votre vitrine. C’est un message de service : il ne peut pas être désactivé.
 
 ==========
 type: message_professionnel_nouvelle | cas: sans téléphone, autre sujet | fuseau: Africa/Douala
@@ -51,7 +56,12 @@ Merci & à bientôt.
 
 Vous pouvez répondre directement à votre visiteur depuis votre messagerie.
 
+Ouvrir mes messages : https://jesuis.pro/studio/messages
+
 jesuis.pro
+
+—
+Vous recevez cet e-mail parce qu’un visiteur vous a écrit depuis votre vitrine. C’est un message de service : il ne peut pas être désactivé.
 
 ==========
 type: message_professionnel_nouvelle | cas: avec téléphone | fuseau: Europe/Paris
@@ -79,7 +89,12 @@ Merci & à bientôt.
 
 Vous pouvez répondre directement à votre visiteur depuis votre messagerie.
 
+Ouvrir mes messages : https://jesuis.pro/studio/messages
+
 jesuis.pro
+
+—
+Vous recevez cet e-mail parce qu’un visiteur vous a écrit depuis votre vitrine. C’est un message de service : il ne peut pas être désactivé.
 
 ==========
 type: message_professionnel_nouvelle | cas: sans téléphone, autre sujet | fuseau: Europe/Paris
@@ -106,4 +121,9 @@ Merci & à bientôt.
 
 Vous pouvez répondre directement à votre visiteur depuis votre messagerie.
 
+Ouvrir mes messages : https://jesuis.pro/studio/messages
+
 jesuis.pro
+
+—
+Vous recevez cet e-mail parce qu’un visiteur vous a écrit depuis votre vitrine. C’est un message de service : il ne peut pas être désactivé.

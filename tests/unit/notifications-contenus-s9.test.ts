@@ -5,7 +5,8 @@ import { LIST_UNSUBSCRIBE_POST_VALEUR, RAPPEL_JOURNEE_MAX_LIGNES, SUGGESTION_RES
 import { PROCHAINES_ETAPES } from '../../shared/prochaine-etape'
 import { displayName } from '../../shared/vitrine'
 
-// S9 §5 / CA08, CA15, CA23, CA27, CA28, CA29, CA45 : contenus des trois nouveaux e-mails (texte seul).
+// S9 §5 / CA08, CA15, CA23, CA27, CA28, CA29, CA45 : contenus des trois nouveaux e-mails (le rappel visiteur est rendu
+// en HTML + texte par le gabarit ; la journée et le résumé restent en texte seul).
 // `buildTransactionalEmail` (server/services/emails/contenus.ts) est le point d'entrée existant ; les trois
 // nouveaux types y sont branchés (le module notifications-contenus.ts peut les porter). FORMES D'ENTRÉE SUPPOSÉES
 // au-delà de la spec (à confirmer par le backend, une seule définition ci-dessous) :
@@ -50,6 +51,7 @@ const rappelBase = {
   siteUrl: SITE,
   vitrine: {
     username: 'dr-cabrel',
+    palette: 'terracotta',
     titre: 'dr',
     prenom: 'Cabrel',
     nom: 'Nguesso',
@@ -144,6 +146,13 @@ function expectTexteSeul(message: ReturnType<typeof buildTransactionalEmail>): v
   expect(message.attachments).toEqual([])
 }
 
+function expectTexteEtHtml(message: ReturnType<typeof buildTransactionalEmail>): void {
+  expect(message.html).toBeTruthy()
+  expect(message.text).not.toMatch(/<\/?[a-z][^>]*>/i)
+  expect(message.subject).not.toMatch(/[\r\n]/)
+  expect(message.attachments).toEqual([])
+}
+
 function expectPied(message: ReturnType<typeof buildTransactionalEmail>): void {
   const corps = lignes(message.text)
   const indexTiret = corps.lastIndexOf('—')
@@ -190,7 +199,10 @@ describe('reservation_visiteur_rappel (§5.1, CA08, CA15)', () => {
     expect(corps).toContain(`Un empêchement ? Prévenez ${NOM_PRO} dès que possible depuis sa vitrine :`)
     expect(corps).toContain(`${SITE}/dr-cabrel`)
     expect(corps).toContain('À bientôt,')
-    expect(corps).toContain(MARQUE.signature)
+    // Signature au nom du professionnel (décision #26) : nom, métier, adresse de la vitrine ; « Envoyé via » en dernier.
+    expect(corps).toContain(NOM_PRO)
+    expect(corps).toContain('Cardiologue interventionnel')
+    expect(corps).toContain(`Envoyé via ${MARQUE.nom}`)
     expect(corps).toContain(`Vous recevez ce rappel parce que vous l'avez demandé en réservant sur la vitrine de ${NOM_PRO}. C'est le seul rappel prévu pour ce rendez-vous.`)
     expectPied(rappel())
   })
@@ -232,8 +244,32 @@ describe('reservation_visiteur_rappel (§5.1, CA08, CA15)', () => {
     expect(Object.keys(entetes).map((nom) => nom.toLowerCase())).not.toContain('list-unsubscribe-post')
   })
 
-  it('should be plain text only (no HTML, no pixel)', () => {
-    expectTexteSeul(rappel())
+  it('should be sent as HTML and plain text of the same document, with no remote resource (no pixel)', () => {
+    const message = rappel()
+
+    expectTexteEtHtml(message)
+    expect(message.html).not.toMatch(/<img\b/i)
+    expect(message.html).not.toMatch(/<script\b/i)
+    expect(message.html).toContain('Consultation de cardiologie')
+    expect(message.html).toContain(NOM_PRO)
+  })
+
+  it('should link the vitrine with an absolute https href, identical in the HTML and the text', () => {
+    const message = rappel()
+    const hrefs = [...(message.html ?? '').matchAll(/\bhref="([^"]*)"/gi)].map((m) => m[1] as string)
+
+    expect(hrefs.length).toBeGreaterThan(0)
+    for (const href of hrefs) expect(href.startsWith('https://')).toBe(true)
+    expect(hrefs).toContain(`${SITE}/dr-cabrel`)
+    expect(message.text).toContain(`${SITE}/dr-cabrel`)
+  })
+
+  it('should keep the phone number and the reason out of the HTML too (minimization #100)', () => {
+    const { html } = rappel()
+
+    expect(html).not.toContain(PII.telephone)
+    expect(html).not.toContain(PII.motif)
+    expect(html).not.toContain(PII.email)
   })
 
   it('should neutralise line breaks injected through the professional or service names (singleLine)', () => {
@@ -511,7 +547,6 @@ describe('utilisateur_resume_hebdo sans activité (§5.4, CA28, CA29)', () => {
 
 describe('contrat commun des trois nouveaux e-mails', () => {
   it.each([
-    ['reservation_visiteur_rappel', () => rappel()],
     ['utilisateur_rappel_journee', () => journee()],
     ['utilisateur_resume_hebdo (activité)', () => resume()],
     ['utilisateur_resume_hebdo (sans activité)', () => resume({}, SANS_ACTIVITE)],
@@ -520,6 +555,13 @@ describe('contrat commun des trois nouveaux e-mails', () => {
 
     expectPied(message)
     expectTexteSeul(message)
+  })
+
+  it('should end reservation_visiteur_rappel with the « Vous recevez… » sentence, in HTML and text, without attachment', () => {
+    const message = rappel()
+
+    expectPied(message)
+    expectTexteEtHtml(message)
   })
 
   it.each([

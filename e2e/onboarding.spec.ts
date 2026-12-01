@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { makePng } from '../tests/support/images'
-import { MARQUE } from '../shared/brand'
 import { buildShareMessage, whatsappShareUrl } from '../shared/partage'
 import { ONBOARDING_ETAPES, ONBOARDING_ETAPES_TOTAL, USERNAME_DEBOUNCE_MS } from '../shared/onboarding'
 import type { OnboardingEtape } from '../shared/onboarding'
@@ -13,7 +12,7 @@ import {
   reserverAdresse, sansDebordementHorizontal, TABLETTE, VIEWPORTS,
 } from './helpers/ia'
 import type { UtilisateurFrais } from './helpers/ia'
-import { fermerConnexions, reinitialiserLimites, seConnecter } from './helpers/session'
+import { BASE_URL, fermerConnexions, reinitialiserLimites, seConnecter } from './helpers/session'
 
 // S8 : inscription guidée (CA54 à CA59, CA61, CA62), fournisseur d'IA FAUX, navigateur réel.
 //
@@ -31,7 +30,9 @@ const DELAI_SAISIE_REALISTE_MS = 60
 const SANS_DELAI = 0
 const DUREE_MAX_PARCOURS_MS = 10 * 60 * 1000
 const CIBLE_TACTILE_MIN_PX = 44
-const HOTE_VITRINES: string = MARQUE.domaine
+/** Hôte et origine du serveur testé : l'app affiche l'hôte courant, jamais un domaine en dur. */
+const HOTE_VITRINES: string = new URL(BASE_URL).host
+const ORIGINE_VITRINES: string = new URL(BASE_URL).origin
 const NB_ACCROCHES = 3
 const NB_SERVICES = 3
 const MOTS_INTERDITS = /\b(espaces?|blocs?|modules?|widgets?|sections?)\b/i
@@ -278,11 +279,11 @@ test.describe('Inscription guidée (fournisseur d’IA faux)', () => {
 
     await page.getByRole('button', { name: 'Copier l’adresse' }).click()
     await expect(page.getByText('Adresse copiée.', { exact: true })).toBeAttached()
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`https://${adresse}`)
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${ORIGINE_VITRINES}/${username}`)
 
     const partage = page.getByRole('link', { name: 'Partager sur WhatsApp' })
     await expect(partage).toHaveAttribute('href', whatsappShareUrl(buildShareMessage({
-      prenom: 'Cabrel', metier: 'Cardiologue interventionnel', url: `https://${adresse}`, reservable: false,
+      prenom: 'Cabrel', metier: 'Cardiologue interventionnel', url: `${ORIGINE_VITRINES}/${username}`, reservable: false,
     })))
     await expect(page.getByRole('link', { name: 'Voir ma vitrine' })).toHaveAttribute('href', `/${username}`)
 

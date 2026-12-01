@@ -20,11 +20,19 @@ Instructions : Orange Money au 699 00 00 11
 Visiteur : Marie Ndzi
 Email : marie.ndzi@exemple.test
 Téléphone : +237699000011
-Motif : Douleur <thoracique> & "fatigue"
+
+Motif :
+
+Douleur <thoracique> & "fatigue"
 
 Répondez directement au visiteur lorsque vous êtes disponible.
 
+Ouvrir mes messages : https://jesuis.pro/studio/messages
+
 jesuis.pro
+
+—
+Vous recevez cet e-mail parce qu’un visiteur a fait une demande depuis votre vitrine. C’est un message de service : il ne peut pas être désactivé.
 
 ==========
 type: demande_professionnel_nouvelle | cas: gratuit sans durée ni ville | fuseau: Africa/Douala
@@ -46,11 +54,19 @@ Tarif : Gratuit
 Visiteur : Marie Ndzi
 Email : marie.ndzi@exemple.test
 Téléphone : +237699000011
-Motif : Douleur <thoracique> & "fatigue"
+
+Motif :
+
+Douleur <thoracique> & "fatigue"
 
 Répondez directement au visiteur lorsque vous êtes disponible.
 
+Ouvrir mes messages : https://jesuis.pro/studio/messages
+
 jesuis.pro
+
+—
+Vous recevez cet e-mail parce qu’un visiteur a fait une demande depuis votre vitrine. C’est un message de service : il ne peut pas être désactivé.
 
 ==========
 type: demande_professionnel_nouvelle | cas: sur devis, durée 90 min | fuseau: Africa/Douala
@@ -73,11 +89,19 @@ Tarif : Sur devis
 Visiteur : Marie Ndzi
 Email : marie.ndzi@exemple.test
 Téléphone : +237699000011
-Motif : Douleur <thoracique> & "fatigue"
+
+Motif :
+
+Douleur <thoracique> & "fatigue"
 
 Répondez directement au visiteur lorsque vous êtes disponible.
 
+Ouvrir mes messages : https://jesuis.pro/studio/messages
+
 jesuis.pro
+
+—
+Vous recevez cet e-mail parce qu’un visiteur a fait une demande depuis votre vitrine. C’est un message de service : il ne peut pas être désactivé.
 
 ==========
 type: demande_professionnel_nouvelle | cas: payant USD en centimes | fuseau: Africa/Douala
@@ -100,11 +124,19 @@ Tarif : 25,5 USD
 Visiteur : Marie Ndzi
 Email : marie.ndzi@exemple.test
 Téléphone : +237699000011
-Motif : Douleur <thoracique> & "fatigue"
+
+Motif :
+
+Douleur <thoracique> & "fatigue"
 
 Répondez directement au visiteur lorsque vous êtes disponible.
 
+Ouvrir mes messages : https://jesuis.pro/studio/messages
+
 jesuis.pro
+
+—
+Vous recevez cet e-mail parce qu’un visiteur a fait une demande depuis votre vitrine. C’est un message de service : il ne peut pas être désactivé.
 
 ==========
 type: demande_professionnel_nouvelle | cas: payant sans montant | fuseau: Africa/Douala
@@ -127,11 +159,19 @@ Tarif : Payant
 Visiteur : Marie Ndzi
 Email : marie.ndzi@exemple.test
 Téléphone : +237699000011
-Motif : Douleur <thoracique> & "fatigue"
+
+Motif :
+
+Douleur <thoracique> & "fatigue"
 
 Répondez directement au visiteur lorsque vous êtes disponible.
 
+Ouvrir mes messages : https://jesuis.pro/studio/messages
+
 jesuis.pro
+
+—
+Vous recevez cet e-mail parce qu’un visiteur a fait une demande depuis votre vitrine. C’est un message de service : il ne peut pas être désactivé.
 
 ==========
 type: demande_professionnel_nouvelle | cas: payant XAF sur place avec instructions | fuseau: Europe/Paris
@@ -155,11 +195,19 @@ Instructions : Orange Money au 699 00 00 11
 Visiteur : Marie Ndzi
 Email : marie.ndzi@exemple.test
 Téléphone : +237699000011
-Motif : Douleur <thoracique> & "fatigue"
+
+Motif :
+
+Douleur <thoracique> & "fatigue"
 
 Répondez directement au visiteur lorsque vous êtes disponible.
 
+Ouvrir mes messages : https://jesuis.pro/studio/messages
+
 jesuis.pro
+
+—
+Vous recevez cet e-mail parce qu’un visiteur a fait une demande depuis votre vitrine. C’est un message de service : il ne peut pas être désactivé.
 
 ==========
 type: demande_professionnel_nouvelle | cas: gratuit sans durée ni ville | fuseau: Europe/Paris
@@ -181,11 +229,19 @@ Tarif : Gratuit
 Visiteur : Marie Ndzi
 Email : marie.ndzi@exemple.test
 Téléphone : +237699000011
-Motif : Douleur <thoracique> & "fatigue"
+
+Motif :
+
+Douleur <thoracique> & "fatigue"
 
 Répondez directement au visiteur lorsque vous êtes disponible.
 
+Ouvrir mes messages : https://jesuis.pro/studio/messages
+
 jesuis.pro
+
+—
+Vous recevez cet e-mail parce qu’un visiteur a fait une demande depuis votre vitrine. C’est un message de service : il ne peut pas être désactivé.
 
 ==========
 type: demande_professionnel_nouvelle | cas: sur devis, durée 90 min | fuseau: Europe/Paris
@@ -208,11 +264,19 @@ Tarif : Sur devis
 Visiteur : Marie Ndzi
 Email : marie.ndzi@exemple.test
 Téléphone : +237699000011
-Motif : Douleur <thoracique> & "fatigue"
+
+Motif :
+
+Douleur <thoracique> & "fatigue"
 
 Répondez directement au visiteur lorsque vous êtes disponible.
 
+Ouvrir mes messages : https://jesuis.pro/studio/messages
+
 jesuis.pro
+
+—
+Vous recevez cet e-mail parce qu’un visiteur a fait une demande depuis votre vitrine. C’est un message de service : il ne peut pas être désactivé.
 
 ==========
 type: demande_professionnel_nouvelle | cas: payant USD en centimes | fuseau: Europe/Paris
@@ -235,11 +299,19 @@ Tarif : 25,5 USD
 Visiteur : Marie Ndzi
 Email : marie.ndzi@exemple.test
 Téléphone : +237699000011
-Motif : Douleur <thoracique> & "fatigue"
+
+Motif :
+
+Douleur <thoracique> & "fatigue"
 
 Répondez directement au visiteur lorsque vous êtes disponible.
 
+Ouvrir mes messages : https://jesuis.pro/studio/messages
+
 jesuis.pro
+
+—
+Vous recevez cet e-mail parce qu’un visiteur a fait une demande depuis votre vitrine. C’est un message de service : il ne peut pas être désactivé.
 
 ==========
 type: demande_professionnel_nouvelle | cas: payant sans montant | fuseau: Europe/Paris
@@ -262,8 +334,16 @@ Tarif : Payant
 Visiteur : Marie Ndzi
 Email : marie.ndzi@exemple.test
 Téléphone : +237699000011
-Motif : Douleur <thoracique> & "fatigue"
+
+Motif :
+
+Douleur <thoracique> & "fatigue"
 
 Répondez directement au visiteur lorsque vous êtes disponible.
 
+Ouvrir mes messages : https://jesuis.pro/studio/messages
+
 jesuis.pro
+
+—
+Vous recevez cet e-mail parce qu’un visiteur a fait une demande depuis votre vitrine. C’est un message de service : il ne peut pas être désactivé.

@@ -1,4 +1,4 @@
-/** Adresse publique d'une vitrine : hôte courant + username (domaine de production : décision #12). */
+/** Adresse publique d'une vitrine : hôte courant + username (jesuis.pro en production, l'hôte du serveur ailleurs : jamais de domaine en dur). */
 export function useAdressePublique(username: MaybeRefOrGetter<string | null | undefined>) {
   const url = useRequestURL()
   const nom = computed(() => toValue(username) ?? '')
