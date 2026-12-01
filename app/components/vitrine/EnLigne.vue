@@ -8,7 +8,7 @@ const props = defineProps<{
   essaiJours: number | null
 }>()
 
-const adresse = computed(() => `${HOTE_VITRINES}/${props.username}`)
+const { affichee: adresse, complete: adresseComplete } = useAdressePublique(() => props.username)
 // Le partage est déjà sur cet écran : la carte « Partagez votre vitrine » ferait doublon.
 const etape = computed(() => (props.prochaineEtape === 'partager' ? null : prochaineEtape(props.prochaineEtape)))
 
@@ -44,7 +44,7 @@ onMounted(() => titre.value?.focus())
         square
         :icon="copied ? 'i-ph-check' : 'i-ph-copy'"
         aria-label="Copier l’adresse"
-        @click="copy(`https://${adresse}`)"
+        @click="copy(adresseComplete)"
       />
     </div>
     <p class="sr-only" aria-live="polite">{{ copied ? 'Adresse copiée.' : '' }}</p>

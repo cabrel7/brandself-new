@@ -7,7 +7,7 @@ import { adresseUnique, creerVitrinePubliee, DESKTOP, MOBILE, ouvrirContexte, sa
 import {
   AccueilStudioPage, ANNONCE_PREFERENCES, BASE_URL, ComptePage, contactUnique, DELAI_ECRAN_MS, DesabonnementPage,
   ERREUR_ENREGISTREMENT, fixerPreferences, HOTE_VITRINES, jetonExpire, jetonValide, lireEtapesIgnorees, lirePartageeLe,
-  lirePreferences, lireRappelReservation, nettoyerReservations, ORDRE_ETAPES, PartagePanneau, preparerProgressionSansIa,
+  lirePreferences, lireRappelReservation, nettoyerReservations, ORDRE_ETAPES, ORIGINE_VITRINES, PartagePanneau, preparerProgressionSansIa,
   reinitialiserEtapes, ReservationPage, signerJeton, supprimerDonneesUtilisateur, trouverCreneau,
 } from './helpers/notifications'
 import type { Contact, CreneauReservable } from './helpers/notifications'
@@ -452,7 +452,7 @@ test.describe('S9 interface : préférences, désabonnement, prochaine étape, p
 
   function messageAttendu(): string {
     // creerVitrinePubliee : prénom « Autre », métier « Avocat » ; disponibilités fermées : message sans réservation.
-    return buildShareMessage({ prenom: 'Autre', metier: 'Avocat', url: `https://${HOTE_VITRINES}/${username}`, reservable: false })
+    return buildShareMessage({ prenom: 'Autre', metier: 'Avocat', url: `${ORIGINE_VITRINES}/${username}`, reservable: false })
   }
 
   test('CA61 : le panneau de partage propose message, WhatsApp, LinkedIn, copie et QR code ; « Message copié. » avec icône ; Échap rend le focus', async () => {
@@ -464,7 +464,7 @@ test.describe('S9 interface : préférences, désabonnement, prochaine étape, p
     await expect(panneau.dialogue()).toBeVisible()
     await expect(panneau.dialogue().getByText(messageAttendu(), { exact: true })).toBeVisible()
     await expect(panneau.whatsapp()).toHaveAttribute('href', whatsappShareUrl(messageAttendu()))
-    await expect(panneau.linkedin()).toHaveAttribute('href', linkedinShareUrl(`https://${HOTE_VITRINES}/${username}`))
+    await expect(panneau.linkedin()).toHaveAttribute('href', linkedinShareUrl(`${ORIGINE_VITRINES}/${username}`))
     await expect(panneau.copier()).toBeVisible()
     await expect(panneau.qr()).toBeVisible()
     await expect(panneau.telecharger()).toBeVisible()
@@ -503,7 +503,7 @@ test.describe('S9 interface : préférences, désabonnement, prochaine étape, p
       await accueil.partager().click()
       await expect(panneau.dialogue()).toBeVisible()
       const [popup] = await Promise.all([page.waitForEvent('popup'), panneau.linkedin().click()])
-      expect(popup.url()).toBe(linkedinShareUrl(`https://${HOTE_VITRINES}/${username}`))
+      expect(popup.url()).toBe(linkedinShareUrl(`${ORIGINE_VITRINES}/${username}`))
       await popup.close()
       await expect(panneau.annonce()).toHaveText(MESSAGE_LINKEDIN)
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(messageAttendu())
@@ -591,7 +591,7 @@ test.describe('S9 interface : préférences, désabonnement, prochaine étape, p
       const panneau = new PartagePanneau(p)
       await expect(panneau.dialogue()).toBeVisible()
       const message = buildShareMessage({
-        prenom: 'Cabrel', metier: 'Cardiologue interventionnel', url: `https://${HOTE_VITRINES}/${adresse}`, reservable: false,
+        prenom: 'Cabrel', metier: 'Cardiologue interventionnel', url: `${ORIGINE_VITRINES}/${adresse}`, reservable: false,
       })
       await expect(panneau.dialogue().getByText(message, { exact: true })).toBeVisible()
       await expect(panneau.whatsapp()).toHaveAttribute('href', whatsappShareUrl(message))
