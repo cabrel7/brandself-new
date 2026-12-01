@@ -182,7 +182,12 @@ test.describe('captures publiques de l’agenda et de la réservation', () => {
 
     await page.goto(`/${USERNAME_DEMO}/reserver/confirmation`)
     await expect(page.getByRole('heading', { level: 1, name: 'Votre demande est envoyée' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Ajouter à mon agenda' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 2, name: 'Ajouter à mon agenda' })).toBeVisible()
+    for (const nom of ['Google Agenda', 'Outlook', 'Apple Calendrier et autres']) {
+      const lien = page.getByRole('link', { name: nom })
+      await expect(lien).toBeVisible()
+      expect((await lien.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    }
     await stabiliser(page)
     await verifierSansDebordement(page)
     await page.screenshot({ path: 'capture-reservation-confirmation-mobile.png', fullPage: true })

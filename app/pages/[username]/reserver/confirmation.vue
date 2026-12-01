@@ -39,7 +39,30 @@ const paiement = computed(() => {
   return `${formatPrix(service.prixMontant, service.prixDevise)} · à régler sur place`
 })
 const lieu = computed(() => confirmation.value?.vitrine.lieu ?? confirmation.value?.vitrine.ville ?? 'Lieu à confirmer')
-const lienIcs = computed(() => `/api/public/${encodeURIComponent(username)}/confirmation/agenda.ics`)
+const optionsAgenda = computed(() => {
+  const donnees = confirmation.value
+  if (!donnees) return []
+  const liens = construireLiensAgenda({
+    service: donnees.service.titre,
+    professionnel: donnees.vitrine.professionnel,
+    metier: donnees.vitrine.metier,
+    lieu: donnees.vitrine.lieu ?? donnees.vitrine.ville,
+    debut: donnees.reservation.debut,
+    fin: donnees.reservation.fin,
+  })
+  return [
+    { id: 'google', libelle: 'Google Agenda', icone: 'i-ph-google-logo', to: liens.google, nouvelOnglet: true, aide: null },
+    { id: 'outlook', libelle: 'Outlook', icone: 'i-ph-microsoft-outlook-logo', to: liens.outlook, nouvelOnglet: true, aide: null },
+    {
+      id: 'apple',
+      libelle: 'Apple Calendrier et autres',
+      icone: 'i-ph-calendar-plus',
+      to: donnees.agendaIcsUrl,
+      nouvelOnglet: false,
+      aide: 'S’ouvre dans votre application Calendrier',
+    },
+  ]
+})
 
 async function recharger(): Promise<void> {
   await refresh()
@@ -136,9 +159,26 @@ useSeoMeta({ title: titrePage, robots: 'noindex, nofollow' })
           :fuseau="vitrine.fuseau"
         />
 
-        <UButton v-if="contenu.ics" :to="lienIcs" external download="reservation-jesuis.pro.ics" icon="i-ph-calendar-plus" block>
-          Ajouter à mon agenda
-        </UButton>
+        <section v-if="contenu.ics" class="flex flex-col gap-3" aria-labelledby="titre-agenda">
+          <h2 id="titre-agenda" class="m-0 text-(length:--fs-20) font-bold">Ajouter à mon agenda</h2>
+          <ul class="m-0 flex list-none flex-col gap-3 p-0">
+            <li v-for="option in optionsAgenda" :key="option.id" class="flex flex-col gap-1">
+              <UButton
+                :to="option.to"
+                external
+                :target="option.nouvelOnglet ? '_blank' : undefined"
+                :rel="option.nouvelOnglet ? 'noopener' : undefined"
+                :icon="option.icone"
+                variant="outline"
+                block
+                class="min-h-(--cible-tactile) justify-start"
+              >
+                {{ option.libelle }}
+              </UButton>
+              <p v-if="option.aide" class="m-0 px-1 text-(length:--fs-14) text-texte-secondaire">{{ option.aide }}</p>
+            </li>
+          </ul>
+        </section>
         <UButton v-else-if="contenu.action" :to="contenu.action.to" block>{{ contenu.action.libelle }}</UButton>
         <NuxtLink
           :to="`/${vitrine.username}`"

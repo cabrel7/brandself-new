@@ -328,7 +328,7 @@ test('le même début ISO issu de GET créneaux relie l’accueil, le détail et
   expect(new URL(page.url()).searchParams.get('debut')).toBe(debutAccueil)
 })
 
-test('un visiteur passe par /agenda, choisit service, jour et heure, confirme via /reserver et télécharge l’ICS', async ({ page, request }) => {
+test('un visiteur passe par /agenda, choisit service, jour et heure, confirme via /reserver et dispose des liens d’ajout à l’agenda', async ({ page, request }) => {
   await page.setViewportSize(MOBILE)
   const { service, reponse } = await chargerReservation(request, 1)
   const creneau = choisirCreneauStable(reponse)
@@ -427,11 +427,31 @@ test('un visiteur passe par /agenda, choisit service, jour et heure, confirme vi
   expect(cacheControl).toContain('no-store')
   await verifierAbsencePii(page, contact)
 
-  const telechargementPromise = page.waitForEvent('download')
-  await page.getByRole('link', { name: 'Ajouter à mon agenda' }).click()
-  const telechargement = await telechargementPromise
-  expect(telechargement.suggestedFilename()).toBe('reservation-jesuis.pro.ics')
-  expect(await telechargement.failure()).toBeNull()
+  await expect(page.getByRole('heading', { level: 2, name: 'Ajouter à mon agenda' })).toBeVisible()
+  const google = page.getByRole('link', { name: 'Google Agenda' })
+  await expect(google).toHaveAttribute('href', /^https:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE&text=.+&dates=\d{8}T\d{6}Z%2F\d{8}T\d{6}Z/)
+  await expect(google).toHaveAttribute('target', '_blank')
+  await expect(google).toHaveAttribute('rel', /noopener/)
+  const outlook = page.getByRole('link', { name: 'Outlook' })
+  await expect(outlook).toHaveAttribute('href', /^https:\/\/outlook\.live\.com\/calendar\/0\/deeplink\/compose\?/)
+  for (const lien of [google, outlook]) {
+    const href = decodeURIComponent((await lien.getAttribute('href')) ?? '')
+    expect(href).not.toContain(contact.email)
+    expect(href).not.toContain(contact.nom)
+  }
+
+  // Apple Calendrier : lien direct vers l'ICS (sans `download`), servi en ligne avec un jeton, sans cookie.
+  const apple = page.getByRole('link', { name: 'Apple Calendrier et autres' })
+  await expect(apple).not.toHaveAttribute('download', /.*/)
+  const hrefIcs = await apple.getAttribute('href')
+  expect(hrefIcs).toMatch(/agenda\.ics\?t=/)
+  const ics = await request.get(hrefIcs ?? '')
+  expect(ics.status(), await ics.text()).toBe(200)
+  expect(ics.headers()['content-type']).toContain('text/calendar')
+  expect(ics.headers()['content-disposition'] ?? '').not.toContain('attachment')
+  const corpsIcs = await ics.text()
+  expect(corpsIcs).toContain('BEGIN:VEVENT')
+  expect(corpsIcs).not.toContain(contact.email)
 })
 
 test('un 409 réel garde les champs et recharge les créneaux sans créer une seconde réservation', async ({ page, request }) => {

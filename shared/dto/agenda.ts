@@ -87,6 +87,12 @@ export interface ReservationConfirmationDTO {
     ville: string | null
     lieu: string | null
   }
+  /**
+   * Chemin RELATIF (même origine) du fichier d'agenda `.ics` de cette réservation, avec un jeton signé court (`?t=`) :
+   * il n'exige AUCUN cookie (un transfert vers l'application Calendrier de l'iPhone n'en envoie pas). Il ne donne accès
+   * qu'à l'événement (service, horaires, lieu), jamais aux données du visiteur.
+   */
+  agendaIcsUrl: string
 }
 
 export interface ReservationStudioDTO {

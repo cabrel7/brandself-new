@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { Temporal } from '@js-temporal/polyfill'
 import { and, asc, eq, lte, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
 import { CONFIRMATION_DUREE_MINUTES } from '../../shared/agenda'
 import type { PaiementReservation, ReservationStatut } from '../../shared/agenda'
 import { reservations, services, vitrines } from '../../shared/db/schema'
@@ -257,11 +258,7 @@ export async function completePastReservations(maintenant: Date = new Date()): P
   return updated.length
 }
 
-export async function getReservationConfirmation(
-  token: string,
-  maintenant: Date = new Date(),
-  username?: string,
-): Promise<ReservationConfirmation> {
+async function selectConfirmation(condition: SQL | undefined) {
   const [result] = await db
     .select({
       reservation: {
@@ -294,16 +291,41 @@ export async function getReservationConfirmation(
     .from(reservations)
     .innerJoin(services, eq(services.id, reservations.serviceId))
     .innerJoin(vitrines, eq(vitrines.id, reservations.vitrineId))
-    .where(and(
-      eq(reservations.confirmationTokenHash, tokenHash(token)),
-      ...(username === undefined ? [] : [eq(vitrines.username, normalizeUsernameForConfirmation(username))]),
-    ))
+    .where(condition)
     .limit(1)
   if (!result) throw new NotFoundError('CONFIRMATION_RESERVATION_INVALIDE')
   if (!result.visible) throw new NotFoundError('VITRINE_INTROUVABLE')
+  return result
+}
+
+export async function getReservationConfirmation(
+  token: string,
+  maintenant: Date = new Date(),
+  username?: string,
+): Promise<ReservationConfirmation> {
+  const result = await selectConfirmation(and(
+    eq(reservations.confirmationTokenHash, tokenHash(token)),
+    ...(username === undefined ? [] : [eq(vitrines.username, normalizeUsernameForConfirmation(username))]),
+  ))
   if (result.reservation.confirmationExpireLe.getTime() <= maintenant.getTime()) {
     throw new GoneError('CONFIRMATION_EXPIREE')
   }
+  return { reservation: result.reservation, service: result.service, vitrine: result.vitrine }
+}
+
+/**
+ * Confirmation d'une réservation retrouvée par son identifiant (jeton signé du lien d'agenda, déjà vérifié par
+ * l'appelant) ET par la vitrine du chemin : une réservation d'une autre vitrine est « introuvable ». La fenêtre de
+ * 30 min du cookie ne s'applique pas ici : la validité du jeton signé (24 h) fait foi.
+ */
+export async function getReservationConfirmationById(
+  reservationId: string,
+  username: string,
+): Promise<ReservationConfirmation> {
+  const result = await selectConfirmation(and(
+    eq(reservations.id, reservationId),
+    eq(vitrines.username, normalizeUsernameForConfirmation(username)),
+  ))
   return { reservation: result.reservation, service: result.service, vitrine: result.vitrine }
 }
 

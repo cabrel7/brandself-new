@@ -1,0 +1,194 @@
+# Environnement de PRÉ-PRODUCTION sur le vrai domaine : jesuis.pro (site) et admin.jesuis.pro (administration) vers
+# l'application Docker écoutant sur 127.0.0.1:3001 (relais de deploy/docker/relais.conf).
+#
+# Différences avec jesuis-komerce.conf.example (environnement de test sur komerce.store, remplacé par celui-ci) :
+#  - le SITE PUBLIC n'a PLUS de mot de passe : les visiteurs d'une vitrine doivent pouvoir réserver et lire leurs e-mails. Il reste
+#    non indexable (NUXT_PUBLIC_SITE_ENV=staging : meta, X-Robots-Tag et robots.txt) tant que le lancement n'est pas décidé ;
+#  - l'ADMINISTRATION garde Basic (nginx) PUIS la connexion superadmin par code e-mail (application) ;
+#  - www.jesuis.pro redirige vers jesuis.pro ; certificat unique `jesuis-pro` pour les trois noms.
+#
+# Fichier AUTONOME : aucune directive globale hors zone limit_req et log_format aux noms propres (jesuis_pro_*). Aucun serveur
+# existant (CD Holding : chauvierdelor.com) n'est touché : nginx choisit le bloc d'après l'en-tête Host.
+# Le fichier jesuis-komerce-proxy.conf.example (en-têtes proxy, installé en /etc/nginx/jesuis-komerce-proxy.conf) est réutilisé tel quel.
+#
+# Installation (voir docs/deploiement-test.md §7) :
+#   1) amorçage HTTP + certificat : jesuis-pro-http.conf.example puis `certbot certonly --webroot … --cert-name jesuis-pro` ;
+#   2) sudo cp deploy/nginx/jesuis-pro.conf.example /etc/nginx/sites-available/jesuis-pro.conf
+#   3) retirer l'ancien site de test, puis : sudo nginx -t && sudo systemctl reload nginx        # reload, jamais restart
+#
+# HTTP/2 et HTTP/3 : nginx ≥ 1.26 (dépôt nginx.org ; le serveur est en 1.30). `http2 on;` est une directive PAR bloc `server`.
+# `listen 443 quic;` ouvre l'UDP 443 (pare-feu : `ufw allow 443/udp`). `reuseport` ne se déclare qu'UNE fois par adresse:port pour
+# tout nginx (déjà posé dans la configuration de CD Holding) : NE PAS le répéter ici. JAMAIS `ipv6only=on` non plus.
+#
+# Mot de passe de l'administration (fichier hors dépôt, créé par l'opérateur) :
+#   sudo htpasswd -c /etc/nginx/htpasswd-jesuis-komerce <utilisateur>   (fichier existant réutilisé)
+#   sudo chown root:www-data /etc/nginx/htpasswd-jesuis-komerce && sudo chmod 640 /etc/nginx/htpasswd-jesuis-komerce
+# La session Better Auth est un COOKIE (pas d'en-tête Authorization) ; nginx consomme `Authorization: Basic` et l'efface vers l'amont.
+
+limit_req_zone $binary_remote_addr zone=jesuis_pro_sante:1m rate=1r/s;
+# Journal d'accès avec durées (rt = temps total, urt = temps de l'application). `$request` contient la requête COMPLÈTE, paramètres
+# d'URL compris (comme le format par défaut) : ne jamais faire passer un jeton SECRET dans l'URL. Seul le jeton `?t=` du lien d'agenda y figure :
+# portée limitée à un événement (service, horaires, lieu), 24 h, aucune donnée du visiteur.
+log_format jesuis_pro '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent rt=$request_time urt=$upstream_response_time';
+
+# ---------------------------------------------------------------------------------------------
+# Port 80 : défi ACME http-01 puis redirection HTTPS (jamais de contenu en clair).
+# ---------------------------------------------------------------------------------------------
+server {
+  listen 80;
+  listen [::]:80;
+  server_name jesuis.pro www.jesuis.pro admin.jesuis.pro;
+  server_tokens off;
+
+  access_log /var/log/nginx/jesuis.pro.access.log jesuis_pro;
+  error_log /var/log/nginx/jesuis.pro.error.log warn;
+
+  location ^~ /.well-known/acme-challenge/ {
+    root /var/www/certbot-jesuis;
+    default_type "text/plain";
+  }
+  location / {
+    return 301 https://$host$request_uri;
+  }
+}
+
+# ---------------------------------------------------------------------------------------------
+# www : redirection vers l'adresse sans www.
+# ---------------------------------------------------------------------------------------------
+server {
+  listen 443 ssl;
+  listen [::]:443 ssl;
+  listen 443 quic;
+  listen [::]:443 quic;
+  http2 on;
+  server_name www.jesuis.pro;
+  server_tokens off;
+
+  ssl_certificate /etc/letsencrypt/live/jesuis-pro/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/jesuis-pro/privkey.pem;
+  include /etc/letsencrypt/options-ssl-nginx.conf;
+
+  return 301 https://jesuis.pro$request_uri;
+}
+
+# ---------------------------------------------------------------------------------------------
+# Site : https://jesuis.pro (public, sans mot de passe)
+# ---------------------------------------------------------------------------------------------
+server {
+  listen 443 ssl;
+  listen [::]:443 ssl;
+  listen 443 quic;
+  listen [::]:443 quic;
+  http2 on;
+  server_name jesuis.pro;
+  server_tokens off;
+
+  ssl_certificate /etc/letsencrypt/live/jesuis-pro/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/jesuis-pro/privkey.pem;
+  include /etc/letsencrypt/options-ssl-nginx.conf;
+
+  access_log /var/log/nginx/jesuis.pro.access.log jesuis_pro;
+  error_log /var/log/nginx/jesuis.pro.error.log warn;
+
+  # Images du studio : MEDIA_MAX_BYTES = 10 Mio (shared/medias.ts) ; marge pour l'enveloppe multipart.
+  # Même valeur dans deploy/docker/relais.conf.
+  client_max_body_size 12m;
+
+  # HSTS sans includeSubDomains ni preload : jesuis.pro porte aussi le courrier (mail.jesuis.pro) et la redirection d'e-mails.
+  # `always` : présents aussi sur les 404. Aucune location n'a d'add_header (sinon l'héritage serait coupé).
+  add_header Strict-Transport-Security "max-age=31536000" always;
+  add_header Alt-Svc 'h3=":443"; ma=86400' always;
+  add_header X-Frame-Options "SAMEORIGIN" always;
+  add_header X-Content-Type-Options "nosniff" always;
+  add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+  # Ceinture et bretelles avec NUXT_PUBLIC_SITE_ENV=staging : non indexé tant que le lancement n'est pas décidé.
+  # AU LANCEMENT : retirer cette ligne ET passer NUXT_PUBLIC_SITE_ENV à production.
+  add_header X-Robots-Tag "noindex, nofollow" always;
+
+  gzip on;
+  gzip_vary on;
+  gzip_comp_level 5;
+  gzip_min_length 1024;
+  gzip_types text/plain text/css text/xml text/javascript application/javascript application/json application/ld+json application/manifest+json application/xml image/svg+xml;
+
+  # L'administration n'existe que sur l'hôte admin (même règle que deploy/nginx/brandself-location.conf).
+  location ~* ^/(admin|api/admin|api/auth/admin)(/|$) {
+    return 404;
+  }
+
+  # Santé : limite par IP pour qu'elle ne serve pas de levier de charge (chaque appel lit la base). Corps sans secret.
+  location = /api/health {
+    limit_req zone=jesuis_pro_sante burst=5 nodelay;
+    limit_req_status 429;
+    include /etc/nginx/jesuis-komerce-proxy.conf;
+  }
+
+  location / {
+    include /etc/nginx/jesuis-komerce-proxy.conf;
+  }
+}
+
+# ---------------------------------------------------------------------------------------------
+# Administration : https://admin.jesuis.pro (liste blanche de chemins comme deploy/nginx/admin.conf)
+# ---------------------------------------------------------------------------------------------
+server {
+  listen 443 ssl;
+  listen [::]:443 ssl;
+  listen 443 quic;
+  listen [::]:443 quic;
+  http2 on;
+  server_name admin.jesuis.pro;
+  server_tokens off;
+
+  ssl_certificate /etc/letsencrypt/live/jesuis-pro/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/jesuis-pro/privkey.pem;
+  include /etc/letsencrypt/options-ssl-nginx.conf;
+
+  access_log /var/log/nginx/admin.jesuis.pro.access.log jesuis_pro;
+  error_log /var/log/nginx/admin.jesuis.pro.error.log warn;
+
+  client_max_body_size 1m;
+
+  # Deux barrières cumulées : Basic (nginx) puis connexion superadmin par code e-mail (application).
+  auth_basic "Administration";
+  auth_basic_user_file /etc/nginx/htpasswd-jesuis-komerce;
+
+  add_header X-Robots-Tag "noindex, nofollow" always;
+  add_header Cache-Control "no-store" always;
+  add_header X-Frame-Options "DENY" always;
+  add_header X-Content-Type-Options "nosniff" always;
+  add_header Referrer-Policy "no-referrer" always;
+  add_header Strict-Transport-Security "max-age=31536000" always;
+  add_header Alt-Svc 'h3=":443"; ma=86400' always;
+
+  gzip on;
+  gzip_types text/css application/json application/javascript image/svg+xml;
+
+  location = / {
+    return 302 /admin;
+  }
+
+  # Plugin admin de Better Auth : jamais exposé (D-A1-03). Avant la location proxy.
+  location ~* ^/api/auth/admin(/|$) {
+    return 404;
+  }
+
+  # Seuls chemins transmis à l'application (liste de admin.conf ; reflète server/middleware/00-hote.ts).
+  location ~ ^/(admin|api/admin|api/auth|_nuxt|_fonts|api/_nuxt_icon|brand)(/|$) {
+    include /etc/nginx/jesuis-komerce-proxy.conf;
+    proxy_hide_header Cache-Control;
+    proxy_hide_header X-Robots-Tag;
+    proxy_hide_header X-Frame-Options;
+  }
+
+  location = /favicon.ico {
+    include /etc/nginx/jesuis-komerce-proxy.conf;
+    proxy_hide_header Cache-Control;
+    proxy_hide_header X-Robots-Tag;
+    proxy_hide_header X-Frame-Options;
+  }
+
+  location / {
+    return 404;
+  }
+}
