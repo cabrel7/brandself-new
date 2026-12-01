@@ -99,6 +99,9 @@ export interface OptionsA5 {
   cookie?: string | null
 }
 
+/** Types de versions des routes génériques d'A5 (`ADMIN_VERSION_TYPES`) : R1 ajoute `rappels`. */
+export type TypeVersionTest = 'plans' | 'prix' | 'frais' | 'moyens' | 'essai' | 'rappels' | 'prompts'
+
 const cleUnique = (): string => `cle-${randomUUID()}`
 export { cleUnique as cleIdempotenceUnique }
 
@@ -227,7 +230,7 @@ export async function compterVersions(): Promise<number> {
   return Number(resultat.rows[0]?.n ?? 0)
 }
 
-export function creerBrouillon(connecte: AdminA5, type: 'plans' | 'prix' | 'frais' | 'moyens' | 'essai' | 'prompts', cle: string, valeurs: unknown, options: { motif?: string, cleIdempotence?: string } = {}): Promise<ReponseRouteAdmin> {
+export function creerBrouillon(connecte: AdminA5, type: TypeVersionTest, cle: string, valeurs: unknown, options: { motif?: string, cleIdempotence?: string } = {}): Promise<ReponseRouteAdmin> {
   return appelerA5('versionsCreer', connecte, {
     params: { type },
     corps: { cle, valeurs, motif: options.motif ?? MOTIF_A5 },
@@ -245,7 +248,7 @@ export function idDeReponse(reponse: ReponseRouteAdmin): string {
 }
 
 /** Crée un brouillon et renvoie son identifiant. */
-export async function brouillon(connecte: AdminA5, type: 'plans' | 'prix' | 'frais' | 'moyens' | 'essai' | 'prompts', cle: string, valeurs: unknown): Promise<string> {
+export async function brouillon(connecte: AdminA5, type: TypeVersionTest, cle: string, valeurs: unknown): Promise<string> {
   return idDeReponse(await creerBrouillon(connecte, type, cle, valeurs))
 }
 

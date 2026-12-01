@@ -1,5 +1,7 @@
 import { ADMIN_IDEMPOTENCE_ENTETE, ADMIN_LISTE_LIMITE_DEFAUT, ADMIN_PREFIXE_API, ADMIN_REAUTH_ENTETE } from '#shared/admin'
 import type { AdminVersionType } from '#shared/admin'
+import { REGLAGE_CLES } from '#shared/reglages'
+import type { ListeReglagesDto } from '#shared/schemas/admin-a4'
 import type {
   ActiverVersion,
   EssaiPromptDto,
@@ -10,7 +12,7 @@ import type {
   ValeursPrompt,
   VersionReponse,
 } from '#shared/schemas/admin-versions'
-import { cheminActionVersion, clesDuTypeVersion, lireTypeVersion } from '~/utils/admin-versions'
+import { champsDepuisErreurApi, cheminActionVersion, clesDuTypeVersion, lireTypeVersion } from '~/utils/admin-versions'
 import type { ActionVersion } from '~/utils/admin-versions'
 import { lirePage, messageErreurAdmin } from '~/utils/admin-paiements'
 import { messageDepuisErreurApi } from '~/utils/admin-a2'
@@ -18,7 +20,7 @@ import { messageDepuisErreurApi } from '~/utils/admin-a2'
 const STATUT_SESSION_REFUSEE = 404
 
 /** Résultat d'une écriture de version : succès, ou message du serveur (et impact recalculé sur `IMPACT_CHANGE`). */
-export type ResultatVersion<T> = { ok: true, donnees: T } | { ok: false, message: string, impact: ImpactPlan | null }
+export type ResultatVersion<T> = { ok: true, donnees: T } | { ok: false, message: string, impact: ImpactPlan | null, champs: Record<string, string> }
 
 function impactDepuis(valeur: unknown): ImpactPlan | null {
   if (typeof valeur !== 'object' || valeur === null) return null
@@ -114,7 +116,7 @@ export function useAdminVersionsEcritures() {
       if (lue.statut === STATUT_SESSION_REFUSEE && lue.code === null) void expirer()
       const impact = lue.code === 'IMPACT_CHANGE' ? impactDepuis(lue.donnees.impact) : null
       const message = messageDepuisErreurApi(e)
-      return { ok: false, message: message === '' ? messageErreurAdmin(lue.code) : message, impact }
+      return { ok: false, message: message === '' ? messageErreurAdmin(lue.code) : message, impact, champs: champsDepuisErreurApi(lue.champs) }
     }
   }
 
@@ -147,4 +149,31 @@ export function useAdminVersionsEcritures() {
   }
 
   return { creerBrouillon, agir, apercuImpact, essaiPrompt }
+}
+
+/**
+ * Durée de grâce en vigueur (réglage `abonnement.grace_jours`, lecture seule) pour l'aperçu des rappels. Chargée à la
+ * demande : la page des versions ne lit pas les réglages tant qu'aucun formulaire de rappels n'est ouvert.
+ * `null` : pas encore lue, ou illisible (l'aperçu se règle alors à la main).
+ */
+export function useAdminGraceCourante() {
+  const { data, error, status, execute } = useFetch<ListeReglagesDto>(`${ADMIN_PREFIXE_API}/reglages`, {
+    key: 'admin-reglages',
+    server: false,
+    lazy: true,
+    immediate: false,
+    watch: false,
+  })
+  const graceCourante = computed<number | null>(() => {
+    const valeur = data.value?.elements.find((reglage) => reglage.cle === REGLAGE_CLES.abonnementGraceJours)?.valeur
+    return typeof valeur === 'number' ? valeur : null
+  })
+  /** `chargement` tant que la requête est en vol ; `erreur` seulement une fois échouée ou la valeur absente. */
+  const etatGrace = computed<'inactif' | 'chargement' | 'erreur' | 'pret'>(() => {
+    if (graceCourante.value !== null) return 'pret'
+    if (status.value === 'pending') return 'chargement'
+    if (error.value || status.value === 'success') return 'erreur'
+    return 'inactif'
+  })
+  return { graceCourante, etatGrace, charger: execute }
 }

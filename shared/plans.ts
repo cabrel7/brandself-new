@@ -40,7 +40,8 @@ export const PERIODE_MISE_EN_AVANT: PeriodeMois = 12
 export const ABONNEMENT_GRACE_JOURS = 7
 /** Jours avant la dernière journée payée : un rappel par valeur (J-7, J-3, J0). */
 export const ABONNEMENT_RAPPELS_JOURS = [7, 3, 0] as const
-export type AbonnementRappelJours = (typeof ABONNEMENT_RAPPELS_JOURS)[number]
+/** R1 : le calendrier est configurable (version A5 `rappels`), donc un entier quelconque ; `ABONNEMENT_RAPPELS_JOURS` reste le défaut. */
+export type AbonnementRappelJours = number
 /** Heure locale (0 à 23, fuseau de l'utilisateur) à partir de laquelle un rappel est planifié. */
 export const ABONNEMENT_RAPPEL_HEURE_LOCALE = 9
 /** Heures : fenêtre de rattrapage après l'heure locale (9 h + 6 h = 15 h). */

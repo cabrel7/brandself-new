@@ -121,7 +121,7 @@ describe('shared/notifications.ts : valeurs décidées (#84, #86, #87, #88, #92,
 })
 
 describe('shared/jobs.ts : types d’e-mails et jobs (#81, #82)', () => {
-  it('should add the three planned e-mail types (S9), the two subscription ones (S10), the four administration ones (A2) then the three trial ones (E1) after the eight historical ones, without duplicates', () => {
+  it('should add the three planned e-mail types (S9), the two subscription ones (S10), the four administration ones (A2) then the three trial ones (E1), then the two grace ones (R1) after the eight historical ones, without duplicates', () => {
     expect([...TRANSACTIONAL_EMAIL_TYPES]).toEqual([
       'reservation_professionnel_nouvelle',
       'reservation_visiteur_recue',
@@ -146,6 +146,9 @@ describe('shared/jobs.ts : types d’e-mails et jobs (#81, #82)', () => {
       'abonnement_essai_statistiques',
       // E1 : constat de fin d'essai (e-mail de service, lendemain de la fin à 9 h locale).
       'abonnement_essai_constat',
+      // R1 : rappels pendant la grâce et constat de fin d'abonnement payé.
+      'abonnement_grace_rappel',
+      'abonnement_constat',
     ])
     expect(new Set(TRANSACTIONAL_EMAIL_TYPES).size).toBe(TRANSACTIONAL_EMAIL_TYPES.length)
   })
@@ -169,6 +172,8 @@ describe('shared/jobs.ts : types d’e-mails et jobs (#81, #82)', () => {
       'abonnement_essai_services',
       'abonnement_essai_statistiques',
       'abonnement_essai_constat',
+      'abonnement_grace_rappel',
+      'abonnement_constat',
     ])
   })
 

@@ -10,7 +10,7 @@ import {
 } from '~/utils/admin-paiements'
 
 // Une ligne de la liste des abonnements : empilée sur mobile, sur une seule rangée dès 768 px. Le rappel n'est proposé
-// que si la page le permet (abonnement non échu).
+// que si la page le permet (avant l'échéance ou pendant la grâce).
 defineProps<{ abonnement: AbonnementAdminDto, rappelPossible: boolean }>()
 const emit = defineEmits<{ rappel: [abonnement: AbonnementAdminDto] }>()
 </script>

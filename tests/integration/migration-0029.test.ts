@@ -282,12 +282,13 @@ describe('migration 0029 : abonnements.origine', () => {
 })
 
 describe('migration 0029 : emails_transactionnels (4 nouveaux types)', () => {
-  it('should keep the type CHECK validated and list the 17 types of 0029 plus the 3 trial types of E1 (20)', async () => {
+  // Les listes des migrations suivantes (3 types d'essai de 0036, 2 types de rappels de 0037) sont prouvées dans leur propre test.
+  it('should keep the type CHECK validated and list the 17 types of 0029, the 3 trial types of E1 and the 2 reminder types of R1 (22)', async () => {
     const c = (await contraintes('emails_transactionnels')).emails_transactionnels_type_check
 
     expect(c).toMatchObject({ type: 'c', validee: true })
     for (const type of TYPES_ADMIN) expect(c?.definition, type).toContain(type)
-    for (const type of ['reservation_professionnel_nouvelle', 'utilisateur_resume_hebdo', 'abonnement_rappel', 'paiement_confirme', 'abonnement_essai_services', 'abonnement_essai_statistiques', 'abonnement_essai_constat']) expect(c?.definition, type).toContain(type)
+    for (const type of ['reservation_professionnel_nouvelle', 'utilisateur_resume_hebdo', 'abonnement_rappel', 'paiement_confirme', 'abonnement_essai_services', 'abonnement_essai_statistiques', 'abonnement_essai_constat', 'abonnement_grace_rappel', 'abonnement_constat']) expect(c?.definition, type).toContain(type)
   })
 
   it.each(TYPES_ADMIN)('should accept %s for an `utilisateur` entity', async (type) => {
@@ -379,22 +380,27 @@ describe('migration 0029 : parité entre le schéma Drizzle et la base', () => {
 })
 
 describe('migration 0029 : rejouabilité', () => {
-  async function rejouerFichier(nom: string): Promise<void> {
+  async function rejouerFichier(nom: string, ignorer?: RegExp): Promise<void> {
     const contenu = readFileSync(path.join(MIGRATIONS_DIR, nom), 'utf-8')
     const instructions = contenu
       .split(BREAKPOINT)
       .map((bloc) => bloc.trim())
       .filter((bloc) => bloc.split('\n').some((ligne) => ligne.trim() !== '' && !ligne.trimStart().startsWith('--')))
+      .filter((bloc) => ignorer === undefined || !ignorer.test(bloc.split('\n').filter((ligne) => !ligne.trimStart().startsWith('--')).join('\n')))
     await db.transaction(async (tx) => {
       for (const instruction of instructions) await tx.execute(sql.raw(instruction))
     })
   }
 
-  // Rejouer 0029 remet les anciennes CHECK (origine, type, categorie) sur la base COMMUNE : la 0036 (E1), rejouable,
-  // les redéfinit ensuite. Sans cela, les tests suivants de la série (migration-0036) trouveraient une base rétrogradée.
+  // Rejouer 0029 remet les anciennes CHECK (origine, type, categorie) sur la base COMMUNE : la 0036 (E1) puis la 0037 (R1),
+  // rejouables et DANS CET ORDRE, les redéfinissent ensuite. Sans cela, les tests suivants de la série (migration-0036,
+  // migration-0037) trouveraient une base rétrogradée.
   async function rejouer(): Promise<void> {
     await rejouerFichier(fichierMigration())
-    await rejouerFichier('0036_e1_essai_gratuit.sql')
+    // 0029 ne touche pas `configuration_versions` : on n'y rejoue pas 0036 (son ancienne liste de catégories refuserait, au VALIDATE,
+    // la v1 `rappels` de 0037) ; 0037 la redéfinit ensuite de toute façon (idempotente).
+    await rejouerFichier('0036_e1_essai_gratuit.sql', /configuration_versions/)
+    await rejouerFichier('0037_r1_rappels_grace.sql')
   }
 
   it('should replay twice without error and without losing any data (blocked vitrine, offered abonnement, queued e-mail)', async () => {

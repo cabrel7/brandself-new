@@ -1,0 +1,111 @@
+==========
+type: abonnement_grace_rappel | cas: jour ordinaire, avec prénom | fuseau: Africa/Douala
+==========
+to: cabrel.pro@exemple.test
+subject: Votre abonnement est arrivé à échéance
+headers:
+  (aucun)
+attachments:
+  (aucun)
+--- text ---
+Bonjour Cabrel,
+
+Votre abonnement jesuis.pro s'est terminé le 31 juillet 2026. Votre vitrine garde tout ce qu'elle propose jusqu'au 7 août 2026 inclus : c'est votre période de grâce.
+
+Rien n'est supprimé : ce qui dépasse les limites du plan gratuit ne sera plus visible sur votre vitrine, mais vos services, réalisations et témoignages restent enregistrés et réapparaissent dès le renouvellement.
+
+Rien n'est prélevé sans votre accord.
+
+Pour garder votre vitrine telle qu'elle est, renouvelez votre abonnement depuis votre studio :
+
+Renouveler mon abonnement : https://jesuis.pro/studio/compte?periode=3#abonnement
+
+À bientôt,
+jesuis.pro
+
+—
+Vous recevez cet e-mail parce que l'abonnement payant de votre vitrine est arrivé à échéance. C'est un message de service : il ne peut pas être désactivé.
+
+==========
+type: abonnement_grace_rappel | cas: dernier jour, sans prénom | fuseau: Africa/Douala
+==========
+to: cabrel.pro@exemple.test
+subject: Dernier jour de votre période de grâce
+headers:
+  (aucun)
+attachments:
+  (aucun)
+--- text ---
+Bonjour,
+
+Aujourd'hui est le dernier jour de votre période de grâce. Demain, votre vitrine reviendra au plan gratuit.
+
+Rien n'est supprimé : ce qui dépasse les limites du plan gratuit ne sera plus visible sur votre vitrine, mais vos services, réalisations et témoignages restent enregistrés et réapparaissent dès le renouvellement.
+
+Rien n'est prélevé sans votre accord.
+
+Pour garder votre vitrine telle qu'elle est, renouvelez votre abonnement depuis votre studio :
+
+Renouveler mon abonnement : https://jesuis.pro/studio/compte?periode=3#abonnement
+
+À bientôt,
+jesuis.pro
+
+—
+Vous recevez cet e-mail parce que l'abonnement payant de votre vitrine est arrivé à échéance. C'est un message de service : il ne peut pas être désactivé.
+
+==========
+type: abonnement_grace_rappel | cas: jour ordinaire, avec prénom | fuseau: Europe/Paris
+==========
+to: cabrel.pro@exemple.test
+subject: Votre abonnement est arrivé à échéance
+headers:
+  (aucun)
+attachments:
+  (aucun)
+--- text ---
+Bonjour Cabrel,
+
+Votre abonnement jesuis.pro s'est terminé le 1er août 2026. Votre vitrine garde tout ce qu'elle propose jusqu'au 8 août 2026 inclus : c'est votre période de grâce.
+
+Rien n'est supprimé : ce qui dépasse les limites du plan gratuit ne sera plus visible sur votre vitrine, mais vos services, réalisations et témoignages restent enregistrés et réapparaissent dès le renouvellement.
+
+Rien n'est prélevé sans votre accord.
+
+Pour garder votre vitrine telle qu'elle est, renouvelez votre abonnement depuis votre studio :
+
+Renouveler mon abonnement : https://jesuis.pro/studio/compte?periode=3#abonnement
+
+À bientôt,
+jesuis.pro
+
+—
+Vous recevez cet e-mail parce que l'abonnement payant de votre vitrine est arrivé à échéance. C'est un message de service : il ne peut pas être désactivé.
+
+==========
+type: abonnement_grace_rappel | cas: dernier jour, sans prénom | fuseau: Europe/Paris
+==========
+to: cabrel.pro@exemple.test
+subject: Dernier jour de votre période de grâce
+headers:
+  (aucun)
+attachments:
+  (aucun)
+--- text ---
+Bonjour,
+
+Aujourd'hui est le dernier jour de votre période de grâce. Demain, votre vitrine reviendra au plan gratuit.
+
+Rien n'est supprimé : ce qui dépasse les limites du plan gratuit ne sera plus visible sur votre vitrine, mais vos services, réalisations et témoignages restent enregistrés et réapparaissent dès le renouvellement.
+
+Rien n'est prélevé sans votre accord.
+
+Pour garder votre vitrine telle qu'elle est, renouvelez votre abonnement depuis votre studio :
+
+Renouveler mon abonnement : https://jesuis.pro/studio/compte?periode=3#abonnement
+
+À bientôt,
+jesuis.pro
+
+—
+Vous recevez cet e-mail parce que l'abonnement payant de votre vitrine est arrivé à échéance. C'est un message de service : il ne peut pas être désactivé.

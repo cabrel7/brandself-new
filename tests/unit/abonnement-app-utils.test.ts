@@ -35,7 +35,8 @@ describe('abonnement (app/utils)', () => {
     expect(chiffresTelephone('+237 6 53-45.67 89')).toBe('237653456789')
     expect(telephoneSaisiPlausible('6534')).toBe(false)
     expect(telephoneSaisiPlausible('653456789')).toBe(true)
-    expect(phraseRappels()).toBe('Nous vous envoyons un rappel 7 jours et 3 jours avant, puis le jour de l’échéance.')
+    expect(phraseRappels()).toBe('Nous vous prévenons par e-mail avant la fin de votre abonnement, pendant la période de grâce, puis à la fin de celle-ci.')
+    expect(phraseRappels()).not.toMatch(/\d/)
   })
 
   it('compose les lignes d’un plan depuis ses limites', () => {

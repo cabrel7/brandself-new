@@ -16,8 +16,10 @@ const { ready: squeletteVisible } = useTimeout(200, { controls: true })
 
 const onglets: TabsItem[] = ABONNEMENT_ONGLETS.map((valeur) => ({ label: LIBELLES_ONGLETS_COURTS[valeur], value: valeur }))
 
-// Le rappel est refusé par le serveur pour un abonnement échu (D-A3-07) : il n'est proposé que dans « À renouveler ».
-const rappelPossible = computed(() => onglet.value === 'renouvellement')
+// Le serveur accepte un rappel avant l'échéance et pendant la grâce, et le refuse au-delà (409 ABONNEMENT_ECHU) : il
+// n'est proposé que dans « À renouveler » et « En grâce », jamais dans « Expirés ».
+const rappelPossible = computed(() => onglet.value === 'renouvellement' || onglet.value === 'grace')
+const enGrace = computed(() => onglet.value === 'grace')
 
 const rappelOuvert = computed({
   get: () => cible.value !== null,
@@ -99,7 +101,7 @@ const ongletActif = computed({
     <AdminPaiementMotifDialog
       v-model:open="rappelOuvert"
       titre="Envoyer un rappel"
-      :description="cible ? `Un e-mail de rappel d’échéance sera envoyé à ${cible.utilisateur.email}. Un seul rappel par 24 heures.` : undefined"
+      :description="cible ? `Un e-mail ${enGrace ? 'de période de grâce' : 'de rappel d’échéance'} sera envoyé à ${cible.utilisateur.email}. Un seul rappel par 24 heures.` : undefined"
       libelle-action="Envoyer le rappel"
       :en-cours="rappelEnCours"
       :erreur="erreurRappel"

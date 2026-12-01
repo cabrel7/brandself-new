@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PLAN_IDS } from '../../../shared/plans'
+import { RAPPELS_DEFAUT } from '../../../shared/rappels-abonnement'
 import { FRAIS_PAIEMENT, MOYENS_PAIEMENT } from '../../../server/config/paiements'
 import { PLANS, PRIX_PLANS } from '../../../server/config/plans'
 
@@ -49,5 +50,17 @@ describe('version 1 seedée : lue par le code, égale aux constantes', () => {
       .map((m) => (typeof m === 'string' ? m : (m as { id: string }).id))
 
     expect([...ids].sort()).toEqual(MOYENS_PAIEMENT.filter((m) => m.actif).map((m) => m.id).sort())
+  })
+
+  // R1 (migration 0037) : le calendrier des rappels d'abonnement (version `rappels`, clé `abonnement`) égale RAPPELS_DEFAUT.
+  it('should read the active reminders calendar, without cache, equal to RAPPELS_DEFAUT (J-7, J-3, J0, then J+1 and J+4)', async () => {
+    const { lireCalendrierRappels, lireVersionActive } = await lecture()
+
+    const calendrier = await lireCalendrierRappels({ sansCache: true })
+    const version = await lireVersionActive('rappels', 'abonnement', { sansCache: true })
+
+    expect(calendrier.valeurs).toEqual(RAPPELS_DEFAUT)
+    expect(calendrier.versionId).not.toBe('code')
+    expect(valeursDe(version)).toEqual(RAPPELS_DEFAUT)
   })
 })

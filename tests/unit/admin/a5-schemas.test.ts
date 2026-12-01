@@ -112,10 +112,10 @@ describe('actions, cibles et navigation de l’A5', () => {
 
   it('should name the catalogues and the version types of the routes', () => {
     expect([...ADMIN_CATALOGUES]).toEqual(['pays', 'devises', 'noms-bloques'])
-    expect([...ADMIN_VERSION_TYPES]).toEqual(['plans', 'prix', 'frais', 'moyens', 'essai', 'prompts'])
-    expect([...VERSION_CATEGORIES]).toEqual(['plan', 'prix', 'frais', 'moyens', 'essai'])
+    expect([...ADMIN_VERSION_TYPES]).toEqual(['plans', 'prix', 'frais', 'moyens', 'essai', 'rappels', 'prompts'])
+    expect([...VERSION_CATEGORIES]).toEqual(['plan', 'prix', 'frais', 'moyens', 'essai', 'rappels'])
     expect([...VERSION_STATUTS]).toEqual(['brouillon', 'programmee', 'active', 'remplacee'])
-    expect(VERSION_CATEGORIE_PAR_TYPE).toEqual({ plans: 'plan', prix: 'prix', frais: 'frais', moyens: 'moyens', essai: 'essai' })
+    expect(VERSION_CATEGORIE_PAR_TYPE).toEqual({ plans: 'plan', prix: 'prix', frais: 'frais', moyens: 'moyens', essai: 'essai', rappels: 'rappels' })
   })
 
   it('should apply the scheduled versions every 60 seconds and cap the prompt trial at 10 per hour', () => {

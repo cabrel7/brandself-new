@@ -9,9 +9,22 @@ import {
 import { ESSAI_CONSTAT_EMAIL_TYPE, ESSAI_CONSTAT_PEREMPTION_JOURS, ESSAI_EMAIL_TYPES, ESSAI_OCCURRENCE_PREFIXE } from '../../../shared/essai'
 import type { EssaiEmailType } from '../../../shared/essai'
 import type { CodeAnnulation } from '../../../shared/notifications'
-import { ABONNEMENT_FUSEAU_REPLI, ABONNEMENT_RAPPEL_RATTRAPAGE_HEURES, ABONNEMENT_RAPPELS_JOURS } from '../../../shared/plans'
+import {
+  ABONNEMENT_FUSEAU_REPLI,
+  ABONNEMENT_RAPPEL_HEURE_LOCALE,
+  ABONNEMENT_RAPPEL_RATTRAPAGE_HEURES,
+} from '../../../shared/plans'
 import type { AbonnementRappelJours } from '../../../shared/plans'
+import {
+  CONSTAT_ABONNEMENT_EMAIL_TYPE,
+  CONSTAT_ABONNEMENT_PEREMPTION_JOURS,
+  OCCURRENCE_CONSTAT_PREFIXE,
+  OCCURRENCE_GRACE_PREFIXE,
+  RAPPELS_JOURS_MAX,
+  RAPPEL_GRACE_EMAIL_TYPE,
+} from '../../../shared/rappels-abonnement'
 import { HEURE_MS, JOUR_MS } from '../../../shared/temps'
+import { ajouterJoursLocaux, normaliserFuseau } from '../plans-regles'
 
 // S9 (docs/specs/S9-notifications.md #83, #102, §4.4) : revalidation PURE d'une ligne d'outbox juste
 // avant l'envoi. Les faits (réservation, préférences, vitrine publiée, nombre de rendez-vous du jour,
@@ -23,30 +36,131 @@ import { HEURE_MS, JOUR_MS } from '../../../shared/temps'
 
 // --- Clé d'occurrence des rappels d'abonnement (S10 #122) ---
 
-/** Caractères : longueur maximale d'une occurrence d'abonnement (`J7:` + ISO 8601 UTC de 24 caractères = 27). */
+/**
+ * Caractères : longueur maximale d'une occurrence d'abonnement (`J7:` ou `G30:` + ISO 8601 UTC de 24 caractères,
+ * `FIN:` + ISO = 28). Garder synchronisé avec le CHECK de la migration 0037.
+ */
 export const OCCURRENCE_RAPPEL_ABONNEMENT_LONGUEUR_MAX = 32
 const PREFIXE_JOURS = 'J'
 const SEPARATEUR_OCCURRENCE = ':'
 const OCCURRENCE_RAPPEL_FORMAT = /^J(\d{1,2}):(.+)$/
+const OCCURRENCE_GRACE_FORMAT = /^G(\d{1,2}):(.+)$/
 
-/** `J7:2026-12-03T23:00:00.000Z` : le rappel est lié à UNE échéance, un renouvellement en change la clé. */
-export function construireOccurrenceRappel(jours: AbonnementRappelJours, expireLe: Date): string {
-  const occurrence = `${PREFIXE_JOURS}${jours}${SEPARATEUR_OCCURRENCE}${expireLe.toISOString()}`
+/** Date ISO de l'échéance portée par une occurrence ; `null` hors aller-retour exact (« 2026-12-03 », fuseau explicite, espaces…). */
+function analyserEcheanceIso(iso: string | undefined): Date | null {
+  if (iso === undefined) return null
+  const expireLe = new Date(iso)
+  return Number.isNaN(expireLe.getTime()) || expireLe.toISOString() !== iso ? null : expireLe
+}
+
+/** Entier de `min` à `RAPPELS_JOURS_MAX` écrit sans zéro initial (« 07 » est refusé : une seule clé par valeur) ; `null` sinon. */
+function analyserJours(texte: string | undefined, min: number): number | null {
+  if (texte === undefined) return null
+  const jours = Number(texte)
+  return Number.isInteger(jours) && String(jours) === texte && jours >= min && jours <= RAPPELS_JOURS_MAX ? jours : null
+}
+
+function verifierLongueur(occurrence: string): string {
   if (occurrence.length > OCCURRENCE_RAPPEL_ABONNEMENT_LONGUEUR_MAX) throw new RangeError('occurrence trop longue')
   return occurrence
+}
+
+function verifierJours(jours: number, min: number): void {
+  if (!Number.isInteger(jours) || jours < min || jours > RAPPELS_JOURS_MAX) throw new RangeError('jours hors bornes')
+}
+
+/**
+ * `J7:2026-12-03T23:00:00.000Z` : le rappel est lié à UNE échéance, un renouvellement en change la clé. `jours` : tout
+ * entier de 0 à 30 (R1 : le calendrier est configurable).
+ */
+export function construireOccurrenceRappel(jours: AbonnementRappelJours, expireLe: Date): string {
+  verifierJours(jours, 0)
+  return verifierLongueur(`${PREFIXE_JOURS}${jours}${SEPARATEUR_OCCURRENCE}${expireLe.toISOString()}`)
 }
 
 /** Inverse de `construireOccurrenceRappel` ; `null` si la clé n'a pas exactement cette forme. */
 export function analyserOccurrenceRappel(occurrence: string): { jours: AbonnementRappelJours, expireLe: Date } | null {
   const correspondance = OCCURRENCE_RAPPEL_FORMAT.exec(occurrence)
   if (correspondance === null) return null
-  const jours = ABONNEMENT_RAPPELS_JOURS.find((valeur) => String(valeur) === correspondance[1])
-  const iso = correspondance[2]
-  if (jours === undefined || iso === undefined) return null
-  const expireLe = new Date(iso)
-  // Aller-retour exact : refuse toute forme ambiguë (« 2026-12-03 », fuseau explicite, espaces…).
-  if (Number.isNaN(expireLe.getTime()) || expireLe.toISOString() !== iso) return null
-  return { jours, expireLe }
+  const jours = analyserJours(correspondance[1], 0)
+  const expireLe = analyserEcheanceIso(correspondance[2])
+  return jours === null || expireLe === null ? null : { jours, expireLe }
+}
+
+// --- Rappels de grâce et constat de fin d'abonnement payé (R1) ---
+
+/** `G4:2026-12-11T23:00:00.000Z` : rappel de grâce, `n` jours après la fin de la période payée (1 à 30), lié à UNE échéance. */
+export function construireOccurrenceGrace(jours: number, expireLe: Date): string {
+  verifierJours(jours, 1)
+  return verifierLongueur(`${OCCURRENCE_GRACE_PREFIXE}${jours}${SEPARATEUR_OCCURRENCE}${expireLe.toISOString()}`)
+}
+
+/** Inverse de `construireOccurrenceGrace` ; `null` si la clé n'a pas exactement cette forme (aller-retour ISO exact). */
+export function analyserOccurrenceGrace(occurrence: string): { jours: number, expireLe: Date } | null {
+  const correspondance = OCCURRENCE_GRACE_FORMAT.exec(occurrence)
+  if (correspondance === null) return null
+  const jours = analyserJours(correspondance[1], 1)
+  const expireLe = analyserEcheanceIso(correspondance[2])
+  return jours === null || expireLe === null ? null : { jours, expireLe }
+}
+
+/** `FIN:2026-12-11T23:00:00.000Z` : constat de fin d'abonnement payé, lié à UNE échéance (un renouvellement en change la clé). */
+export function construireOccurrenceConstat(expireLe: Date): string {
+  return verifierLongueur(`${OCCURRENCE_CONSTAT_PREFIXE}${expireLe.toISOString()}`)
+}
+
+/** Échéance portée par l'occurrence du constat ; `null` si la clé n'a pas exactement cette forme (aller-retour ISO exact). */
+export function analyserOccurrenceConstat(occurrence: string): Date | null {
+  if (!occurrence.startsWith(OCCURRENCE_CONSTAT_PREFIXE)) return null
+  return analyserEcheanceIso(occurrence.slice(OCCURRENCE_CONSTAT_PREFIXE.length))
+}
+
+/** Fin de la grâce (EXCLUSIVE) : l'échéance + `graceJours` jours civils locaux, comme `resoudrePlanEffectif`. */
+export function graceJusquauDe(expireLe: Date, graceJours: number, fuseau: string): Date {
+  return ajouterJoursLocaux(expireLe, graceJours, fuseau)
+}
+
+/**
+ * Dernier jour de grâce EFFECTIF, en décalage de jours depuis le dernier jour payé `D` : `G` si le 9 h local du jour
+ * `D + G` tombe avant la fin de la grâce, sinon `G - 1` (échéance entre minuit et 9 h : `graceJusquau` arrive avant 9 h ce
+ * jour-là, un rappel à 9 h serait déjà hors grâce). `graceJours >= 1`. PURE.
+ */
+export function dernierJourGraceEffectif(expireLe: Date, graceJours: number, fuseau: string): number {
+  const zone = normaliserFuseau(fuseau)
+  const dernierJourPaye = Temporal.Instant.fromEpochMilliseconds(expireLe.getTime() - 1).toZonedDateTimeISO(zone).toPlainDate()
+  const neuf = dernierJourPaye
+    .add({ days: graceJours })
+    .toZonedDateTime({ timeZone: zone, plainTime: Temporal.PlainTime.from({ hour: ABONNEMENT_RAPPEL_HEURE_LOCALE }) })
+  return neuf.epochMilliseconds < graceJusquauDe(expireLe, graceJours, zone).getTime() ? graceJours : graceJours - 1
+}
+
+/**
+ * Fin de grâce EXCLUSIVE telle que l'e-mail l'écrit : minuit local qui suit le dernier jour de grâce effectif (la date
+ * « jusqu'au X inclus » est celle de cet instant moins 1 ms). Pour une échéance alignée sur minuit, c'est `graceJusquau`.
+ * Sans grâce (`graceJours = 0`) : `graceJusquau`. PURE.
+ */
+export function finGraceEffective(expireLe: Date, graceJours: number, fuseau: string): Date {
+  if (graceJours < 1) return graceJusquauDe(expireLe, graceJours, fuseau)
+  const zone = normaliserFuseau(fuseau)
+  const dernierJourPaye = Temporal.Instant.fromEpochMilliseconds(expireLe.getTime() - 1).toZonedDateTimeISO(zone).toPlainDate()
+  const jours = dernierJourGraceEffectif(expireLe, graceJours, zone) + 1
+  return new Date(dernierJourPaye.add({ days: jours }).toZonedDateTime(zone).epochMilliseconds)
+}
+
+/**
+ * Instant prévu du constat : 9 h locale le jour de la fin de la grâce (jour civil de `graceJusquau`) ; si cet instant est
+ * antérieur à la fin de la grâce (échéance non alignée sur minuit, ex. une prolongation), 9 h le lendemain. PURE ; un
+ * fuseau invalide se replie sur `ABONNEMENT_FUSEAU_REPLI`. (Définie ici, module pur, pour que la revalidation et le
+ * planificateur la partagent sans import circulaire ; `abonnements.ts` la ré-exporte.)
+ */
+export function instantConstatAbonnement(expireLe: Date, graceJours: number, fuseau: string): Date {
+  const zone = normaliserFuseau(fuseau)
+  const graceJusquau = graceJusquauDe(expireLe, graceJours, zone)
+  const jour = Temporal.Instant.fromEpochMilliseconds(graceJusquau.getTime()).toZonedDateTimeISO(zone).toPlainDate()
+  const neuf = (date: Temporal.PlainDate) =>
+    date.toZonedDateTime({ timeZone: zone, plainTime: Temporal.PlainTime.from({ hour: ABONNEMENT_RAPPEL_HEURE_LOCALE }) })
+  const instant = neuf(jour)
+  return new Date((instant.epochMilliseconds < graceJusquau.getTime() ? neuf(jour.add({ days: 1 })) : instant).epochMilliseconds)
 }
 
 // --- Rappel d'abonnement MANUEL (A3, D-A3-07) ---
@@ -149,6 +263,29 @@ export interface EntreeEssaiConstat extends EntreeBase {
   abonnement: { origine: string, expireLe: Date, destinataire: boolean } | null
 }
 
+/**
+ * R1 : rappel de grâce (`G{n}`) et constat de fin d'abonnement payé (`FIN`). `abonnement` `null` : introuvable.
+ * `expireLe`, `origine`, `fuseau` sont ceux de la base ; `graceJours` le réglage COURANT (`abonnement.grace_jours`) ;
+ * `destinataire` : une adresse d'envoi existe.
+ */
+export interface FaitsAbonnementGrace {
+  origine: string
+  expireLe: Date
+  graceJours: number
+  fuseau: string
+  destinataire: boolean
+}
+
+export interface EntreeRappelGrace extends EntreeBase {
+  type: typeof RAPPEL_GRACE_EMAIL_TYPE
+  abonnement: FaitsAbonnementGrace | null
+}
+
+export interface EntreeConstatAbonnement extends EntreeBase {
+  type: typeof CONSTAT_ABONNEMENT_EMAIL_TYPE
+  abonnement: FaitsAbonnementGrace | null
+}
+
 export interface EntreeEssaiRelance extends EntreeBase {
   type: EssaiEmailType
   /**
@@ -180,6 +317,8 @@ export type EntreePertinence =
   | EntreePaiementConfirme
   | EntreeEssaiRelance
   | EntreeEssaiConstat
+  | EntreeRappelGrace
+  | EntreeConstatAbonnement
   | EntreeHistorique
 
 /** Paramètres réglables ; les valeurs par défaut viennent de shared/notifications.ts et shared/plans.ts. */
@@ -228,6 +367,14 @@ function estEssaiRelance(entree: EntreePertinence): entree is EntreeEssaiRelance
 
 function estEssaiConstat(entree: EntreePertinence): entree is EntreeEssaiConstat {
   return entree.type === ESSAI_CONSTAT_EMAIL_TYPE
+}
+
+function estRappelGrace(entree: EntreePertinence): entree is EntreeRappelGrace {
+  return entree.type === RAPPEL_GRACE_EMAIL_TYPE
+}
+
+function estConstatAbonnement(entree: EntreePertinence): entree is EntreeConstatAbonnement {
+  return entree.type === CONSTAT_ABONNEMENT_EMAIL_TYPE
 }
 
 function apresRattrapage(creeLe: Date, now: Date, heures: number): boolean {
@@ -343,6 +490,64 @@ function pertinenceEssaiConstat(entree: EntreeEssaiConstat, now: Date): CodeAnnu
   return null
 }
 
+/**
+ * R1 : rappel de grâce `G{n}`. Revalidé à l'envoi avec les faits COURANTS : renouvelé ou prolongé (échéance différente :
+ * `ABONNEMENT_RENOUVELE`), devenu un essai, palier au-delà de la grâce courante (réglage réduit depuis la pose), grâce
+ * terminée, ou rattrapage de 6 h dépassé (`RAPPEL_PERIME`). E-mail de service : aucun plafond relationnel.
+ * Le rappel manuel de l'administrateur (`MANUEL:…`) suit les mêmes contrôles, sans palier.
+ */
+function pertinenceRappelGrace(entree: EntreeRappelGrace, now: Date, reglages: ReglagesPertinence): CodeAnnulation | null {
+  const { abonnement } = entree
+  if (abonnement === null) return 'ENTITE_INTROUVABLE'
+  // Rappel MANUEL de l'administrateur (`MANUEL:<ISO de la demande>`, A3) : la clé ne porte pas l'échéance. Il n'est posé que
+  // pour un abonnement échu : une échéance désormais dans le futur signifie « renouvelé depuis la demande ».
+  const manuel = analyserOccurrenceRappelManuel(entree.occurrence) !== null
+  const rappel = manuel ? null : analyserOccurrenceGrace(entree.occurrence)
+  if (!manuel && rappel === null) return 'RAPPEL_PERIME'
+  if (manuel ? now.getTime() < abonnement.expireLe.getTime() : rappel?.expireLe.getTime() !== abonnement.expireLe.getTime()) {
+    return 'ABONNEMENT_RENOUVELE'
+  }
+  if (abonnement.origine === ORIGINE_ESSAI) return 'RAPPEL_PERIME'
+  const graceJusquau = graceJusquauDe(abonnement.expireLe, abonnement.graceJours, abonnement.fuseau)
+  if ((rappel !== null && rappel.jours > abonnement.graceJours) || now.getTime() >= graceJusquau.getTime()) return 'RAPPEL_PERIME'
+  if (apresRattrapage(entree.createdAt, now, reglages.abonnementRattrapageHeures)) return 'RAPPEL_PERIME'
+  if (!abonnement.destinataire) return 'DESTINATAIRE_ABSENT'
+  return null
+}
+
+/**
+ * R1 : constat de fin d'abonnement payé `FIN`. Ne part qu'après la fin de la grâce COURANTE (`now >= graceJusquau`, donc
+ * pas si la grâce a été allongée depuis la pose) et au plus `CONSTAT_ABONNEMENT_PEREMPTION_JOURS` jours après l'instant
+ * prévu. Phrase générique : aucune condition sur le contenu masqué (R1 D10).
+ */
+function pertinenceConstatAbonnement(entree: EntreeConstatAbonnement, now: Date): CodeAnnulation | null {
+  const { abonnement } = entree
+  if (abonnement === null) return 'ENTITE_INTROUVABLE'
+  const expireLe = analyserOccurrenceConstat(entree.occurrence)
+  if (expireLe === null) return 'RAPPEL_PERIME'
+  if (expireLe.getTime() !== abonnement.expireLe.getTime()) return 'ABONNEMENT_RENOUVELE'
+  if (abonnement.origine === ORIGINE_ESSAI) return 'RAPPEL_PERIME'
+  const graceJusquau = graceJusquauDe(abonnement.expireLe, abonnement.graceJours, abonnement.fuseau)
+  if (now.getTime() < graceJusquau.getTime()) return 'RAPPEL_PERIME'
+  const prevu = instantConstatAbonnement(abonnement.expireLe, abonnement.graceJours, abonnement.fuseau)
+  if (now.getTime() > prevu.getTime() + CONSTAT_ABONNEMENT_PEREMPTION_JOURS * JOUR_MS) return 'RAPPEL_PERIME'
+  if (!abonnement.destinataire) return 'DESTINATAIRE_ABSENT'
+  return null
+}
+
+/**
+ * Rappel de grâce MANUEL (A3 pendant la grâce) : jours calendaires locaux depuis le dernier jour payé `D` (1 = le lendemain
+ * de la fin de la période payée ; 0 possible si l'échéance tombe avant 9 h), et vrai si c'est le dernier jour de grâce
+ * effectif ou après. Calculé à l'ENVOI. `graceJours >= 1`. PURE.
+ */
+export function situationGraceManuelle(expireLe: Date, now: Date, graceJours: number, fuseau: string): { jours: number, dernierJour: boolean } {
+  const zone = normaliserFuseau(fuseau)
+  const dernierJourPaye = Temporal.Instant.fromEpochMilliseconds(expireLe.getTime() - 1).toZonedDateTimeISO(zone).toPlainDate()
+  const aujourdhui = Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO(zone).toPlainDate()
+  const jours = Math.max(0, dernierJourPaye.until(aujourdhui, { largestUnit: 'days' }).days)
+  return { jours, dernierJour: graceJours >= 1 && jours >= dernierJourGraceEffectif(expireLe, graceJours, zone) }
+}
+
 export function evaluerPertinence(
   entree: EntreePertinence,
   now: Date,
@@ -355,5 +560,7 @@ export function evaluerPertinence(
   if (estPaiementConfirme(entree)) return pertinencePaiementConfirme(entree)
   if (estEssaiRelance(entree)) return pertinenceEssaiRelance(entree, now)
   if (estEssaiConstat(entree)) return pertinenceEssaiConstat(entree, now)
+  if (estRappelGrace(entree)) return pertinenceRappelGrace(entree, now, reglages)
+  if (estConstatAbonnement(entree)) return pertinenceConstatAbonnement(entree, now)
   return null
 }

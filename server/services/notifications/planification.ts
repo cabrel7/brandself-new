@@ -50,6 +50,10 @@ export interface PlanificationResultat {
   rappelsJour: number
   /** S10 : rappels d'échéance d'abonnement (J-7, J-3, J0) créés par ce passage. */
   rappelsAbonnement: number
+  /** R1 : rappels de grâce (J+n) créés par ce passage. */
+  rappelsGrace: number
+  /** R1 : constats de fin d'abonnement payé créés par ce passage. */
+  constatsAbonnement: number
   /** Fuseaux distincts invalides (préférences S9 et abonnements S10 confondus). */
   fuseauxInvalides: number
 }
@@ -305,7 +309,7 @@ export async function planifierNotifications(
     .from(users)
     .where(or(eq(users.email_hebdo, true), eq(users.email_rappel_jour, true)))
 
-  const resultat: PlanificationResultat = { resumes: 0, rappelsJour: 0, rappelsAbonnement: 0, fuseauxInvalides: 0 }
+  const resultat: PlanificationResultat = { resumes: 0, rappelsJour: 0, rappelsAbonnement: 0, rappelsGrace: 0, constatsAbonnement: 0, fuseauxInvalides: 0 }
   // Ensemble : un même fuseau invalide, vu par les préférences ET par un abonnement, ne se compte qu'une fois.
   const invalides = new Set<string>()
   for (const { fuseau } of fuseaux) {
@@ -324,6 +328,11 @@ export async function planifierNotifications(
   // S10 #122 : rappels d'échéance, indépendants des préférences d'e-mail (transactionnels) : toujours balayés.
   const abonnement = await planifierRappelsAbonnement(now, effectives.database)
   resultat.rappelsAbonnement = abonnement.rappels
+  resultat.rappelsGrace = abonnement.rappelsGrace
+  resultat.constatsAbonnement = abonnement.constats
+  if (abonnement.rappelsGrace + abonnement.constats > 0) {
+    effectives.log(`[notifications] abonnements : ${abonnement.rappelsGrace} rappel(s) de grâce, ${abonnement.constats} constat(s)`)
+  }
   for (const fuseau of abonnement.fuseauxInvalides) invalides.add(fuseau)
   resultat.fuseauxInvalides = invalides.size
   if (resultat.fuseauxInvalides > 0) {

@@ -25,6 +25,10 @@ import { erreurPostgres, rejet } from './support/erreurs'
 // `Essai` refusé ; catégorie `essai` avec une autre clé refusée ; types d'outbox acceptés), plus la valeur de la v1 (CA-E1-13, côté base).
 // État de la base APRÈS la migration (jouée par le globalSetup sur la vraie base de test), contraintes éprouvées par des écritures
 // RÉELLES, puis REJEU, RETOUR ARRIÈRE documenté (bloc ROLLBACK exécuté tel quel) et remontée.
+// La base commune est à jour de TOUTES les migrations (0037 comprise) : ce fichier fige ce que 0036 a posé (listes de 20 types,
+// 5 catégories) et vérifie que l'état courant l'INCLUT ; l'égalité exacte avec le code (22 types, 6 catégories) est prouvée dans
+// migration-0037-rappels-grace.test.ts. Rejouer ou annuler 0036 sur cette base se fait DANS L'ORDRE : 0036 puis 0037 pour monter,
+// 0037 puis 0036 pour descendre (rejouer 0036 sur une base qui a la v1 `rappels` échoue : voir migration-0037).
 // DISCIPLINE : `configuration_versions` refuse DELETE (42501) et `essais` aussi. Tout test qui ÉCRIT s'exécute dans une transaction
 // TOUJOURS annulée (`dansTransactionAnnulee`) ; un refus attendu s'exécute dans un point de sauvegarde (`refus`) pour que la
 // transaction survive. La base commune n'en garde aucune trace (le dernier test le vérifie).
@@ -41,12 +45,20 @@ const RAISE_EXCEPTION = 'P0001'
 
 const ID_SEED = 'e1000000-essai-inscription-1'
 const TABLES_TOUCHEES = ['abonnements', 'configuration_versions', 'emails_transactionnels', 'essais', 'essais_empreintes'] as const
-// Les trois types ajoutés par 0036 sont écrits ICI (et non lus dans shared/essai.ts) : la migration fige sa propre liste, le test
-// compare ensuite cette liste à celle du code (TRANSACTIONAL_EMAIL_TYPES).
+// Les types de 0036 sont écrits ICI (et non lus dans le code) : la migration fige sa propre liste ; le test vérifie ensuite que
+// la base les contient tous et que chacun existe dans celle du code (TRANSACTIONAL_EMAIL_TYPES).
 const TYPES_RELATIONNELS_ESSAI = ['abonnement_essai_services', 'abonnement_essai_statistiques']
 const TYPE_CONSTAT_ESSAI = 'abonnement_essai_constat'
 const TYPES_OUTBOX_ESSAI = [...TYPES_RELATIONNELS_ESSAI, TYPE_CONSTAT_ESSAI]
-const TYPES_OUTBOX_ANCIENS = TRANSACTIONAL_EMAIL_TYPES.filter((t) => !TYPES_OUTBOX_ESSAI.includes(t))
+// Les 17 types d'avant 0036 (0016, 0017, 0020, 0021, 0029), figés : la liste de 0036 en ajoute 3.
+const TYPES_OUTBOX_ANCIENS = [
+  'reservation_professionnel_nouvelle', 'reservation_visiteur_recue', 'reservation_visiteur_confirmee', 'reservation_visiteur_annulee',
+  'reservation_visiteur_refusee', 'demande_professionnel_nouvelle', 'demande_visiteur_recue', 'message_professionnel_nouvelle',
+  'reservation_visiteur_rappel', 'utilisateur_resume_hebdo', 'utilisateur_rappel_journee', 'abonnement_rappel', 'paiement_confirme',
+  'utilisateur_suspendu', 'utilisateur_reactive', 'utilisateur_jours_offerts', 'utilisateur_depubliee',
+]
+const TYPES_OUTBOX_0036 = [...TYPES_OUTBOX_ANCIENS, ...TYPES_OUTBOX_ESSAI]
+const CATEGORIES_0036 = ['plan', 'prix', 'frais', 'moyens', 'essai']
 const TYPES_A_OCCURRENCE = [
   'reservation_visiteur_rappel', 'utilisateur_resume_hebdo', 'utilisateur_rappel_journee', 'abonnement_rappel', ...TYPES_OUTBOX_ESSAI,
 ]
@@ -67,9 +79,9 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 type Lecteur = Pick<typeof db, 'execute'>
 class AnnulationVolontaire extends Error {}
 
-function contenu(): string {
-  const fichiers = readdirSync(MIGRATIONS_DIR).filter((f) => f.startsWith('0036_') && f.endsWith('.sql'))
-  if (fichiers.length !== 1) throw new Error(`Une seule migration 0036_ est attendue, reçu : ${fichiers.join(', ') || 'aucune'}.`)
+function contenu(prefixe = '0036'): string {
+  const fichiers = readdirSync(MIGRATIONS_DIR).filter((f) => f.startsWith(`${prefixe}_`) && f.endsWith('.sql'))
+  if (fichiers.length !== 1) throw new Error(`Une seule migration ${prefixe}_ est attendue, reçu : ${fichiers.join(', ') || 'aucune'}.`)
   return readFileSync(path.join(MIGRATIONS_DIR, fichiers[0]!), 'utf-8')
 }
 
@@ -77,8 +89,8 @@ function contenu(): string {
  * Instructions du « up » : tout ce qui précède le bloc ROLLBACK, découpé sur les marqueurs `--> statement-breakpoint` de
  * drizzle-kit (ce que fait `migrate`), commentaires de ligne retirés.
  */
-function instructionsUp(): string[] {
-  const texte = contenu()
+function instructionsUp(prefixe = '0036'): string[] {
+  const texte = contenu(prefixe)
   return texte
     .slice(0, texte.indexOf('-- ROLLBACK'))
     .replaceAll('--> statement-breakpoint', `\n${MARQUEUR_RUPTURE}\n`)
@@ -87,8 +99,8 @@ function instructionsUp(): string[] {
 }
 
 /** Bloc ROLLBACK commenté (entre BEGIN; et COMMIT;), une instruction par ligne. */
-function instructionsRollback(): string[] {
-  const lignes = contenu().split('\n')
+function instructionsRollback(prefixe = '0036'): string[] {
+  const lignes = contenu(prefixe).split('\n')
   const debut = lignes.findIndex((l) => l.trim() === '-- BEGIN;')
   const fin = lignes.findIndex((l) => l.trim() === '-- COMMIT;')
   if (debut === -1 || fin <= debut) throw new Error('Bloc ROLLBACK BEGIN/COMMIT introuvable.')
@@ -97,6 +109,19 @@ function instructionsRollback(): string[] {
 
 async function executer(tx: Tx, instructions: string[]): Promise<void> {
   for (const instruction of instructions) await tx.execute(sql.raw(instruction))
+}
+
+/**
+ * Rejeu dans l'ordre des migrations : 0036 puis 0037. La v1 `rappels` de 0037 est retirée d'abord (transaction annulée par le
+ * test) : l'ancienne liste de catégories de 0036 la refuserait au VALIDATE (comportement prouvé dans migration-0037) ; 0037 la
+ * recrée ensuite (ON CONFLICT DO NOTHING).
+ */
+async function rejouerJusqua0037(tx: Tx): Promise<void> {
+  await tx.execute(sql`ALTER TABLE configuration_versions DISABLE TRIGGER configuration_versions_proteger`)
+  await tx.execute(sql`DELETE FROM configuration_versions WHERE categorie = 'rappels'`)
+  await tx.execute(sql`ALTER TABLE configuration_versions ENABLE TRIGGER configuration_versions_proteger`)
+  await executer(tx, instructionsUp('0036'))
+  await executer(tx, instructionsUp('0037'))
 }
 
 async function dansTransactionAnnulee(corps: (tx: Tx) => Promise<void>): Promise<void> {
@@ -392,7 +417,7 @@ describe('migration 0036 : configuration_versions, catégorie `essai` (CA-E1-31,
   })
 
   it('should accept the category `essai` with the key `inscription`, and the four older categories', async () => {
-    expect([...VERSION_CATEGORIES]).toEqual(['plan', 'prix', 'frais', 'moyens', 'essai'])
+    expect([...VERSION_CATEGORIES]).toEqual(expect.arrayContaining(CATEGORIES_0036))
     await dansTransactionAnnulee(async (tx) => {
       await tx.execute(insererVersion('e1000000-essai-inscription-2', 'essai', 'inscription', 2))
       await tx.execute(insererVersion('e1000000-essai-test-plan', 'plan', 'gratuit', 9))
@@ -675,18 +700,19 @@ describe('migration 0036 : essais_empreintes (attribution atomique)', () => {
 })
 
 describe('migration 0036 : outbox (CA-E1-31, types acceptés)', () => {
-  it('should hold in emails_transactionnels_type_check EXACTLY the types of the code (TRANSACTIONAL_EMAIL_TYPES), the three new ones included', async () => {
+  it('should hold in emails_transactionnels_type_check the 20 types of 0036 (the 17 older ones and the three new ones), all known to the code (exact equality: migration 0037)', async () => {
     const definition = await definitionContrainte(db, 'emails_transactionnels', 'emails_transactionnels_type_check')
 
-    expect(litteraux(definition).sort()).toEqual([...TRANSACTIONAL_EMAIL_TYPES].sort())
-    expect(TRANSACTIONAL_EMAIL_TYPES).toHaveLength(20)
+    expect(TYPES_OUTBOX_0036).toHaveLength(20)
+    expect(litteraux(definition)).toEqual(expect.arrayContaining(TYPES_OUTBOX_0036))
     expect(litteraux(definition)).toEqual(expect.arrayContaining([...TYPES_OUTBOX_ESSAI]))
+    for (const type of TYPES_OUTBOX_0036) expect(TRANSACTIONAL_EMAIL_TYPES as readonly string[], type).toContain(type)
   })
 
-  it('should hold in emails_transactionnels_occurrence_requise_check the four older types and the three new ones', async () => {
+  it('should hold in emails_transactionnels_occurrence_requise_check the four older types and the three new ones (the later migrations add theirs: exact list in migration 0037)', async () => {
     const definition = await definitionContrainte(db, 'emails_transactionnels', 'emails_transactionnels_occurrence_requise_check')
 
-    expect(litteraux(definition).sort()).toEqual([...TYPES_A_OCCURRENCE].sort())
+    expect(litteraux(definition)).toEqual(expect.arrayContaining(TYPES_A_OCCURRENCE))
   })
 
   it('should bind the category `relationnel` to the summary and the two essai reminders, and only to them: the end-of-essai notice is a service e-mail, `transactionnel` (emails_transactionnels_categorie_type_check)', async () => {
@@ -970,8 +996,8 @@ describe('migration 0036 : rejeu, retour arrière documenté, remontée', () => 
       const structureAvant = await structure(tx)
       const versionsAvant = await versionsEssai(tx)
 
-      await executer(tx, instructionsUp())
-      await executer(tx, instructionsUp())
+      await rejouerJusqua0037(tx)
+      await rejouerJusqua0037(tx)
 
       expect(await structure(tx)).toEqual(structureAvant)
       expect(await versionsEssai(tx)).toEqual(versionsAvant)
@@ -987,7 +1013,7 @@ describe('migration 0036 : rejeu, retour arrière documenté, remontée', () => 
       await tx.execute(insererVersion('a9000000-essai-inscription-2', 'essai', 'inscription', 2, 'active'))
       const avant = await versionsEssai(tx)
 
-      await executer(tx, instructionsUp())
+      await rejouerJusqua0037(tx)
 
       expect(await versionsEssai(tx)).toEqual(avant)
       expect(avant.map((r) => `${r.id}:${r.statut}`)).toEqual([`${ID_SEED}:remplacee`, 'a9000000-essai-inscription-2:active'])
@@ -1003,7 +1029,7 @@ describe('migration 0036 : rejeu, retour arrière documenté, remontée', () => 
       await tx.execute(sql`ALTER TABLE emails_transactionnels DROP CONSTRAINT emails_transactionnels_type_check`)
       const attendu = await structure(tx)
 
-      await executer(tx, instructionsUp())
+      await rejouerJusqua0037(tx)
 
       const apres = await structure(tx)
       expect(apres.contraintes.map((c) => c.nom)).toEqual(expect.arrayContaining(['abonnements_origine_check', 'emails_transactionnels_type_check']))
@@ -1012,7 +1038,7 @@ describe('migration 0036 : rejeu, retour arrière documenté, remontée', () => 
     })
   })
 
-  it('should roll back (documented block, executed as is): tables, trigger, function and seed gone, old CHECK lists restored, journal row removed; then come back up identical', async () => {
+  it('should roll back (documented blocks, executed as is, 0037 first then 0036): tables, trigger, function and seed gone, old CHECK lists restored, journal row removed; then come back up identical', async () => {
     await dansTransactionAnnulee(async (tx) => {
       const structureOrigine = await structure(tx)
       const versionsOrigine = await versionsEssai(tx)
@@ -1020,6 +1046,8 @@ describe('migration 0036 : rejeu, retour arrière documenté, remontée', () => 
       await tx.execute(insererEmail('mail-constat', TYPE_CONSTAT_ESSAI, OCCURRENCE_ESSAI))
       await tx.execute(insererEmail('mail-rappel', 'abonnement_rappel', '2026-12-07'))
 
+      // Ordre inverse des migrations : 0037 (retire ses types et sa catégorie) puis 0036.
+      await executer(tx, instructionsRollback('0037'))
       await executer(tx, instructionsRollback())
 
       expect(await existe(tx, 'essais')).toBe(false)
@@ -1054,7 +1082,7 @@ describe('migration 0036 : rejeu, retour arrière documenté, remontée', () => 
       expect(erreurPostgres(constat.brute).contrainte).toBe('emails_transactionnels_type_check')
       expect(erreurPostgres(categorie.brute).contrainte).toBe('configuration_versions_categorie_check')
 
-      await executer(tx, instructionsUp())
+      await rejouerJusqua0037(tx)
 
       const structureRemontee = await structure(tx)
       expect(structureRemontee.contraintes).toEqual(structureOrigine.contraintes)
