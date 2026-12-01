@@ -1,0 +1,21 @@
+# AMORÇAGE (D1) : uniquement le port 80, pour émettre le certificat Let's Encrypt AVANT d'installer
+# jesuis-komerce.conf.example (qui référence le certificat : `nginx -t` échouerait sans lui).
+#   sudo mkdir -p /var/www/certbot-jesuis
+#   sudo cp jesuis-komerce-http.conf.example /etc/nginx/sites-available/jesuis-komerce.conf
+#   sudo ln -s /etc/nginx/sites-available/jesuis-komerce.conf /etc/nginx/sites-enabled/jesuis-komerce.conf
+#   sudo nginx -t && sudo systemctl reload nginx      # reload, jamais restart
+# Après émission du certificat : remplacer ce fichier par jesuis-komerce.conf.example (même emplacement).
+server {
+  listen 80;
+  listen [::]:80;
+  server_name jesuis.komerce.store admin-jesuis.komerce.store;
+  server_tokens off;
+
+  location ^~ /.well-known/acme-challenge/ {
+    root /var/www/certbot-jesuis;
+    default_type "text/plain";
+  }
+  location / {
+    return 404;
+  }
+}

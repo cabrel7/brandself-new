@@ -1,0 +1,31 @@
+# Contexte de build Docker : ne jamais envoyer de secret, de donnée locale ni de sortie de build.
+.git
+.github
+.env
+.env.*
+!.env.example
+node_modules
+.nuxt
+.output
+.nitro
+.cache
+dist
+dist-e2e
+storage
+test-results
+playwright-report
+tmp
+logo-brand
+docs
+tests
+e2e
+# Captures de la racine seulement (public/ contient des PNG nécessaires).
+/*.png
+*.log
+.vscode
+.claude
+.data
+.idea
+.DS_Store
+# Documents d'apprentissage et notes locales (inutiles à l'image).
+/*.md

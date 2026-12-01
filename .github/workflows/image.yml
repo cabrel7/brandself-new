@@ -1,0 +1,127 @@
+name: Image
+
+# Construit et publie les images Docker dans GHCR (D1). JAMAIS déclenché par un simple push, jamais de déploiement :
+# le déploiement est une action manuelle sur le VPS (deploy/deploy-test.sh). Ne remplace pas ci.yml (lint, tests, build) :
+# le premier job REFUSE de publier un commit dont la CI (ci.yml) n'est pas verte.
+# (Un déclenchement `workflow_run` sur ci.yml aurait publié à chaque push de branche : contraire à « jamais par un simple push ».)
+on:
+  workflow_dispatch:
+    inputs:
+      site_url:
+        description: "URL publique de l'environnement (figée au build dans runtimeConfig.public, surchargeable à l'exécution)"
+        required: false
+        default: https://jesuis.komerce.store
+      admin_host:
+        description: "Hôte de l'administration (sans schéma)"
+        required: false
+        default: admin-jesuis.komerce.store
+  push:
+    tags: ['v*']
+
+# Permissions minimales : lecture du code, lecture des exécutions de CI, écriture du seul registre de paquets.
+permissions:
+  contents: read
+  actions: read
+  packages: write
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # NOM D'IMAGE de référence (minuscules : GHCR l'exige). MÊME valeur que `IMAGE` dans etat/image.env sur le VPS,
+  # deploy/docker-compose.test.yml, deploy/deploy-test.sh, Dockerfile (commentaires) et docs/deploiement-test.md.
+  # Cible `app` : $IMAGE ; cible `outils` : $IMAGE-outils. Si le propriétaire du dépôt a des majuscules, mettre le nom en dur en minuscules.
+  IMAGE: ghcr.io/${{ github.repository_owner }}/brandself
+
+jobs:
+  ci-verte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Au moins une exécution RÉUSSIE de ci.yml pour CE commit. (Non vérifié hors GitHub : `gh run list` et ses champs.)
+      - name: Exiger une CI verte pour ce commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          n="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --status success --json databaseId --jq 'length')"
+          if [ "$n" -lt 1 ]; then
+            echo "Aucune exécution réussie de ci.yml pour $GITHUB_SHA : publication refusée." >&2
+            exit 1
+          fi
+          echo "CI verte pour $GITHUB_SHA ($n exécution(s))."
+
+      - name: Valider les entrées
+        env:
+          SITE_URL: ${{ inputs.site_url }}
+          ADMIN_HOST: ${{ inputs.admin_host }}
+        run: |
+          # Passées par l'environnement (jamais interpolées dans le script) puis validées : URL https sans chemin, hôte DNS seul.
+          if [ -n "$SITE_URL" ] && ! printf '%s' "$SITE_URL" | grep -Eq '^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$'; then
+            echo "site_url invalide (https://<hote>, sans chemin ni barre finale)" >&2; exit 1
+          fi
+          if [ -n "$ADMIN_HOST" ] && ! printf '%s' "$ADMIN_HOST" | grep -Eq '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$'; then
+            echo "admin_host invalide (nom d'hôte seul, minuscules)" >&2; exit 1
+          fi
+
+  image:
+    needs: ci-verte
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          # cible Dockerfile -> suffixe du nom de l'image
+          - cible: app
+            suffixe: ''
+          - cible: outils
+            suffixe: -outils
+    steps:
+      # Actions épinglées par SHA de commit (résolus par l'API GitHub le jour de l'écriture ; le commentaire indique l'étiquette
+      # suivie). Les mettre à jour volontairement (Dependabot « github-actions » possible), jamais via l'étiquette mobile.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # SHA court : étiquettes <sha> et `test` (mobile).
+      - name: Calculer l'étiquette
+        id: meta
+        env:
+          SUFFIXE: ${{ matrix.suffixe }}
+        run: |
+          echo "image=${IMAGE}${SUFFIXE}" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Construire et publier
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: Dockerfile
+          target: ${{ matrix.cible }}
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.sha }}
+            ${{ steps.meta.outputs.image }}:test
+          build-args: |
+            BUILD_NUXT_PUBLIC_SITE_URL=${{ inputs.site_url || 'https://jesuis.komerce.store' }}
+            BUILD_ADMIN_HOST=${{ inputs.admin_host || 'admin-jesuis.komerce.store' }}
+            APP_VERSION=${{ steps.meta.outputs.sha }}
+          cache-from: type=gha,scope=${{ matrix.cible }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.cible }}
+
+      - name: Résumé
+        env:
+          IMAGE_PUBLIEE: ${{ steps.meta.outputs.image }}
+          SHA: ${{ steps.meta.outputs.sha }}
+        run: |
+          {
+            echo "Image publiée : \`${IMAGE_PUBLIEE}:${SHA}\` (et \`:test\`)"
+            echo "Déploiement : manuel, sur le VPS : \`./deploy-test.sh ${SHA}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

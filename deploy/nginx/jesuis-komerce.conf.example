@@ -1,0 +1,188 @@
+# Environnement de TEST (D1) : jesuis.komerce.store (site) et admin-jesuis.komerce.store (administration) vers
+# l'application Docker écoutant sur 127.0.0.1:3001 (relais de deploy/docker/relais.conf).
+#
+# Ce fichier est AUTONOME et n'ajoute RIEN de global au contexte http (pas de conf.d, pas de map_hash_bucket_size,
+# pas de proxy_cache_path) : seules existent une zone limit_req aux noms propres (jesuis_test_*) et deux blocs
+# `server` dont le server_name est exact. Aucun serveur existant (CD Holding : chauvierdelor.com) n'est touché ;
+# nginx choisit le bloc d'après l'en-tête Host, donc le trafic de chauvierdelor.com ne passe jamais ici.
+#
+# Installation (à la main ; l'amorçage HTTP et le certificat d'abord : voir docs/deploiement-test.md) :
+#   sudo cp deploy/nginx/jesuis-komerce-proxy.conf.example /etc/nginx/jesuis-komerce-proxy.conf   # inclus par ce fichier
+#   sudo cp deploy/nginx/jesuis-komerce.conf.example /etc/nginx/sites-available/jesuis-komerce.conf
+#   sudo nginx -t && sudo systemctl reload nginx        # reload, jamais restart
+#
+# Choix assumés par rapport à deploy/nginx/admin.conf et brandself-public.conf.exemple (production) :
+#  - HSTS SANS includeSubDomains ni preload : komerce.store héberge d'autres sous-domaines sur un autre serveur ;
+#  - pas de microcache HTML ni de cache /medias/ : donc pas de refresh par X-Cache-Refresh et les scripts
+#    deploy/verifier-cache*.sh NE S'APPLIQUENT PAS à ce test ;
+#  - pas de liste d'IP (geo) sur l'administration : l'accès est protégé par auth_basic sur tout l'environnement ;
+#  - AUCUN `http2` dans les `listen` : sous nginx 1.24, l'option `http2` d'un `listen` est FUSIONNÉE pour toutes les adresses
+#    identiques (443) : elle passerait aussi les serveurs de CD Holding en HTTP/2, donc modifierait son comportement. Ce test se
+#    contente de HTTP/1.1 sur 443. NE PAS l'ajouter ici ; JAMAIS `ipv6only=on` non plus (déjà déclaré par CD Holding sur [::]:443 :
+#    une seconde déclaration ferait échouer `nginx -t`).
+#
+# Protection par mot de passe (fichier hors dépôt, créé par l'opérateur) :
+#   sudo apt-get install -y apache2-utils      # fournit htpasswd (paquet sans service, n'affecte pas nginx)
+#   sudo htpasswd -c /etc/nginx/htpasswd-jesuis-komerce <utilisateur>   # invite le mot de passe, jamais en argument
+#   sudo chown root:www-data /etc/nginx/htpasswd-jesuis-komerce && sudo chmod 640 /etc/nginx/htpasswd-jesuis-komerce
+# Compatibilité de l'application avec Basic : la session Better Auth est un COOKIE (pas d'en-tête Authorization) ;
+# nginx consomme `Authorization: Basic` et on l'efface vers l'amont (proxy_set_header Authorization "") : l'application
+# ne le voit jamais. Si le MCP/OAuth (en-tête Bearer) était activé un jour, il faudrait l'exempter. Le worker
+# qui rafraîchit le cache des médias par HTTP vers le site recevrait 401 : sans effet ici (pas de cache nginx).
+
+# /api/health est public (sans Basic) : limite par IP pour qu'il ne serve pas de levier de charge (chaque appel lit la base).
+limit_req_zone $binary_remote_addr zone=jesuis_test_sante:1m rate=1r/s;
+# Webhooks (désactivés tant que les paiements le sont) : à leur activation, ajouter ici une zone dédiée, par exemple
+#   limit_req_zone $binary_remote_addr zone=jesuis_test_webhooks:5m rate=10r/s;
+# et la location commentée plus bas.
+
+# ---------------------------------------------------------------------------------------------
+# Port 80 : défi ACME http-01 puis redirection HTTPS (jamais de contenu en clair).
+# ---------------------------------------------------------------------------------------------
+server {
+  listen 80;
+  listen [::]:80;
+  server_name jesuis.komerce.store admin-jesuis.komerce.store;
+  server_tokens off;
+
+  access_log /var/log/nginx/jesuis.komerce.store.access.log;
+  error_log /var/log/nginx/jesuis.komerce.store.error.log warn;
+
+  location ^~ /.well-known/acme-challenge/ {
+    root /var/www/certbot-jesuis;
+    default_type "text/plain";
+  }
+  location / {
+    return 301 https://$host$request_uri;
+  }
+}
+
+# ---------------------------------------------------------------------------------------------
+# Site : https://jesuis.komerce.store
+# ---------------------------------------------------------------------------------------------
+server {
+  listen 443 ssl;
+  listen [::]:443 ssl;
+  server_name jesuis.komerce.store;
+  server_tokens off;
+
+  # Un seul certificat (nom `jesuis-komerce`, émis avec --cert-name) pour les deux hôtes.
+  ssl_certificate /etc/letsencrypt/live/jesuis-komerce/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/jesuis-komerce/privkey.pem;
+  include /etc/letsencrypt/options-ssl-nginx.conf;
+
+  access_log /var/log/nginx/jesuis.komerce.store.access.log;
+  error_log /var/log/nginx/jesuis.komerce.store.error.log warn;
+
+  # Images du studio : MEDIA_MAX_BYTES = 10 Mio (shared/medias.ts) ; marge pour l'enveloppe multipart.
+  # Même valeur dans deploy/docker/relais.conf.
+  client_max_body_size 12m;
+
+  # Authentification Basic sur TOUT l'environnement de test (exceptions : locations ci-dessous).
+  auth_basic "Environnement de test";
+  auth_basic_user_file /etc/nginx/htpasswd-jesuis-komerce;
+
+  # `always` : présents aussi sur les 401/404. Aucune location n'a d'add_header (sinon l'héritage serait coupé).
+  add_header Strict-Transport-Security "max-age=31536000" always;
+  add_header X-Frame-Options "SAMEORIGIN" always;
+  add_header X-Content-Type-Options "nosniff" always;
+  add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+  # Ceinture et bretelles avec NUXT_PUBLIC_SITE_ENV=staging : un environnement de test n'est jamais indexé.
+  add_header X-Robots-Tag "noindex, nofollow" always;
+
+  gzip on;
+  gzip_vary on;
+  gzip_comp_level 5;
+  gzip_min_length 1024;
+  gzip_types text/plain text/css text/xml text/javascript application/javascript application/json application/ld+json application/manifest+json application/xml image/svg+xml;
+
+  # L'administration n'existe que sur l'hôte admin (même règle que deploy/nginx/brandself-location.conf).
+  location ~* ^/(admin|api/admin|api/auth/admin)(/|$) {
+    return 404;
+  }
+
+  # Santé : sans mot de passe (supervision externe, scripts de vérification). Le corps ne contient aucun secret.
+  location = /api/health {
+    auth_basic off;
+    limit_req zone=jesuis_test_sante burst=5 nodelay;
+    limit_req_status 429;
+    include /etc/nginx/jesuis-komerce-proxy.conf;
+  }
+
+  # Webhooks de paiement : RESTENT DERRIÈRE Basic tant que les paiements sont désactivés (PAIEMENT_EN_LIGNE=false, prix
+  # `a_valider`) : aucun fournisseur n'est censé appeler. À EXEMPTER plus tard, quand un paiement de test sera ouvert ;
+  # la barrière deviendra la signature HMAC vérifiée par l'application, avec limite de débit :
+  #   location ^~ /api/webhooks/ {
+  #     auth_basic off;
+  #     limit_req zone=jesuis_test_webhooks burst=20 nodelay;
+  #     limit_req_status 429;
+  #     limit_req_log_level warn;
+  #     include /etc/nginx/jesuis-komerce-proxy.conf;
+  #   }
+  # (`^~` l'emporte sur toute expression régulière.) Mettre alors à jour verifier-test.sh (contrôle des webhooks).
+
+  location / {
+    include /etc/nginx/jesuis-komerce-proxy.conf;
+  }
+}
+
+# ---------------------------------------------------------------------------------------------
+# Administration : https://admin-jesuis.komerce.store (liste blanche de chemins comme deploy/nginx/admin.conf)
+# ---------------------------------------------------------------------------------------------
+server {
+  listen 443 ssl;
+  listen [::]:443 ssl;
+  server_name admin-jesuis.komerce.store;
+  server_tokens off;
+
+  ssl_certificate /etc/letsencrypt/live/jesuis-komerce/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/jesuis-komerce/privkey.pem;
+  include /etc/letsencrypt/options-ssl-nginx.conf;
+
+  access_log /var/log/nginx/admin-jesuis.komerce.store.access.log;
+  error_log /var/log/nginx/admin-jesuis.komerce.store.error.log warn;
+
+  client_max_body_size 1m;
+
+  # Deux barrières cumulées : Basic (nginx) puis connexion superadmin par code e-mail (application).
+  auth_basic "Environnement de test";
+  auth_basic_user_file /etc/nginx/htpasswd-jesuis-komerce;
+
+  add_header X-Robots-Tag "noindex, nofollow" always;
+  add_header Cache-Control "no-store" always;
+  add_header X-Frame-Options "DENY" always;
+  add_header X-Content-Type-Options "nosniff" always;
+  add_header Referrer-Policy "no-referrer" always;
+  add_header Strict-Transport-Security "max-age=31536000" always;
+
+  gzip on;
+  gzip_types text/css application/json application/javascript image/svg+xml;
+
+  location = / {
+    return 302 /admin;
+  }
+
+  # Plugin admin de Better Auth : jamais exposé (D-A1-03). Avant la location proxy.
+  location ~* ^/api/auth/admin(/|$) {
+    return 404;
+  }
+
+  # Seuls chemins transmis à l'application (liste de admin.conf ; reflète server/middleware/00-hote.ts).
+  location ~ ^/(admin|api/admin|api/auth|_nuxt|_fonts|api/_nuxt_icon|brand)(/|$) {
+    include /etc/nginx/jesuis-komerce-proxy.conf;
+    proxy_hide_header Cache-Control;
+    proxy_hide_header X-Robots-Tag;
+    proxy_hide_header X-Frame-Options;
+  }
+
+  location = /favicon.ico {
+    include /etc/nginx/jesuis-komerce-proxy.conf;
+    proxy_hide_header Cache-Control;
+    proxy_hide_header X-Robots-Tag;
+    proxy_hide_header X-Frame-Options;
+  }
+
+  location / {
+    return 404;
+  }
+}
