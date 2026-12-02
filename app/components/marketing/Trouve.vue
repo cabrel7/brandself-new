@@ -743,7 +743,8 @@ onBeforeUnmount(arreter)
 }
 
 .scene-vitrine.scene--visible .defile {
-  animation: derive 16s ease-in-out 600ms infinite alternate;
+  /* Une seule descente, qui s'arrête en bas de la vitrine : aucun mouvement sans fin (WCAG 2.2.2). */
+  animation: derive 16s ease-in-out 600ms 1 forwards;
 }
 
 @keyframes derive {

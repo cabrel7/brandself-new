@@ -158,7 +158,9 @@ const serviceCreneau = SERVICES_DEMO[0]?.titre ?? null
   aspect-ratio: 5 / 4;
   overflow: hidden;
   background: var(--accent-doux);
-  mask-image: linear-gradient(to bottom, var(--encre) 55%, transparent 100%);
+  /* Fondu court : seuls les bords se fondent (mêmes valeurs que `fondu-bas` de main.css), le portrait reste net. */
+  -webkit-mask-image: linear-gradient(to bottom, var(--encre) 86%, transparent 100%);
+  mask-image: linear-gradient(to bottom, var(--encre) 86%, transparent 100%);
 }
 
 .portrait-image {
@@ -450,9 +452,14 @@ const serviceCreneau = SERVICES_DEMO[0]?.titre ?? null
 
   .portrait {
     aspect-ratio: 1;
+    /* Quatre bords : haut 5 %, bas 14 %, côtés 7 % (mêmes valeurs que `fondu-cotes` de main.css). */
+    -webkit-mask-image:
+      linear-gradient(to bottom, transparent 0, var(--encre) 5%, var(--encre) 86%, transparent 100%),
+      linear-gradient(to right, transparent 0, var(--encre) 7%, var(--encre) 93%, transparent 100%);
     mask-image:
-      linear-gradient(to bottom, var(--encre) 55%, transparent 100%),
-      linear-gradient(to right, transparent 0, var(--encre) 16%, var(--encre) 84%, transparent 100%);
+      linear-gradient(to bottom, transparent 0, var(--encre) 5%, var(--encre) 86%, transparent 100%),
+      linear-gradient(to right, transparent 0, var(--encre) 7%, var(--encre) 93%, transparent 100%);
+    -webkit-mask-composite: source-in;
     mask-composite: intersect;
   }
 
