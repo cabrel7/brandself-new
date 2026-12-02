@@ -183,9 +183,31 @@ h3 {
   font-family: var(--font-titre);
 }
 
-:where(button, a, input, select, textarea):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+/* Anneau de focus UNIQUE de l'application : 2 px, couleur d'accent (>= 3:1 sur fond et sur champ), décalé de 2 px.
+   Un contour (`outline`) suit le rayon de l'élément : rayon extérieur = rayon du champ + décalage.
+   Hors couche : il l'emporte sur les `outline-*` de @nuxt/ui et des utilitaires. Pour retirer l'anneau d'un élément dont un
+   parent porte déjà l'anneau (ex. champ dans un conteneur `focus-within`), utiliser `outline-none!` (jamais sans anneau de remplacement). */
+:root {
+  --focus-largeur: 2px;
+  --focus-decalage: 2px;
+  --focus-couleur: var(--accent);
+}
+
+:where(a, button, input, select, textarea, summary, [role="tab"], [role="switch"], [role="combobox"], [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: var(--focus-largeur) solid var(--focus-couleur);
+  outline-offset: var(--focus-decalage);
+}
+
+/* Champs @nuxt/ui : leur anneau intérieur (1 px inset, `ring-primary` au focus) doublerait l'anneau ci-dessus.
+   Au focus il garde la couleur de la bordure au repos : le champ n'a qu'UN anneau, le contour. */
+:where(input, textarea, select, [role="combobox"]):focus-visible {
+  --tw-ring-color: var(--ui-border-accented);
+}
+
+/* Erreur : le contour et la bordure passent à la couleur d'erreur. */
+:where(input, textarea, select, button, [role="combobox"])[aria-invalid="true"]:focus-visible {
+  --focus-couleur: var(--erreur);
+  --tw-ring-color: var(--erreur);
 }
 
 /* ---------- Champs des pages studio (BsField, en cours de migration vers @nuxt/ui) ---------- */
@@ -258,16 +280,24 @@ h3 {
   }
 }
 
-/* Portrait fondu vers le fond de la palette : un masque (opacité seule), jamais une couleur composée. */
+/*
+ * Portrait dont les BORDS se fondent dans le fond de la palette : un masque (opacité seule), jamais une couleur composée.
+ * Le but est de ne plus voir le cadre de l'image, pas d'effacer la photo : le fondu est court (le centre reste net).
+ * Largeurs réglables ici : bas 14 %, haut 5 %, côtés 7 % de la dimension concernée.
+ */
 @utility fondu-bas {
-  -webkit-mask-image: linear-gradient(to bottom, var(--encre) 55%, transparent 100%);
-  mask-image: linear-gradient(to bottom, var(--encre) 55%, transparent 100%);
+  --fondu-bas: 14%;
+  -webkit-mask-image: linear-gradient(to bottom, var(--encre) calc(100% - var(--fondu-bas)), transparent 100%);
+  mask-image: linear-gradient(to bottom, var(--encre) calc(100% - var(--fondu-bas)), transparent 100%);
 }
 
-/* Tablette et PC : le portrait est posé dans une colonne, il fond aussi à gauche et à droite (bas + côtés, masques croisés). */
+/* Tablette et PC : le portrait est posé dans une colonne, ses quatre bords se fondent (haut, bas et côtés, masques croisés). */
 @utility fondu-cotes {
-  -webkit-mask-image: linear-gradient(to bottom, var(--encre) 55%, transparent 100%), linear-gradient(to right, transparent 0, var(--encre) 16%, var(--encre) 84%, transparent 100%);
-  mask-image: linear-gradient(to bottom, var(--encre) 55%, transparent 100%), linear-gradient(to right, transparent 0, var(--encre) 16%, var(--encre) 84%, transparent 100%);
+  --fondu-bas: 14%;
+  --fondu-haut: 5%;
+  --fondu-cote: 7%;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--encre) var(--fondu-haut), var(--encre) calc(100% - var(--fondu-bas)), transparent 100%), linear-gradient(to right, transparent 0, var(--encre) var(--fondu-cote), var(--encre) calc(100% - var(--fondu-cote)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, var(--encre) var(--fondu-haut), var(--encre) calc(100% - var(--fondu-bas)), transparent 100%), linear-gradient(to right, transparent 0, var(--encre) var(--fondu-cote), var(--encre) calc(100% - var(--fondu-cote)), transparent 100%);
   -webkit-mask-composite: source-in;
   mask-composite: intersect;
 }

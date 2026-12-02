@@ -104,7 +104,7 @@ onBeforeUnmount(() => clearInterval(minuteur))
           :placeholder="placeholder"
           :aria-invalid="message ? true : undefined"
           :aria-describedby="idMessage"
-          class="min-h-(--hauteur-controle) min-w-0 flex-1 bg-transparent px-1 text-(length:--fs-20) font-semibold text-encre outline-none placeholder:font-medium placeholder:text-texte-secondaire"
+          class="min-h-(--hauteur-controle) min-w-0 flex-1 bg-transparent px-1 text-(length:--fs-20) font-semibold text-encre outline-none! placeholder:font-medium placeholder:text-texte-secondaire"
           @input="surSaisie"
         >
       </div>
