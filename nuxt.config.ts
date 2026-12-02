@@ -30,7 +30,7 @@ export default defineNuxtConfig({
   // 2026-11-17 (S13-A L7) : `dayjs-nuxt` est retiré (aucun `useDayjs`/`$dayjs` dans le code) : son plugin global
   // embarquait dayjs et 3 extensions dans l'entrée client.
   modules: ['@nuxt/eslint', '@nuxt/fonts', '@nuxtjs/better-auth', '@nuxtjs/seo', '@nuxt/image', '@nuxt/icon/module', '@vueuse/nuxt/module', '@nuxt/ui', 'nuxt-qrcode'],
-  css: ['~/assets/css/main.css'],
+  css: ['~/assets/css/main.css', '~/assets/css/transitions.css'],
   // Pas de mode sombre en v1 : évite la classe `dark` selon la préférence système.
   // 2026-11-17 (S13-A L5) : `componentDetection` ne génère que les thèmes des composants `U*` réellement utilisés
   // (au lieu de ~120) et `theme.colors` ne garde que les couleurs employées : `primary`, `error` (boutons, champs)

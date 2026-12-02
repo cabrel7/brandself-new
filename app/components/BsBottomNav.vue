@@ -6,6 +6,13 @@ const { nombre, affichage, libelleAccessible } = useStudioAgendaATraiter()
 function iconePleine(icon: string): string {
   return `${icon}-fill`
 }
+
+// Pastille d'entrée active : une seule, qui glisse (transform seul) vers la colonne de l'entrée active.
+const indexActif = computed(() => entrees.findIndex((entree) => estActive(entree.to)))
+const stylePastille = computed(() => ({
+  '--colonne': Math.max(indexActif.value, 0),
+  opacity: indexActif.value < 0 ? 0 : 1,
+}))
 </script>
 
 <template>
@@ -15,15 +22,21 @@ function iconePleine(icon: string): string {
     aria-label="Navigation du studio"
     class="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-20 grid grid-cols-5 gap-1 rounded-(--rayon-carte) border border-bordure bg-fond/85 p-1.5 shadow-2xl backdrop-blur-md md:hidden"
   >
+    <!-- Colonne = (largeur − marges − 4 espaces) / 5 ; le décalage d'une colonne vaut sa largeur + un espace (gap-1). -->
+    <span
+      class="nav-bas-pastille pointer-events-none absolute inset-y-1.5 left-1.5 w-[calc((100%-0.75rem-1rem)/5)] rounded-(--rayon) bg-accent-doux shadow-md"
+      :style="stylePastille"
+      aria-hidden="true"
+    />
     <NuxtLink
       v-for="entree in entrees"
       :key="entree.to"
       :to="entree.to"
       :aria-current="estActive(entree.to) ? 'page' : undefined"
-      class="flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-(--rayon) px-1 text-(length:--fs-12) whitespace-nowrap transition-[transform,background-color,box-shadow,color] duration-150 ease-out hover:bg-surface hover:text-encre motion-reduce:transition-none"
+      class="relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-(--rayon) px-1 text-(length:--fs-12) whitespace-nowrap transition-[transform,background-color,color] duration-150 ease-out hover:bg-surface hover:text-encre motion-reduce:transition-none"
       :class="
         estActive(entree.to)
-          ? '-translate-y-0.5 bg-accent-doux font-bold text-accent-texte shadow-md hover:bg-accent-doux hover:text-accent-texte motion-reduce:translate-y-0'
+          ? '-translate-y-0.5 font-bold text-accent-texte hover:bg-transparent hover:text-accent-texte motion-reduce:translate-y-0'
           : 'font-medium text-texte-secondaire'
       "
     >

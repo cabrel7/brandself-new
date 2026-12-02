@@ -10,7 +10,10 @@ const { estEcranEnfant } = useStudioNav()
       class="studio-conteneur pt-6 md:pt-10"
       :class="estEcranEnfant ? 'pb-8' : 'pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-12'"
     >
-      <slot />
+      <!-- Les enfants de cette zone jouent une courte entrée à leur insertion (assets/css/transitions.css). -->
+      <div class="studio-contenu">
+        <slot />
+      </div>
     </main>
     <BsBottomNav v-if="!estEcranEnfant" />
   </div>
