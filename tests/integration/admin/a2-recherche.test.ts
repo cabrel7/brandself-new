@@ -320,6 +320,9 @@ describe('fiche d\'un utilisateur (D-A2-12, §5)', () => {
     const m = await creerMondeA2({ payantJours: 30 })
     await createSession(m.user.id)
     await poserAssistant(m.user.id, { nom: 'Mon assistant', scopes: ['vitrine:lecture'] })
+    // La réservation du monde de test est datée de REFERENCE_AGENDA (date fixe) : on la ramène à « maintenant » pour que la
+    // fenêtre des 30 derniers jours (horloge RÉELLE du service) la compte quel que soit le jour d'exécution.
+    await db.execute(sql`UPDATE reservations SET created_at = now() WHERE vitrine_id = ${m.vitrine.id}`)
 
     const reponse = await fiche(m.user.id)
 
