@@ -48,15 +48,19 @@ const libelleTous = `Voir tous les services (${services.length})`
               <article class="relative flex h-full flex-col overflow-hidden rounded-(--rayon-carte) border border-bordure bg-surface">
                 <div class="relative">
                   <div class="relative h-52 w-full overflow-hidden bg-accent-doux">
-                    <NuxtImg
-                      :src="service.photo.src"
-                      :alt="service.photo.alt"
-                      :width="service.photo.width"
-                      :height="service.photo.height"
-                      format="webp"
-                      loading="lazy"
-                      class="size-full object-cover"
-                    />
+                    <!-- Image décorative du cadre (`role="img"` + libellé) : `alt=""` écrit tel quel dans le HTML rendu (mode `custom`, voir CadreVitrineGoogle). -->
+                    <NuxtImg v-slot="{ imgAttrs, src }" custom :src="service.photo.src" :width="service.photo.width" :height="service.photo.height" format="webp">
+                      <img
+                        :src="src"
+                        :srcset="imgAttrs.srcset"
+                        :sizes="imgAttrs.sizes"
+                        alt=""
+                        :width="service.photo.width"
+                        :height="service.photo.height"
+                        loading="lazy"
+                        class="size-full object-cover"
+                      >
+                    </NuxtImg>
                   </div>
                   <span class="absolute top-4 left-4 rounded-full bg-champ px-3 py-1 text-(length:--fs-14) font-medium text-encre">
                     {{ service.pastille }}

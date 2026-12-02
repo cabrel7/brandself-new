@@ -6,7 +6,7 @@ Rien n'est exécuté automatiquement : chaque commande est lancée à la main, a
 
 Qui : **P** = propriétaire, **M** = moi (l'assistant, sur demande explicite du propriétaire, un pas à la fois), **CI** = GitHub Actions.
 
-Fichiers du dépôt : `Dockerfile`, `.dockerignore`, `.github/workflows/image.yml`, `deploy/docker-compose.test.yml`, `deploy/docker/relais.conf`, `deploy/env.production.example`, `deploy/nginx/jesuis-komerce*.example`, `deploy/{deploy-test,sauvegarde-postgres,restaurer-postgres,verifier-test}.sh`.
+Fichiers du dépôt : `Dockerfile`, `.dockerignore`, `.github/workflows/image.yml`, `deploy/docker-compose.test.yml`, `deploy/docker/relais.conf`, `deploy/env.production.example`, `deploy/nginx/jesuis-komerce*.example`, `deploy/{deploy-test,sauvegarde-postgres,restaurer-postgres,verifier-test,verifier-lancement}.sh`, `deploy/nginx/jesuis-pro.conf.example` (préproduction sur `jesuis.pro`, qui remplace `jesuis-komerce*` : voir §16 pour le passage en indexable).
 
 ## 0. Architecture en bref
 
@@ -87,7 +87,7 @@ Sur le VPS, `nano /opt/brandself/.env`. Générer chaque secret séparément (`o
 
 Valeurs fixes : `NODE_ENV=production`, `NUXT_PUBLIC_SITE_URL=https://jesuis.komerce.store`, `ADMIN_HOST=admin-jesuis.komerce.store`.
 
-Indexation : `nuxt-site-config` déduit l'environnement de `NODE_ENV` ; `production` rend le site indexable (`nuxt.config.ts` : `indexable` volontairement absent). `NUXT_PUBLIC_SITE_ENV=staging` (déjà dans le modèle) force `noindex` partout ; nginx ajoute en plus `X-Robots-Tag: noindex`. Le Basic Auth rend de toute façon le site inaccessible aux robots.
+Indexation : `nuxt-site-config` déduit l'environnement de `NODE_ENV` ; `production` rend le site indexable (`nuxt.config.ts` : `indexable` volontairement absent). `NUXT_PUBLIC_SITE_ENV=staging` (déjà dans le modèle) force `noindex` partout ; nginx ajoute en plus `X-Robots-Tag: noindex`. Sur l'ancien environnement `komerce.store`, le Basic Auth rend de toute façon le site inaccessible aux robots ; sur la préproduction `jesuis.pro` le site public n'a PLUS de mot de passe : seuls `NUXT_PUBLIC_SITE_ENV=staging` et l'en-tête nginx le gardent hors des moteurs, et les deux doivent être levés ensemble au lancement (§16).
 
 Paiements : verrouillés par construction en production tant que `PRIX_STATUT = 'a_valider'` (`server/config/plans.ts`, `paiementVerrouille` dans `server/config/paiements.ts`) ou tant que la grille de prix n'est pas validée en base ; `PAIEMENT_EN_LIGNE=false`. Ne pas renseigner `KPAY_*` ni `MERCY_PAY_*` (une clé de test est refusée en production, un secret de webhook devient obligatoire).
 
@@ -254,3 +254,79 @@ Supervision minimale :
 ## 15. Estimation
 
 Propriétaire : DNS 10 min, Resend 20 min (+ propagation), `.env` 15 min, mot de passe nginx 2 min. Assistant : Docker 10 min, nginx + certificat 15 min, premier déploiement 15 min (hors build CI, environ 10 à 20 min), superadmin et fumée 20 min. Total : environ 2 h de travail, 3 h avec les attentes de propagation DNS et de vérification Resend.
+
+## 16. Bascule noindex -> indexable (lancement)
+
+État actuel (préproduction `https://jesuis.pro`) : non indexable, par DEUX mécanismes indépendants qu'il faut lever ensemble : (1) l'application (`NUXT_PUBLIC_SITE_ENV=staging` : meta `noindex`, `robots.txt` en `Disallow: /`) ; (2) nginx, bloc `server` du SITE de `deploy/nginx/jesuis-pro.conf.example` (ceinture et bretelles). L'hôte admin garde son propre en-tête, **à ne jamais retirer**. Le test `tests/unit/deploy-noindex-coherence.test.ts` verrouille la ligne à retirer ci-dessous.
+
+Prérequis (une fois, avant le lancement, pour mesurer les robots dès le premier jour) : le journal `jesuis_pro` enregistre maintenant l'agent utilisateur. Réinstaller le fichier d'exemple tel quel : `sudo cp deploy/nginx/jesuis-pro.conf.example /etc/nginx/sites-available/jesuis-pro.conf && sudo nginx -t && sudo systemctl reload nginx` (si le fichier installé a été retouché à la main, reporter seulement la ligne `log_format`). Les lignes déjà écrites n'ont pas d'agent utilisateur.
+
+**(a) nginx : retirer l'en-tête du site (PAS celui de l'administration)**
+
+Dans `/etc/nginx/sites-available/jesuis-pro.conf`, bloc `server` de `server_name jesuis.pro;` (le premier `add_header X-Robots-Tag` du fichier, juste avant `gzip on;`), supprimer la ligne et son commentaire :
+
+```nginx
+  add_header X-Robots-Tag "noindex, nofollow" always;
+```
+
+La ligne identique du bloc `admin.jesuis.pro` reste en place.
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx          # « syntax is ok » puis reload (jamais restart)
+curl -sSI https://jesuis.pro/ | grep -i '^x-robots-tag'   # le site peut encore afficher le noindex de l'APPLICATION (étape b) ; celui de nginx ne doit plus s'ajouter
+curl -sSI https://admin.jesuis.pro/admin | grep -i '^x-robots-tag'   # noindex, nofollow : intact
+```
+
+Retirer l'en-tête nginx en premier est sans risque : tant que l'application est en `staging`, meta et `robots.txt` empêchent l'indexation. La fenêtre « indexable » ne s'ouvre qu'à l'étape (b).
+
+**(b) Application : `NUXT_PUBLIC_SITE_ENV=production`**
+
+```bash
+cd /opt/brandself
+nano .env      # NUXT_PUBLIC_SITE_ENV=production (ou supprimer la ligne : `nuxt-site-config` déduit alors l'environnement de NODE_ENV=production)
+chmod 600 .env && ls -l .env    # -rw-------
+./deploy-test.sh <étiquette> --oui    # <étiquette> = IMAGE_TAG actuel (etat/image.env) ; le script relit le .env et recrée app/relais
+# Si Compose ne recrée pas les conteneurs (aucun changement détecté) :
+#   docker compose -p brandself-test --env-file .env --env-file etat/image.env -f docker-compose.test.yml up -d --force-recreate relais app
+curl -s https://jesuis.pro/robots.txt     # plus de « Disallow: / » pour « * » ; ligne « Sitemap: https://jesuis.pro/sitemap_index.xml »
+```
+
+**(c) Vérification (depuis n'importe quel poste, lecture seule)**
+
+```bash
+deploy/verifier-lancement.sh https://jesuis.pro --attendu indexable --vitrine /<nom> --admin https://admin.jesuis.pro
+# Une ligne OK/ECHEC par contrôle ; code de sortie non nul au moindre ECHEC. <nom> = une vitrine PUBLIÉE (une vitrine non publiée renvoie 404).
+# Les pages /studio, /connexion, /onboarding, /desabonnement, /mcp et /api/auth/ restent noindex dans les deux états ; l'administration répond 401.
+# Avant la bascule, `--attendu noindex` doit passer (état de préproduction) : cela prouve que le script distingue les deux états.
+```
+
+Ne passer à (d) que si le script se termine sans ECHEC.
+
+**(d) Moteurs de recherche**
+
+1. Google Search Console : propriété de type « domaine » `jesuis.pro` (vérification DNS TXT) ; Sitemaps > ajouter `sitemap_index.xml` ; outil d'inspection d'URL sur `/`, `/tarifs` et une vitrine, puis « Demander l'indexation ».
+2. Bing Webmaster Tools : ajouter le site (importation depuis Search Console possible), Sitemaps > `https://jesuis.pro/sitemap_index.xml`.
+3. Mesurer avec Search Console (impressions, clics, pages) ; ne rien affirmer sur un classement sans export.
+
+**Robots d'IA** : ils suivent la politique « recherche seulement » déjà validée par le propriétaire (`ROBOTS_IA_POLITIQUE_DEFAUT = 'recherche_seulement'`, `shared/seo.ts`) : les robots d'entraînement (`ROBOTS_IA_ENTRAINEMENT` : GPTBot, ClaudeBot, CCBot, Google-Extended, Applebot-Extended, meta-externalagent, Bytespider, cohere-training-data-crawler) sont refusés dans `robots.txt`, les robots de recherche et d'assistance (`ROBOTS_IA_RECHERCHE` : OAI-SearchBot, ChatGPT-User, PerplexityBot, Perplexity-User, Claude-SearchBot, Claude-User, DuckAssistBot, MistralAI-User) restent autorisés. Le fichier `shared/seo.ts` fait foi si la liste a évolué. Rien à changer dans nginx pour cela.
+
+**Mesurer les visites des robots** : le journal `/var/log/nginx/jesuis.pro.access.log` contient l'agent utilisateur entre guillemets (avant `rt=`). Comptage par robot (agent en minuscules, lignes d'avant la mise à jour du format sans agent ignorées) :
+
+```bash
+sudo awk -F'"' -v robots='gptbot|oai-searchbot|chatgpt-user|claudebot|claude-searchbot|claude-user|perplexitybot|perplexity-user|duckassistbot|mistralai-user|googlebot|bingbot|applebot|ccbot|bytespider' '
+  { ua = tolower($4) }
+  match(ua, robots) { n[substr(ua, RSTART, RLENGTH)]++ }
+  END { for (k in n) print n[k], k }' /var/log/nginx/jesuis.pro.access.log | sort -rn
+# Fichiers tournés : zcat -f /var/log/nginx/jesuis.pro.access.log* | awk ... (même programme, entrée standard)
+# Pages lues par un robot donné (ici OAI-SearchBot ; $2 = « METHODE /chemin HTTP/x ») :
+sudo awk -F'"' 'tolower($4) ~ /oai-searchbot/ { split($2, r, " "); print r[2] }' /var/log/nginx/jesuis.pro.access.log | sort | uniq -c | sort -rn | head
+```
+
+Limites : l'agent utilisateur est déclaratif (n'importe quel client peut se faire passer pour un robot) ; un refus par `robots.txt` n'est pas une barrière technique. Les chiffres obtenus sont ceux du journal, pas une estimation. Donnée personnelle : l'agent utilisateur seul est journalisé, jamais de cookie ni d'en-tête Authorization (`deploy/nginx/jesuis-pro.conf.example`).
+
+**(e) Retour arrière (revenir en non indexable)**
+
+1. Remettre la ligne `  add_header X-Robots-Tag "noindex, nofollow" always;` dans le bloc `server` du site ; `sudo nginx -t && sudo systemctl reload nginx`.
+2. `.env` : `NUXT_PUBLIC_SITE_ENV=staging`, puis `./deploy-test.sh <étiquette> --oui`.
+3. `deploy/verifier-lancement.sh https://jesuis.pro --attendu noindex --admin https://admin.jesuis.pro` doit passer.
+4. Les URL déjà indexées ne disparaissent pas immédiatement : `Disallow: /` empêche Google de relire la page et donc de voir le `noindex`. Les retirer par l'outil « Suppressions » de Search Console (temporaire, 6 mois), ou, si on préfère laisser Google constater le `noindex`, servir quelques jours un `robots.txt` sans `Disallow` avec les pages en `noindex` (c'est une décision du propriétaire : non automatisée).

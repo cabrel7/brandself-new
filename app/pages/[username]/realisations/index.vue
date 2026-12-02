@@ -21,7 +21,7 @@ const fil = computed(() => [{ label: 'Accueil', to: `/${vitrine.value.username}`
       <div class="flex flex-col gap-4">
         <UBreadcrumb :items="fil" />
         <h1 class="font-(family-name:--font-titre) text-(length:--fs-32) leading-[1.1] font-bold md:text-(length:--fs-48)">
-          Mes réalisations
+          Réalisations de {{ vitrine.nomAffiche }}
         </h1>
       </div>
       <ul class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">

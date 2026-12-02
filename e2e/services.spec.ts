@@ -28,10 +28,10 @@ async function sansDebordementHorizontal(page: Page): Promise<void> {
 }
 
 test.describe('vitrine publique dr-cabrel (S3-CA44, CA47)', () => {
-  test('CA44 /dr-cabrel/services affiche la grille « Mes services », pas l’accueil', async ({ page }) => {
+  test('CA44 /dr-cabrel/services affiche la grille « Services de … », pas l’accueil', async ({ page }) => {
     await page.setViewportSize(PC)
     await page.goto('/dr-cabrel/services')
-    await expect(page.getByRole('heading', { level: 1, name: 'Mes services' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /^Services de / })).toBeVisible()
     await expect(page.getByRole('heading', { level: 1, name: /Cardiologue interventionnel/ })).toHaveCount(0)
     await expect(page.getByRole('heading', { level: 3, name: 'Consultation de cardiologie' })).toBeVisible()
     // Plan gratuit : 6 services en base, 3 visibles (S10 #127).

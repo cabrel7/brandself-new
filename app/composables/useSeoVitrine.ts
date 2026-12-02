@@ -7,7 +7,7 @@ import { ogLocale, sansBarreFinale } from '#shared/seo'
 import type { PageVitrine } from '#shared/seo'
 import { construireMetasPage } from '~/utils/seo-page'
 import type { VitrineSeoSource } from '~/utils/seo-page'
-import { construireGrapheVitrine } from '~/utils/seo-schema'
+import { construireGrapheVitrine, dateModifieePage } from '~/utils/seo-schema'
 import type { SchemaLienSource, SchemaRealisationSource, SchemaServiceSource } from '~/utils/seo-schema'
 
 export interface UseSeoVitrineOptions {
@@ -62,6 +62,9 @@ export function useSeoVitrine(options: UseSeoVitrineOptions): void {
     twitterImage: metas.image.url,
   })
 
+  // Photo réelle seulement : sans image propre, ni celle de la vitrine, le logo du site reste (`metas.image` serait l'image par défaut).
+  const imageReelle = options.image ?? vitrine.seo.image
+  const modifieLe = dateModifieePage({ page, vitrine, service: options.service, realisation: options.realisation })
   useSchemaOrg(construireGrapheVitrine({
     siteUrl,
     page,
@@ -71,13 +74,19 @@ export function useSeoVitrine(options: UseSeoVitrineOptions): void {
     liens: options.liens,
     service: options.service,
     realisation: options.realisation,
+    imagePartage: imageReelle ? { url: metas.image.url, largeur: metas.image.largeur, hauteur: metas.image.hauteur, alt: metas.image.alt } : null,
   }) as unknown as Parameters<typeof useSchemaOrg>[0])
 
+  const meta = [
+    // Même date RÉELLE que `dateModified` ; rien si la page n'a pas de date propre. Pas d'`article:modified_time` : ogType n'est jamais `article`.
+    ...(modifieLe ? [{ property: 'og:updated_time', content: modifieLe }] : []),
+    // Page indexable : aucune balise robots, le module robots décide (y compris `noindex` en préproduction).
+    ...(metas.robots ? [{ name: 'robots', content: metas.robots }] : []),
+  ]
   useHead({
     htmlAttrs: { lang: 'fr' },
     link: [{ rel: 'canonical', href: metas.canonique }],
-    // Page indexable : aucune balise, le module robots décide (y compris `noindex` en préproduction).
-    ...(metas.robots ? { meta: [{ name: 'robots', content: metas.robots }] } : {}),
+    ...(meta.length > 0 ? { meta } : {}),
   })
   // `/@username` n'a pas de route rule (radix3 n'accepte pas `/@*`) : l'en-tête est posé ici, comme la balise.
   if (metas.robots && import.meta.server) useResponseHeader('X-Robots-Tag').value = metas.robots

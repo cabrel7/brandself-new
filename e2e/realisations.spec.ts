@@ -97,11 +97,11 @@ test.describe('vitrine publique dr-cabrel (S4-CA50 à CA53, CA55)', () => {
     await expect(vitrine.lienNav('Réalisations')).toHaveAttribute('aria-current', 'page')
   })
 
-  test('CA55 la liste : h1 « Mes réalisations », 3 cartes, titre de page, carte cliquable', async ({ page }) => {
+  test('CA55 la liste : h1 « Réalisations de … », 3 cartes, titre de page, carte cliquable', async ({ page }) => {
     await page.setViewportSize(PC)
     const vitrine = new VitrineRealisations(page, 'dr-cabrel')
     await vitrine.gotoListe()
-    await expect(page.getByRole('heading', { level: 1, name: 'Mes réalisations' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /^Réalisations de / })).toBeVisible()
     await expect(page.getByRole('article')).toHaveCount(3)
     await expect(page.getByRole('article').getByRole('heading', { level: 2 })).toHaveCount(3)
     // Titre SEO (shared/seo.ts) : « Réalisations — nom, métier à ville » ; le gabarit du site peut ajouter « | marque ».
@@ -171,7 +171,7 @@ test.describe('vitrine publique dr-cabrel (S4-CA50 à CA53, CA55)', () => {
     await page.setViewportSize(PC)
     const majuscules = await page.goto('/DR-CABREL/realisations')
     expect(majuscules?.status()).toBe(200)
-    await expect(page.getByRole('heading', { level: 1, name: 'Mes réalisations' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /^Réalisations de / })).toBeVisible()
     // Le nom est normalisé pour la lecture (pas de redirection) : les cartes de la vitrine s'affichent.
     await expect(page.getByRole('article')).toHaveCount(3)
   })

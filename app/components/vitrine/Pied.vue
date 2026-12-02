@@ -38,7 +38,7 @@ const lienClasse = 'inline-flex min-h-(--cible-tactile) items-center text-texte-
       class="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-6 py-4 text-(length:--fs-14) text-texte-secondaire"
     >
       <p class="m-0">{{ vitrine.nomAffiche }} · {{ vitrine.ville }}</p>
-      <VitrineBadge v-if="vitrine.badgeBrandself" />
+      <VitrineBadge :discret="!vitrine.badgeBrandself" />
     </div>
     <div v-else class="mx-auto flex w-full max-w-6xl flex-col gap-8 px-6 pt-8 md:gap-10 md:pt-12">
       <div class="grid gap-8 md:grid-cols-3 md:gap-12">
@@ -83,7 +83,7 @@ const lienClasse = 'inline-flex min-h-(--cible-tactile) items-center text-texte-
 
       <div class="flex flex-col gap-1 border-t border-bordure py-2 text-(length:--fs-14) text-texte-secondaire sm:flex-row sm:items-center sm:justify-between">
         <p class="m-0">© {{ annee }} {{ vitrine.nomAffiche }}</p>
-        <VitrineBadge v-if="vitrine.badgeBrandself" />
+        <VitrineBadge :discret="!vitrine.badgeBrandself" />
       </div>
     </div>
   </footer>

@@ -9,7 +9,7 @@ import { SCHEMA_KNOWS_ABOUT_MAX, normaliserChemin, urlAbsolue } from '#shared/se
 import type { PageVitrine } from '#shared/seo'
 import { SERVICE_TYPE_LIBELLES } from '#shared/services'
 import type { ServiceType, Tarif } from '#shared/services'
-import { TITRE_LABELS } from '#shared/vitrine'
+import { PAYS, TITRE_LABELS } from '#shared/vitrine'
 import type { Titre } from '#shared/vitrine'
 
 /** Devise de l'offre d'un service gratuit sans devise renseignée. */
@@ -78,10 +78,23 @@ export interface SeoNoeudFil {
   itemListElement: { '@type': 'ListItem', position: number, name: string, item: string }[]
 }
 
+export interface SeoNoeudImage {
+  '@type': 'ImageObject'
+  '@id': string
+  url: string
+  width?: number
+  height?: number
+  caption?: string
+}
+
 export interface SeoNoeudWebPage {
   '@type': 'WebPage'
   '@id': string
   about: SeoReference
+  /** ISO 8601 : dernière modification RÉELLE du contenu de la page (absent si inconnue). */
+  dateModified?: string
+  /** Image de partage de la vitrine (photo) ; absent : nuxt-schema-org retombe sur le logo du site. */
+  primaryImageOfPage?: SeoNoeudImage
 }
 
 export type SeoNoeud = SeoNoeudPersonne | SeoNoeudService | SeoNoeudRealisation | SeoNoeudFil | SeoNoeudWebPage
@@ -112,6 +125,26 @@ function purger(valeur: unknown): unknown {
 export function nettoyerJsonLd<T extends object>(noeud: T): T {
   // `purger` ne renvoie `undefined` que pour un objet vide, impossible ici : un nœud porte toujours `@type` et `@id`/`name`.
   return (purger(noeud) ?? {}) as T
+}
+
+/** Espaces, tabulations et sauts de ligne répétés -> un seul espace ; le texte visible n'est pas modifié. */
+export function normaliserDescription(texte: string | null | undefined): string | undefined {
+  if (texte === null || texte === undefined) return undefined
+  const propre = texte.replace(/\s+/g, ' ').trim()
+  return propre === '' ? undefined : propre
+}
+
+/** Libellé français d'un pays géré par le produit (`PAYS`) ; `undefined` pour un code inconnu (jamais de code brut). */
+export function libellePaysVitrine(code: string | null | undefined): string | undefined {
+  const normalise = (code ?? '').trim().toUpperCase()
+  return PAYS.find((pays) => pays.code === normalise)?.label
+}
+
+/** Date ISO 8601 canonique si `valeur` est une date valide ; sinon `undefined` (aucune date n'est fabriquée). */
+export function dateIsoValide(valeur: string | null | undefined): string | undefined {
+  if (!valeur) return undefined
+  const instant = Date.parse(valeur)
+  return Number.isNaN(instant) ? undefined : new Date(instant).toISOString()
 }
 
 // ---------------------------------------------------------------------------
@@ -148,6 +181,8 @@ export interface SchemaVitrineSource {
   pays: string | null
   accroche: string | null
   photo: { url: string } | null
+  /** ISO 8601 : dernière modification du profil (le `modifieLe` du DTO public). */
+  modifieLe?: string
 }
 
 export interface SchemaLienSource {
@@ -169,7 +204,7 @@ export function noeudPersonne(
     familyName: vitrine.nom,
     honorificPrefix: vitrine.titre ? TITRE_LABELS[vitrine.titre] : undefined,
     jobTitle: vitrine.metier,
-    description: vitrine.accroche ?? undefined,
+    description: normaliserDescription(vitrine.accroche),
     image: vitrine.photo ? urlAbsolue(siteUrl, vitrine.photo.url) : undefined,
     url: urlVitrine(siteUrl, vitrine.username),
     address: {
@@ -192,6 +227,8 @@ export interface SchemaServiceSource {
   /** Unité mineure de la devise. */
   prixMontant: number | null
   prixDevise: Devise | null
+  /** ISO 8601 : dernière modification du service (le `modifieLe` du DTO public). */
+  modifieLe?: string
 }
 
 function offreDuService(service: SchemaServiceSource): SeoNoeudService['offers'] {
@@ -215,17 +252,18 @@ export function noeudService(
   personneId: string,
   urlPage: string,
 ): SeoNoeudService {
+  const paysLibelle = libellePaysVitrine(vitrine.pays)
   return nettoyerJsonLd<SeoNoeudService>({
     '@type': 'Service',
     '@id': `${urlPage}#service`,
     name: service.titre,
-    description: service.description ?? undefined,
+    description: normaliserDescription(service.description),
     serviceType: SERVICE_TYPE_LIBELLES[service.type],
     url: urlPage,
     provider: { '@id': personneId },
     areaServed: [
       { '@type': 'City', name: vitrine.ville ?? '' },
-      { '@type': 'Country', name: vitrine.pays ?? '' },
+      { '@type': 'Country', name: paysLibelle ?? '' },
     ],
     offers: offreDuService(service),
   })
@@ -237,6 +275,8 @@ export interface SchemaRealisationSource {
   annee: number | null
   lieu: string | null
   image: { url: string } | null
+  /** ISO 8601 : dernière modification de la réalisation (le `modifieLe` du DTO public). */
+  modifieLe?: string
 }
 
 export function noeudRealisation(
@@ -249,7 +289,7 @@ export function noeudRealisation(
     '@type': 'CreativeWork',
     '@id': `${urlPage}#realisation`,
     name: realisation.titre,
-    description: realisation.description ?? undefined,
+    description: normaliserDescription(realisation.description),
     url: urlPage,
     creator: { '@id': personneId },
     dateCreated: realisation.annee === null ? undefined : String(realisation.annee),
@@ -278,8 +318,31 @@ export function noeudFil(items: readonly SchemaFilItem[], siteUrl: string, urlPa
 }
 
 /** Même `@id` que la WebPage créée par nuxt-schema-org (`{canonique}#webpage`) : les deux nœuds fusionnent, un seul WebPage par page. */
-export function noeudWebPage(urlPage: string, personneId: string): SeoNoeudWebPage {
-  return { '@type': 'WebPage', '@id': `${urlPage}#webpage`, about: { '@id': personneId } }
+export interface OptionsWebPage {
+  /** ISO 8601 ; ignorée si ce n'est pas une date valide. */
+  dateModified?: string
+  image?: ImagePartageSchema | null
+}
+
+export interface ImagePartageSchema {
+  /** URL absolue. */
+  url: string
+  largeur: number
+  hauteur: number
+  alt: string
+}
+
+export function noeudWebPage(urlPage: string, personneId: string, options: OptionsWebPage = {}): SeoNoeudWebPage {
+  const { image } = options
+  return nettoyerJsonLd<SeoNoeudWebPage>({
+    '@type': 'WebPage',
+    '@id': `${urlPage}#webpage`,
+    about: { '@id': personneId },
+    dateModified: dateIsoValide(options.dateModified),
+    primaryImageOfPage: image
+      ? { '@type': 'ImageObject', '@id': `${urlPage}#primaryimage`, url: image.url, width: image.largeur, height: image.hauteur, caption: image.alt }
+      : undefined,
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -298,6 +361,22 @@ export interface ParamsGrapheVitrine {
   liens?: readonly SchemaLienSource[]
   service?: SchemaServiceSource
   realisation?: SchemaRealisationSource
+  /** Image de partage RÉELLE de la page (photo, image du service ou de la réalisation) ; `null` : pas de photo, le logo reste. */
+  imagePartage?: ImagePartageSchema | null
+}
+
+/**
+ * Dernière modification réelle du contenu PROPRE à la page : le service ou la réalisation (détail), le profil (accueil).
+ * Les autres pages (listes, agenda, contact, lien-bio) n'ont pas de date propre dans le DTO : `undefined`, rien n'est émis
+ * (le `modifieLe` du profil ne suit pas l'ajout d'un service : ce serait une date fausse pour une liste).
+ */
+export function dateModifieePage(p: Pick<ParamsGrapheVitrine, 'page' | 'vitrine' | 'service' | 'realisation'>): string | undefined {
+  switch (p.page) {
+    case 'accueil': return dateIsoValide(p.vitrine.modifieLe)
+    case 'service': return dateIsoValide(p.service?.modifieLe)
+    case 'realisation': return dateIsoValide(p.realisation?.modifieLe)
+    default: return undefined
+  }
 }
 
 function filDeLaPage(p: ParamsGrapheVitrine): SchemaFilItem[] {
@@ -324,6 +403,6 @@ export function construireGrapheVitrine(p: ParamsGrapheVitrine): SeoNoeud[] {
   }
   const fil = filDeLaPage(p)
   if (fil.length > 0) noeuds.push(noeudFil(fil, p.siteUrl, p.urlPage))
-  noeuds.push(noeudWebPage(p.urlPage, personneId))
+  noeuds.push(noeudWebPage(p.urlPage, personneId, { dateModified: dateModifieePage(p), image: p.imagePartage }))
   return noeuds
 }

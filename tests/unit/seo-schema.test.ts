@@ -1,9 +1,14 @@
 // S12 : tests unitaires du graphe schema.org (pur, sans Vue).
 import { readFileSync } from 'node:fs'
+import { PAYS } from '../../shared/vitrine'
 import { describe, expect, it } from 'vitest'
 import {
   construireGrapheVitrine,
+  dateIsoValide,
+  dateModifieePage,
   idPersonne,
+  libellePaysVitrine,
+  normaliserDescription,
   nettoyerJsonLd,
   noeudFil,
   noeudPersonne,
@@ -130,7 +135,7 @@ describe('noeudService (#155, CA11)', () => {
     expect(node['@type']).toBe('Service')
     expect(node.offers).toEqual({ '@type': 'Offer', price: 25000, priceCurrency: 'XAF' })
     expect(node.provider['@id']).toBe(PERSONNE_ID)
-    expect(node.areaServed).toEqual([{ '@type': 'City', name: 'Douala' }, { '@type': 'Country', name: 'CM' }])
+    expect(node.areaServed).toEqual([{ '@type': 'City', name: 'Douala' }, { '@type': 'Country', name: 'Cameroun' }])
     expect(node.serviceType).toBe('Rendez-vous ponctuel')
   })
 
@@ -272,5 +277,129 @@ describe('aucun Review / AggregateRating / ProfessionalService (CA12)', () => {
     for (const interdit of ['Review', 'AggregateRating', 'ProfessionalService']) {
       expect(source).not.toContain(`'${interdit}'`)
     }
+  })
+})
+
+describe('areaServed : libellé du pays, jamais le code', () => {
+  const urlPage = 'https://jesuis.pro/dr-cabrel/services/consultation'
+  const source: SchemaServiceSource = {
+    titre: 'Consultation', description: null, type: 'rdv', tarif: 'devis', prixMontant: null, prixDevise: null,
+  }
+
+  it('libellePaysVitrine couvre tous les pays gérés par le produit (PAYS), insensible à la casse', () => {
+    for (const pays of PAYS) expect(libellePaysVitrine(pays.code)).toBe(pays.label)
+    expect(libellePaysVitrine(' cm ')).toBe('Cameroun')
+  })
+
+  it('code inconnu, vide ou absent : undefined (jamais le code brut)', () => {
+    expect(libellePaysVitrine('ZZ')).toBeUndefined()
+    expect(libellePaysVitrine('')).toBeUndefined()
+    expect(libellePaysVitrine(null)).toBeUndefined()
+  })
+
+  it('pays inconnu : seule la ville est émise, aucun code brut dans le JSON-LD', () => {
+    const node = noeudService(source, { ville: 'Douala', pays: 'ZZ' }, PERSONNE_ID, urlPage)
+    expect(node.areaServed).toEqual([{ '@type': 'City', name: 'Douala' }])
+    expect(JSON.stringify(node)).not.toContain('"ZZ"')
+  })
+})
+
+describe('description : espaces et sauts de ligne normalisés', () => {
+  it('normaliserDescription', () => {
+    expect(normaliserDescription('a\n\nb\t c  d\r\n')).toBe('a b c d')
+    expect(normaliserDescription('  \n ')).toBeUndefined()
+    expect(normaliserDescription(null)).toBeUndefined()
+  })
+
+  it('CreativeWork, Service et Person : aucun saut de ligne dans description', () => {
+    const multi = 'Première ligne.\n\nDeuxième ligne.\r\n  Troisième.'
+    const attendu = 'Première ligne. Deuxième ligne. Troisième.'
+    const oeuvre = noeudRealisation({ titre: 'P', description: multi, annee: null, lieu: null, image: null }, PERSONNE_ID, 'https://jesuis.pro/dr-cabrel/realisations/p', SITE)
+    const svc = noeudService(
+      { titre: 'S', description: multi, type: 'rdv', tarif: 'devis', prixMontant: null, prixDevise: null },
+      vitrine, PERSONNE_ID, 'https://jesuis.pro/dr-cabrel/services/s',
+    )
+    const personne = noeudPersonne({ ...vitrine, accroche: multi }, [], [], SITE)
+    expect(oeuvre.description).toBe(attendu)
+    expect(svc.description).toBe(attendu)
+    expect(personne.description).toBe(attendu)
+    expect(JSON.stringify([oeuvre, svc, personne])).not.toMatch(/\\n|\\r|\\t/)
+  })
+})
+
+describe('dateModified et primaryImageOfPage', () => {
+  const MODIF_VITRINE = '2026-11-20T10:00:00.000Z'
+  const MODIF_SERVICE = '2026-12-01T08:30:00.000Z'
+  const MODIF_REALISATION = '2026-10-05T15:00:00.000Z'
+  const avecDate = { ...vitrine, modifieLe: MODIF_VITRINE }
+  const service: SchemaServiceSource = {
+    titre: 'Consultation', description: null, type: 'rdv', tarif: 'devis', prixMontant: null, prixDevise: null, modifieLe: MODIF_SERVICE,
+  }
+  const realisation = { titre: 'Projet', description: null, annee: null, lieu: null, image: null, modifieLe: MODIF_REALISATION }
+  const photo = { url: 'https://jesuis.pro/medias/abc/partage.webp', largeur: 1200, hauteur: 630, alt: 'Dr Cabrel Nguesso' }
+  const webPage = (graphe: ReturnType<typeof construireGrapheVitrine>) => graphe.find((n) => n['@type'] === 'WebPage') as Record<string, unknown>
+
+  it('accueil : dateModified = modifieLe de la vitrine', () => {
+    const graphe = construireGrapheVitrine({ siteUrl: SITE, vitrine: avecDate, page: 'accueil', urlPage: 'https://jesuis.pro/dr-cabrel' })
+    expect(webPage(graphe).dateModified).toBe(MODIF_VITRINE)
+  })
+
+  it('détail service et réalisation : date de l’élément, pas celle de la vitrine', () => {
+    const g1 = construireGrapheVitrine({ siteUrl: SITE, vitrine: avecDate, page: 'service', service, urlPage: 'https://jesuis.pro/dr-cabrel/services/c' })
+    const g2 = construireGrapheVitrine({ siteUrl: SITE, vitrine: avecDate, page: 'realisation', realisation, urlPage: 'https://jesuis.pro/dr-cabrel/realisations/p' })
+    expect(webPage(g1).dateModified).toBe(MODIF_SERVICE)
+    expect(webPage(g2).dateModified).toBe(MODIF_REALISATION)
+  })
+
+  it('donnée absente ou invalide : aucune dateModified (rien n’est fabriqué)', () => {
+    const sans = construireGrapheVitrine({ siteUrl: SITE, vitrine, page: 'accueil', urlPage: 'https://jesuis.pro/dr-cabrel' })
+    const invalide = construireGrapheVitrine({
+      siteUrl: SITE, vitrine: { ...vitrine, modifieLe: 'pas une date' }, page: 'accueil', urlPage: 'https://jesuis.pro/dr-cabrel',
+    })
+    const detailSansDate = construireGrapheVitrine({
+      siteUrl: SITE, vitrine: avecDate, page: 'service', service: { ...service, modifieLe: undefined }, urlPage: 'https://jesuis.pro/dr-cabrel/services/c',
+    })
+    for (const graphe of [sans, invalide, detailSansDate]) expect(webPage(graphe)).not.toHaveProperty('dateModified')
+  })
+
+  it('listes, agenda, contact, lien-bio : pas de date propre, donc aucune dateModified même si la vitrine en a une', () => {
+    for (const page of ['services', 'realisations', 'agenda', 'contact', 'lien-bio'] as const) {
+      expect(dateModifieePage({ page, vitrine: avecDate })).toBeUndefined()
+      const graphe = construireGrapheVitrine({ siteUrl: SITE, vitrine: avecDate, page, urlPage: `https://jesuis.pro/dr-cabrel/${page}` })
+      expect(webPage(graphe)).not.toHaveProperty('dateModified')
+    }
+  })
+
+  it('dateIsoValide : normalise en ISO, rejette le non-date', () => {
+    expect(dateIsoValide('2026-12-01T09:30:00+01:00')).toBe('2026-12-01T08:30:00.000Z')
+    expect(dateIsoValide('n’importe quoi')).toBeUndefined()
+    expect(dateIsoValide('')).toBeUndefined()
+    expect(dateIsoValide(null)).toBeUndefined()
+  })
+
+  it('primaryImageOfPage = image de partage (photo) quand elle existe', () => {
+    const graphe = construireGrapheVitrine({ siteUrl: SITE, vitrine, page: 'accueil', urlPage: 'https://jesuis.pro/dr-cabrel', imagePartage: photo })
+    expect(webPage(graphe).primaryImageOfPage).toEqual({
+      '@type': 'ImageObject',
+      '@id': 'https://jesuis.pro/dr-cabrel#primaryimage',
+      url: photo.url,
+      width: 1200,
+      height: 630,
+      caption: 'Dr Cabrel Nguesso',
+    })
+  })
+
+  it('sans image de partage : pas de primaryImageOfPage (le logo du site reste le repli)', () => {
+    const graphe = construireGrapheVitrine({ siteUrl: SITE, vitrine, page: 'accueil', urlPage: 'https://jesuis.pro/dr-cabrel', imagePartage: null })
+    expect(webPage(graphe)).not.toHaveProperty('primaryImageOfPage')
+  })
+
+  it('graphe complet : JSON-LD parseable, identique après aller-retour, URL absolues, aucune valeur vide', () => {
+    const graphe = construireGrapheVitrine({
+      siteUrl: SITE, vitrine: avecDate, page: 'service', service, urlPage: 'https://jesuis.pro/dr-cabrel/services/c', imagePartage: photo,
+    })
+    expect(JSON.parse(JSON.stringify(graphe))).toEqual(graphe)
+    expect(urlsNonAbsolues(graphe)).toEqual([])
+    expect(valeursVides(graphe)).toEqual([])
   })
 })

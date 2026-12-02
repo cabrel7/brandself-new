@@ -2,6 +2,9 @@
 import { MARQUE } from '#shared/brand'
 import { OG_IMAGE_DEFAUT, OG_IMAGE_HAUTEUR, OG_IMAGE_LARGEUR, SITE_DESCRIPTION, ogLocale, urlAbsolue, urlCanonique } from '#shared/seo'
 
+import { FAQ } from '~/data/landing'
+import { construireFaqPage } from '~/utils/seo-faq'
+
 const MARGE_HYDRATATION_COMPRIS = '600px'
 
 // `site.url` (nuxt-site-config) : même source que la canonique du module. L'Organization et le WebSite
@@ -21,6 +24,10 @@ useSeoMeta({
   twitterCard: 'summary_large_image',
   twitterImage: imagePartage,
 })
+
+// FAQPage : construit depuis le tableau `FAQ` que `Faq.vue` affiche (même source, texte identique à l'écran).
+const faqPage = construireFaqPage(FAQ)
+if (faqPage) useSchemaOrg([faqPage] as unknown as Parameters<typeof useSchemaOrg>[0])
 
 // Défilement doux et décalage des ancres sous la barre fixe : portés par `<html>` le temps de cette page seulement.
 useHead({ htmlAttrs: { class: 'page-accueil' } })

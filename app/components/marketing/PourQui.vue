@@ -117,15 +117,19 @@ onBeforeUnmount(() => {
         :class="{ 'carte--animee': actif }"
         :style="{ '--i': i }"
       >
-        <NuxtImg
-          class="photo"
-          :src="metier.photo.src"
-          :alt="metier.photo.alt"
-          :width="metier.photo.width"
-          :height="metier.photo.height"
-          format="webp"
-          loading="lazy"
-        />
+        <!-- Photo d'exemple décorative : le métier et la ville sont écrits dans la carte. `alt=""` écrit tel quel dans le HTML rendu (mode `custom`). -->
+        <NuxtImg v-slot="{ imgAttrs, src }" custom :src="metier.photo.src" :width="metier.photo.width" :height="metier.photo.height" format="webp">
+          <img
+            class="photo"
+            :src="src"
+            :srcset="imgAttrs.srcset"
+            :sizes="imgAttrs.sizes"
+            alt=""
+            :width="metier.photo.width"
+            :height="metier.photo.height"
+            loading="lazy"
+          >
+        </NuxtImg>
         <span class="voile" aria-hidden="true" />
         <span class="fantome" aria-hidden="true">{{ metier.ville }}</span>
         <p class="onglet">

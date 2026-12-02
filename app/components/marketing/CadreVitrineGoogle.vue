@@ -24,15 +24,20 @@ const serviceCreneau = SERVICES_DEMO[0]?.titre ?? null
 
       <div class="colonne colonne--identite">
         <div class="portrait">
-          <NuxtImg
-            class="portrait-image"
-            :src="portrait.src"
-            alt=""
-            :width="portrait.width"
-            :height="portrait.height"
-            format="webp"
-            loading="lazy"
-          />
+          <!-- Image décorative (scène masquée aux lecteurs d'écran) : `alt=""` est écrit tel quel dans le HTML rendu.
+               Sur `<NuxtImg>` seul, Vue le rend sans valeur (`alt`), que certains audits comptent comme absent ; d'où le mode `custom`. -->
+          <NuxtImg v-slot="{ imgAttrs, src }" custom :src="portrait.src" :width="portrait.width" :height="portrait.height" format="webp">
+            <img
+              class="portrait-image"
+              :src="src"
+              :srcset="imgAttrs.srcset"
+              :sizes="imgAttrs.sizes"
+              alt=""
+              :width="portrait.width"
+              :height="portrait.height"
+              loading="lazy"
+            >
+          </NuxtImg>
         </div>
         <div class="identite">
           <p class="nom">
