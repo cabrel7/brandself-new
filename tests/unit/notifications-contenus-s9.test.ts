@@ -5,8 +5,8 @@ import { LIST_UNSUBSCRIBE_POST_VALEUR, RAPPEL_JOURNEE_MAX_LIGNES, SUGGESTION_RES
 import { PROCHAINES_ETAPES } from '../../shared/prochaine-etape'
 import { displayName } from '../../shared/vitrine'
 
-// S9 §5 / CA08, CA15, CA23, CA27, CA28, CA29, CA45 : contenus des trois nouveaux e-mails (le rappel visiteur est rendu
-// en HTML + texte par le gabarit ; la journée et le résumé restent en texte seul).
+// S9 §5 / CA08, CA15, CA23, CA27, CA28, CA29, CA45 : contenus des trois nouveaux e-mails (tous rendus en HTML + texte
+// du même document par le gabarit ; le texte garde les informations et les liens de l'ancien texte seul).
 // `buildTransactionalEmail` (server/services/emails/contenus.ts) est le point d'entrée existant ; les trois
 // nouveaux types y sont branchés (le module notifications-contenus.ts peut les porter). FORMES D'ENTRÉE SUPPOSÉES
 // au-delà de la spec (à confirmer par le backend, une seule définition ci-dessous) :
@@ -137,13 +137,6 @@ const SANS_ACTIVITE = { reservations: 0, demandes: 0, messages: 0, rendezVousSem
 
 function lignes(texte: string): string[] {
   return normaliser(texte).split('\n')
-}
-
-function expectTexteSeul(message: ReturnType<typeof buildTransactionalEmail>): void {
-  expect(Object.keys(message)).not.toContain('html')
-  expect(message.text).not.toMatch(/<\/?[a-z][^>]*>/i)
-  expect(message.subject).not.toMatch(/[\r\n]/)
-  expect(message.attachments).toEqual([])
 }
 
 function expectTexteEtHtml(message: ReturnType<typeof buildTransactionalEmail>): void {
@@ -385,13 +378,13 @@ describe('utilisateur_rappel_journee (§5.2, CA23, CA45)', () => {
     expect(entetes?.['List-Unsubscribe']).toMatch(/^<https:\/\//)
   })
 
-  it('should be plain text only and neutralise line breaks in the visitor name and service (singleLine)', () => {
+  it('should send HTML and text, and neutralise line breaks in the visitor name and service (singleLine)', () => {
     const message = journee({
       rendezVous: [{ ...rendezVousBase[0]!, visiteur: 'Marie\r\nBcc: pirate@exemple.test', service: 'Bilan\nInjection: oui' }],
     })
     const corps = lignes(message.text)
 
-    expectTexteSeul(message)
+    expectTexteEtHtml(message)
     expect(corps.some((ligne) => ligne.startsWith('Bcc:') || ligne.startsWith('Injection:'))).toBe(false)
     expect(corps.filter((ligne) => ligne.startsWith('• '))).toHaveLength(1)
   })
@@ -463,12 +456,12 @@ describe('utilisateur_resume_hebdo avec activité (§5.3, CA26, CA27, CA45)', ()
     expectPied(message)
   })
 
-  it('should carry the RFC 8058 headers (CA45) and be plain text only', () => {
+  it('should carry the RFC 8058 headers (CA45) and be sent as HTML and text', () => {
     const message = resume()
 
     expect(message.headers?.['List-Unsubscribe']).toBe(`<${SITE}/api/public/desabonnement?jeton=${JETON}>`)
     expect(message.headers?.['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click')
-    expectTexteSeul(message)
+    expectTexteEtHtml(message)
   })
 
   it('should carry counters only: no name, e-mail, phone or reason of any visitor (#100)', () => {
@@ -528,13 +521,13 @@ describe('utilisateur_resume_hebdo sans activité (§5.4, CA28, CA29)', () => {
     expect(corps).toContain(`${SITE}${SUGGESTION_RESUME_DEFAUT.chemin}`)
   })
 
-  it('should keep the footer, the headers and the plain text format', () => {
+  it('should keep the footer, the headers and send HTML and text', () => {
     const message = resume({}, SANS_ACTIVITE)
 
     expectPied(message)
     expect(message.text).toContain(`${SITE}/desabonnement?jeton=${JETON}`)
     expect(message.headers?.['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click')
-    expectTexteSeul(message)
+    expectTexteEtHtml(message)
   })
 
   it('should switch to the idea e-mail only when reservations, requests AND messages are all zero', () => {
@@ -550,11 +543,11 @@ describe('contrat commun des trois nouveaux e-mails', () => {
     ['utilisateur_rappel_journee', () => journee()],
     ['utilisateur_resume_hebdo (activité)', () => resume()],
     ['utilisateur_resume_hebdo (sans activité)', () => resume({}, SANS_ACTIVITE)],
-  ])('should end %s with the « Vous recevez… » sentence, in plain text, without attachment', (_type, construire) => {
+  ])('should end %s with the « Vous recevez… » sentence, in HTML and text, without attachment', (_type, construire) => {
     const message = construire()
 
     expectPied(message)
-    expectTexteSeul(message)
+    expectTexteEtHtml(message)
   })
 
   it('should end reservation_visiteur_rappel with the « Vous recevez… » sentence, in HTML and text, without attachment', () => {

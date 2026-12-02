@@ -423,7 +423,17 @@ describe('e-mails : caractérisation du contenu actuel (texte seul)', () => {
     await expect(decrireHtml('abonnement_rappel', casRappelEssai)).toMatchFileSnapshot('./__snapshots__/emails/abonnement_rappel_essai.html')
   })
 
-  it.each(['abonnement_essai_services', 'abonnement_essai_statistiques', 'abonnement_essai_constat', 'abonnement_grace_rappel', 'abonnement_constat'] as const)('should keep the exact HTML of %s', async (type) => {
+  it.each([
+    'abonnement_essai_services',
+    'abonnement_essai_statistiques',
+    'abonnement_essai_constat',
+    'abonnement_grace_rappel',
+    'abonnement_constat',
+    'utilisateur_rappel_journee',
+    'utilisateur_resume_hebdo',
+    'abonnement_rappel',
+    'paiement_confirme',
+  ] as const)('should keep the exact HTML of %s', async (type) => {
     await expect(decrireHtml(type, CAS_PAR_TYPE[type])).toMatchFileSnapshot(`./__snapshots__/emails/${type}.html`)
   })
 

@@ -118,6 +118,7 @@ Voici votre journée : 22 rendez-vous, dont 11 à confirmer.
 • 11:50 — Consultation 18 — Visiteur 18 (à confirmer)
 • 12:00 — Consultation 19 — Visiteur 19
 • 12:10 — Consultation 20 — Visiteur 20 (à confirmer)
+
 … et 2 autres.
 
 Le détail est dans votre agenda : https://jesuis.pro/studio/agenda
@@ -165,6 +166,7 @@ Voici votre journée : 21 rendez-vous, dont 10 à confirmer.
 • 11:50 — Consultation 18 — Visiteur 18 (à confirmer)
 • 12:00 — Consultation 19 — Visiteur 19
 • 12:10 — Consultation 20 — Visiteur 20 (à confirmer)
+
 … et 1 autre.
 
 Le détail est dans votre agenda : https://jesuis.pro/studio/agenda
@@ -297,6 +299,7 @@ Voici votre journée : 22 rendez-vous, dont 11 à confirmer.
 • 12:50 — Consultation 18 — Visiteur 18 (à confirmer)
 • 13:00 — Consultation 19 — Visiteur 19
 • 13:10 — Consultation 20 — Visiteur 20 (à confirmer)
+
 … et 2 autres.
 
 Le détail est dans votre agenda : https://jesuis.pro/studio/agenda
@@ -344,6 +347,7 @@ Voici votre journée : 21 rendez-vous, dont 10 à confirmer.
 • 12:50 — Consultation 18 — Visiteur 18 (à confirmer)
 • 13:00 — Consultation 19 — Visiteur 19
 • 13:10 — Consultation 20 — Visiteur 20 (à confirmer)
+
 … et 1 autre.
 
 Le détail est dans votre agenda : https://jesuis.pro/studio/agenda

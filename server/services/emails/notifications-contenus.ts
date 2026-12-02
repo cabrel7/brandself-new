@@ -9,12 +9,13 @@ import {
 import { DEVISES_EXPOSANT } from '../../../shared/paiements'
 import { ABONNEMENT_CHEMIN, ABONNEMENT_GRACE_JOURS } from '../../../shared/plans'
 import { schemaJetonDesabonnement } from '../../../shared/schemas/notifications'
-import { rendreEmail } from './gabarit'
-import type { DocumentEmail } from './gabarit'
+import { rendreEmail, urlEmail } from './gabarit'
+import type { DocumentEmail, ElementEmail, LignePied } from './gabarit'
 import type { EmailMessage } from './transport'
 
-// S9 (docs/specs/S9-notifications.md §5) : contenus des e-mails planifiés, en TEXTE SEUL (jamais de
-// HTML, donc aucun pixel de suivi). Module feuille : `contenus.ts` l'importe, jamais l'inverse.
+// S9 (docs/specs/S9-notifications.md §5) : contenus des e-mails planifiés. Tous sont rendus par le gabarit
+// (HTML + texte du MÊME document, aucune ressource distante donc aucun pixel de suivi). Module feuille :
+// `contenus.ts` l'importe, jamais l'inverse.
 // Règles : toute valeur saisie passe par `singleLine` ; minimisation (#100) : ni e-mail, ni
 // téléphone, ni motif ; chaque message se termine par la phrase « Vous recevez… ».
 // Exception (A2) : les e-mails d'administration au titulaire sont rendus par le gabarit (HTML + texte) et portent
@@ -23,7 +24,6 @@ import type { EmailMessage } from './transport'
 const LOCALE = 'fr-FR'
 const PREMIER_DU_MOIS = '1'
 const PREMIER_DU_MOIS_ECRIT = '1er'
-const SEPARATEUR_PIED = '—'
 /** Décimales d'une devise absente de `DEVISES_EXPOSANT` (usage ISO 4217 courant). */
 const EXPOSANT_DEVISE_DEFAUT = 2
 const BASE_DECIMALE = 10
@@ -58,12 +58,14 @@ export const TEXTES_NOTIFICATIONS = {
   journee: {
     cloture: 'Belle journée,',
     detail: (url: string) => `Le détail est dans votre agenda : ${url}`,
+    action: 'Ouvrir mon agenda',
     surplus: (n: number) => `… et ${n} ${n > 1 ? 'autres' : 'autre'}.`,
     aConfirmer: ' (à confirmer)',
   },
   resume: {
     cloture: 'Bonne semaine,',
     studio: (url: string) => `Retrouvez tout dans votre studio : ${url}`,
+    action: 'Ouvrir mon studio',
     objetIdee: 'Une idée pour votre vitrine cette semaine',
     introIdee: "Votre vitrine n'a pas reçu de réservation ni de message cette semaine. Une seule idée pour la faire connaître :",
   },
@@ -205,14 +207,20 @@ export const TEXTES_NOTIFICATIONS = {
       date === null
         ? 'Merci, nous avons bien reçu votre paiement.'
         : `Merci, nous avons bien reçu votre paiement. Votre abonnement est actif jusqu'au ${date} inclus.`,
-    montant: (valeur: string) => `Montant : ${valeur}`,
-    periode: (valeur: string) => `Période : ${valeur}`,
-    moyen: (valeur: string) => `Moyen de paiement : ${valeur}`,
+    preheader: 'Votre abonnement est à jour. Ce récapitulatif n’est pas une facture.',
+    // Libellés du récapitulatif : le rendu texte les écrit « libellé : valeur ».
+    libelles: {
+      montant: 'Montant',
+      periode: 'Période',
+      moyen: 'Moyen de paiement',
+      numero: 'Numéro',
+      reference: 'Référence',
+      referenceFournisseur: "Référence de l'opérateur",
+      echeance: 'Nouvelle échéance',
+    },
     moyenInconnu: 'Paiement en ligne',
-    numero: (valeur: string) => `Numéro : ${valeur}`,
-    reference: (valeur: string) => `Référence : ${valeur}`,
-    referenceFournisseur: (valeur: string) => `Référence de l'opérateur : ${valeur}`,
-    echeance: (date: string) => `Nouvelle échéance : jusqu'au ${date} inclus`,
+    echeance: (date: string) => `jusqu'au ${date} inclus`,
+    action: 'Voir mon abonnement',
     pasUneFacture: "Ce récapitulatif n'est pas une facture.",
     cloture: 'À bientôt,',
     pied: `Vous recevez cet e-mail parce qu'un paiement a été effectué pour votre abonnement ${MARQUE.nom}. C'est un message de service : il ne peut pas être désactivé.`,
@@ -507,11 +515,6 @@ export function formatHeure(date: Date, fuseau: string): string {
   return `${p.hour}:${p.minute}`
 }
 
-/** Pied obligatoire : ligne vide, séparateur, puis la raison d'être du message. */
-export function pied(lignes: readonly string[]): string[] {
-  return ['', SEPARATEUR_PIED, ...lignes]
-}
-
 function salutation(prenom: string): string {
   const nom = singleLine(prenom)
   return nom ? `Bonjour ${nom},` : TEXTES_NOTIFICATIONS.bonjourSansNom
@@ -541,9 +544,26 @@ function lienDesabonnement(content: AvecJeton, jeton: string): string {
   return `${joinUrl(content.siteUrl, DESABONNEMENT_PAGE_CHEMIN)}?jeton=${jeton}`
 }
 
+/** Une ligne de la liste (sans puce : le gabarit l'ajoute) ; service et visiteur sont échappés par le rendu HTML. */
 function ligneRendezVous(rdv: RendezVousJournee, fuseau: string): string {
   const suffixe = rdv.statut === 'en_attente' ? TEXTES_NOTIFICATIONS.journee.aConfirmer : ''
-  return `• ${formatHeure(rdv.debut, fuseau)} — ${singleLine(rdv.service)} — ${singleLine(rdv.visiteur)}${suffixe}`
+  return `${formatHeure(rdv.debut, fuseau)} — ${singleLine(rdv.service)} — ${singleLine(rdv.visiteur)}${suffixe}`
+}
+
+/** Pied des e-mails relationnels : raison, désabonnement en un clic (lien + en-têtes), gestion des e-mails. */
+function piedRelationnel(
+  content: AvecJeton,
+  jeton: string,
+  raison: string,
+  libelleDesabonnement: (url: string) => string,
+): LignePied[] {
+  const urlDesabonnement = lienDesabonnement(content, jeton)
+  const urlGerer = urlEmail(content.siteUrl, '/studio/compte')
+  return [
+    { texte: raison },
+    { texte: libelleDesabonnement(urlDesabonnement), url: urlDesabonnement },
+    { texte: TEXTES_NOTIFICATIONS.pied.gerer(urlGerer), url: urlGerer },
+  ]
 }
 
 function introJournee(total: number, aConfirmer: number): string {
@@ -559,30 +579,24 @@ export function buildRappelJourneeEmail(content: RappelJourneeContent): EmailMes
   const detailles = tries.slice(0, RAPPEL_JOURNEE_MAX_LIGNES)
   const surplus = tries.length - detailles.length
   const jour = formatJour(content.jour, content.fuseau)
-  return {
-    to: content.destinataire,
-    subject: tries.length === 1 ? `Votre rendez-vous du ${jour}` : `Vos rendez-vous du ${jour}`,
-    text: [
-      salutation(content.prenom),
-      '',
-      introJournee(tries.length, aConfirmer),
-      '',
-      ...detailles.map((rdv) => ligneRendezVous(rdv, content.fuseau)),
-      ...(surplus > 0 ? [journee.surplus(surplus)] : []),
-      '',
-      journee.detail(joinUrl(content.siteUrl, '/studio/agenda')),
-      '',
-      journee.cloture,
-      TEXTES_NOTIFICATIONS.signatureMarque,
-      ...pied([
-        textesPied.journee,
-        textesPied.desabonnement(lienDesabonnement(content, jeton)),
-        textesPied.gerer(joinUrl(content.siteUrl, '/studio/compte')),
-      ]),
-    ].join('\n'),
-    attachments: [],
-    headers: entetesDesabonnement(content, jeton),
-  }
+  const intro = introJournee(tries.length, aConfirmer)
+  const urlAgenda = urlEmail(content.siteUrl, '/studio/agenda')
+  const { subject, text, html } = rendreEmail({
+    objet: tries.length === 1 ? `Votre rendez-vous du ${jour}` : `Vos rendez-vous du ${jour}`,
+    preheader: intro,
+    siteUrl: content.siteUrl,
+    identite: { type: 'plateforme' },
+    salutation: salutation(content.prenom),
+    elements: [
+      { type: 'paragraphe', texte: intro },
+      { type: 'liste', lignes: detailles.map((rdv) => ligneRendezVous(rdv, content.fuseau)) },
+      ...(surplus > 0 ? [{ type: 'paragraphe', texte: journee.surplus(surplus) } as const] : []),
+      { type: 'bouton', libelle: journee.action, url: urlAgenda, lignesTexte: [journee.detail(urlAgenda)] },
+    ],
+    cloture: journee.cloture,
+    pied: piedRelationnel(content, jeton, textesPied.journee, textesPied.desabonnement),
+  })
+  return { to: content.destinataire, subject, text, html, attachments: [], headers: entetesDesabonnement(content, jeton) }
 }
 
 function objetResume(compteurs: CompteursResume): string {
@@ -594,20 +608,21 @@ function objetResume(compteurs: CompteursResume): string {
   return `Votre semaine : ${termes.join(', ')}`
 }
 
+/** Compteurs sans puce (le gabarit l'ajoute) ; visites et clics absents tant que le suivi ne les fournit pas. */
 function lignesCompteurs(compteurs: CompteursResume): string[] {
   return [
-    `• Réservations reçues : ${compteurs.reservations}`,
-    `• Demandes reçues : ${compteurs.demandes}`,
-    `• Messages reçus : ${compteurs.messages}`,
-    ...(compteurs.visites === null ? [] : [`• Visites : ${compteurs.visites}`]),
-    ...(compteurs.clics === null ? [] : [`• Clics sur vos liens : ${compteurs.clics}`]),
+    `Réservations reçues : ${compteurs.reservations}`,
+    `Demandes reçues : ${compteurs.demandes}`,
+    `Messages reçus : ${compteurs.messages}`,
+    ...(compteurs.visites === null ? [] : [`Visites : ${compteurs.visites}`]),
+    ...(compteurs.clics === null ? [] : [`Clics sur vos liens : ${compteurs.clics}`]),
   ]
 }
 
-function lignesRendezVousSemaine(n: number): string[] {
-  if (n <= 0) return []
+function phraseRendezVousSemaine(n: number): string | null {
+  if (n <= 0) return null
   const forme = n > 1 ? `${n} rendez-vous sont prévus` : '1 rendez-vous est prévu'
-  return [`Cette semaine, ${forme}.`, '']
+  return `Cette semaine, ${forme}.`
 }
 
 function libellePeriode(periode: { debut: Date, fin: Date }, fuseau: string): string {
@@ -621,46 +636,54 @@ export function buildResumeHebdoEmail(content: ResumeHebdoContent): EmailMessage
   const { resume, pied: textesPied } = TEXTES_NOTIFICATIONS
   const { compteurs } = content
   const avecActivite = compteurs.reservations + compteurs.demandes + compteurs.messages > 0
-  const piedResume = pied([
+  const piedResume = piedRelationnel(
+    content,
+    jeton,
     textesPied.resume(JOURS_ISO[RESUME_JOUR_ISO - 1] ?? ''),
-    textesPied.desabonnement(lienDesabonnement(content, jeton)),
-    textesPied.gerer(joinUrl(content.siteUrl, '/studio/compte')),
-  ])
-  const corps = avecActivite
+    textesPied.desabonnement,
+  )
+  const urlStudio = urlEmail(content.siteUrl, '/studio')
+  const intro = avecActivite
+    ? `Voici l'activité de votre vitrine ${libellePeriode(content.periode, content.fuseau)} :`
+    : resume.introIdee
+  const elements: ElementEmail[] = avecActivite
     ? [
-        salutation(content.prenom),
-        '',
-        `Voici l'activité de votre vitrine ${libellePeriode(content.periode, content.fuseau)} :`,
-        '',
-        ...lignesCompteurs(compteurs),
-        '',
-        ...lignesRendezVousSemaine(compteurs.rendezVousSemaine),
-        resume.studio(joinUrl(content.siteUrl, '/studio')),
-        '',
-        resume.cloture,
-        TEXTES_NOTIFICATIONS.signatureMarque,
-        ...piedResume,
+        { type: 'paragraphe', texte: intro },
+        { type: 'liste', lignes: lignesCompteurs(compteurs) },
+        ...elementRendezVousSemaine(compteurs.rendezVousSemaine),
+        { type: 'bouton', libelle: resume.action, url: urlStudio, lignesTexte: [resume.studio(urlStudio)] },
       ]
-    : [
-        salutation(content.prenom),
-        '',
-        resume.introIdee,
-        '',
-        singleLine(content.suggestion.titre),
-        singleLine(content.suggestion.texte),
-        joinUrl(content.siteUrl, content.suggestion.chemin ?? '/studio'),
-        '',
-        resume.cloture,
-        TEXTES_NOTIFICATIONS.signatureMarque,
-        ...piedResume,
-      ]
-  return {
-    to: content.destinataire,
-    subject: avecActivite ? objetResume(compteurs) : resume.objetIdee,
-    text: corps.join('\n'),
-    attachments: [],
-    headers: entetesDesabonnement(content, jeton),
-  }
+    : elementsSuggestion(content, intro)
+  const { subject, text, html } = rendreEmail({
+    objet: avecActivite ? objetResume(compteurs) : resume.objetIdee,
+    preheader: intro,
+    siteUrl: content.siteUrl,
+    identite: { type: 'plateforme' },
+    salutation: salutation(content.prenom),
+    elements,
+    cloture: resume.cloture,
+    pied: piedResume,
+  })
+  return { to: content.destinataire, subject, text, html, attachments: [], headers: entetesDesabonnement(content, jeton) }
+}
+
+function elementRendezVousSemaine(n: number): ElementEmail[] {
+  const phrase = phraseRendezVousSemaine(n)
+  return phrase === null ? [] : [{ type: 'paragraphe', texte: phrase }]
+}
+
+/** Semaine sans activité : une seule suggestion (titre, texte, lien vers sa page ou vers le studio). */
+function elementsSuggestion(content: ResumeHebdoContent, intro: string): ElementEmail[] {
+  const { suggestion } = content
+  const titre = singleLine(suggestion.titre)
+  const texte = singleLine(suggestion.texte)
+  const url = urlEmail(content.siteUrl, suggestion.chemin ?? '/studio')
+  return [
+    { type: 'paragraphe', texte: intro },
+    { type: 'titre', texte: titre },
+    { type: 'encadre', texte, lignesTexte: [titre, texte] },
+    { type: 'bouton', libelle: TEXTES_NOTIFICATIONS.resume.action, url, lignesTexte: [url] },
+  ]
 }
 
 export function buildUtilisateurEmail(content: UtilisateurEmailContent): EmailMessage {
@@ -721,61 +744,66 @@ function buildEssaiRappelEmail(content: AbonnementRappelContent): EmailMessage {
   return { to: content.destinataire, subject, text, html, attachments: [] }
 }
 
-/** S10 #122 : rappel J-7, J-3 ou J0. Texte seul, sans List-Unsubscribe (message de service). Essai : voir ci-dessus. */
+/** S10 #122 : rappel J-7, J-3 ou J0, HTML et texte. Sans List-Unsubscribe (message de service). Essai : voir ci-dessus. */
 export function buildAbonnementRappelEmail(content: AbonnementRappelContent): EmailMessage {
   if (content.essai === true) return buildEssaiRappelEmail(content)
   const t = TEXTES_NOTIFICATIONS.abonnementRappel
   const date = dernierJourInclus(content.expireLe, content.fuseau)
-  return {
-    to: content.destinataire,
-    subject: t.objet(content.jours),
-    text: [
-      salutation(content.prenom),
-      '',
-      t.intro(content.jours, date),
-      t.sansRenouvellementAuto,
-      '',
-      t.invitation,
-      `${t.action} : ${lienRenouvellement(content.siteUrl, content.periodeMois)}`,
-      '',
-      t.grace(content.graceJours ?? ABONNEMENT_GRACE_JOURS),
-      '',
-      t.cloture,
-      TEXTES_NOTIFICATIONS.signatureMarque,
-      ...pied([t.pied]),
-    ].join('\n'),
-    attachments: [],
-  }
+  const lien = lienRenouvellement(content.siteUrl, content.periodeMois)
+  const intro = t.intro(content.jours, date)
+  const { subject, text, html } = rendreEmail({
+    objet: t.objet(content.jours),
+    preheader: intro,
+    siteUrl: content.siteUrl,
+    identite: { type: 'plateforme' },
+    salutation: salutation(content.prenom),
+    elements: [
+      { type: 'paragraphe', texte: intro },
+      { type: 'paragraphe', texte: t.sansRenouvellementAuto },
+      { type: 'paragraphe', texte: t.invitation },
+      { type: 'bouton', libelle: t.action, url: lien, lignesTexte: [`${t.action} : ${lien}`] },
+      { type: 'paragraphe', texte: t.grace(content.graceJours ?? ABONNEMENT_GRACE_JOURS) },
+    ],
+    cloture: t.cloture,
+    pied: [{ texte: t.pied }],
+  })
+  return { to: content.destinataire, subject, text, html, attachments: [] }
 }
 
-/** S10 #123 : reçu. Ni numéro complet (seul le masque existe), ni mention de facture. */
+/** S10 #123 : reçu, HTML et texte. Ni numéro complet (seul le masque existe), ni mention de facture. Message de service. */
 export function buildPaiementConfirmeEmail(content: PaiementConfirmeContent): EmailMessage {
   const t = TEXTES_NOTIFICATIONS.paiementConfirme
+  const l = t.libelles
   const echeance = content.nouvelleEcheance === null ? null : dernierJourInclus(content.nouvelleEcheance, content.fuseau)
-  return {
-    to: content.destinataire,
-    subject: t.objet,
-    text: [
-      salutation(content.prenom),
-      '',
-      t.intro(echeance),
-      '',
-      t.montant(formatMontant(content.montant, content.devise)),
-      t.periode(`${content.periodeMois} ${PERIODE_MOIS_UNITE}`),
-      t.moyen(singleLine(content.moyenLibelle ?? t.moyenInconnu)),
-      ...(content.telephoneMasque === null ? [] : [t.numero(singleLine(content.telephoneMasque))]),
-      t.reference(singleLine(content.reference)),
-      ...(content.referenceFournisseur === null ? [] : [t.referenceFournisseur(singleLine(content.referenceFournisseur))]),
-      ...(echeance === null ? [] : [t.echeance(echeance)]),
-      '',
-      t.pasUneFacture,
-      '',
-      t.cloture,
-      TEXTES_NOTIFICATIONS.signatureMarque,
-      ...pied([t.pied]),
-    ].join('\n'),
-    attachments: [],
-  }
+  const lien = joinUrl(content.siteUrl, ABONNEMENT_CHEMIN)
+  const intro = t.intro(echeance)
+  const { subject, text, html } = rendreEmail({
+    objet: t.objet,
+    preheader: t.preheader,
+    siteUrl: content.siteUrl,
+    identite: { type: 'plateforme' },
+    salutation: salutation(content.prenom),
+    elements: [
+      { type: 'paragraphe', texte: intro },
+      {
+        type: 'recapitulatif',
+        lignes: [
+          { libelle: l.montant, valeur: formatMontant(content.montant, content.devise) },
+          { libelle: l.periode, valeur: `${content.periodeMois} ${PERIODE_MOIS_UNITE}` },
+          { libelle: l.moyen, valeur: singleLine(content.moyenLibelle ?? t.moyenInconnu) },
+          ...(content.telephoneMasque === null ? [] : [{ libelle: l.numero, valeur: singleLine(content.telephoneMasque) }]),
+          { libelle: l.reference, valeur: singleLine(content.reference) },
+          ...(content.referenceFournisseur === null ? [] : [{ libelle: l.referenceFournisseur, valeur: singleLine(content.referenceFournisseur) }]),
+          ...(echeance === null ? [] : [{ libelle: l.echeance, valeur: t.echeance(echeance) }]),
+        ],
+      },
+      { type: 'paragraphe', texte: t.pasUneFacture },
+      { type: 'bouton', libelle: t.action, url: lien, lignesTexte: [`${t.action} : ${lien}`] },
+    ],
+    cloture: t.cloture,
+    pied: [{ texte: t.pied }],
+  })
+  return { to: content.destinataire, subject, text, html, attachments: [] }
 }
 
 /** E1 : constat de fin d'essai, HTML et texte du même document. Message de service : pas de List-Unsubscribe. */

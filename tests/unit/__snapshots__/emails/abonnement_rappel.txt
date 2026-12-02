@@ -11,9 +11,11 @@ attachments:
 Bonjour Cabrel,
 
 Votre abonnement jesuis.pro est actif jusqu'au 31 juillet 2026 inclus.
+
 Il ne se renouvelle pas automatiquement : rien n'est prélevé sans votre accord.
 
 Pour le prolonger, renouvelez-le depuis votre studio :
+
 Renouveler mon abonnement : https://jesuis.pro/studio/compte?periode=3#abonnement
 
 Si vous ne le renouvelez pas, vous gardez tout pendant une période de grâce de 7 jours, puis votre vitrine revient au plan gratuit. Rien n'est supprimé : vos services, réalisations et témoignages restent enregistrés et réapparaissent dès le renouvellement.
@@ -37,9 +39,11 @@ attachments:
 Bonjour Cabrel,
 
 Votre abonnement jesuis.pro est actif jusqu'au 31 juillet 2026 inclus.
+
 Il ne se renouvelle pas automatiquement : rien n'est prélevé sans votre accord.
 
 Pour le prolonger, renouvelez-le depuis votre studio :
+
 Renouveler mon abonnement : https://jesuis.pro/studio/compte?periode=1#abonnement
 
 Si vous ne le renouvelez pas, vous gardez tout pendant une période de grâce de 7 jours, puis votre vitrine revient au plan gratuit. Rien n'est supprimé : vos services, réalisations et témoignages restent enregistrés et réapparaissent dès le renouvellement.
@@ -63,9 +67,11 @@ attachments:
 Bonjour,
 
 Aujourd'hui est le dernier jour de votre abonnement jesuis.pro (jusqu'au 31 juillet 2026 inclus).
+
 Il ne se renouvelle pas automatiquement : rien n'est prélevé sans votre accord.
 
 Pour le prolonger, renouvelez-le depuis votre studio :
+
 Renouveler mon abonnement : https://jesuis.pro/studio/compte?periode=12#abonnement
 
 Si vous ne le renouvelez pas, vous gardez tout pendant une période de grâce de 7 jours, puis votre vitrine revient au plan gratuit. Rien n'est supprimé : vos services, réalisations et témoignages restent enregistrés et réapparaissent dès le renouvellement.
@@ -89,9 +95,11 @@ attachments:
 Bonjour Cabrel,
 
 Votre abonnement jesuis.pro est actif jusqu'au 1er août 2026 inclus.
+
 Il ne se renouvelle pas automatiquement : rien n'est prélevé sans votre accord.
 
 Pour le prolonger, renouvelez-le depuis votre studio :
+
 Renouveler mon abonnement : https://jesuis.pro/studio/compte?periode=3#abonnement
 
 Si vous ne le renouvelez pas, vous gardez tout pendant une période de grâce de 7 jours, puis votre vitrine revient au plan gratuit. Rien n'est supprimé : vos services, réalisations et témoignages restent enregistrés et réapparaissent dès le renouvellement.
@@ -115,9 +123,11 @@ attachments:
 Bonjour Cabrel,
 
 Votre abonnement jesuis.pro est actif jusqu'au 1er août 2026 inclus.
+
 Il ne se renouvelle pas automatiquement : rien n'est prélevé sans votre accord.
 
 Pour le prolonger, renouvelez-le depuis votre studio :
+
 Renouveler mon abonnement : https://jesuis.pro/studio/compte?periode=1#abonnement
 
 Si vous ne le renouvelez pas, vous gardez tout pendant une période de grâce de 7 jours, puis votre vitrine revient au plan gratuit. Rien n'est supprimé : vos services, réalisations et témoignages restent enregistrés et réapparaissent dès le renouvellement.
@@ -141,9 +151,11 @@ attachments:
 Bonjour,
 
 Aujourd'hui est le dernier jour de votre abonnement jesuis.pro (jusqu'au 1er août 2026 inclus).
+
 Il ne se renouvelle pas automatiquement : rien n'est prélevé sans votre accord.
 
 Pour le prolonger, renouvelez-le depuis votre studio :
+
 Renouveler mon abonnement : https://jesuis.pro/studio/compte?periode=12#abonnement
 
 Si vous ne le renouvelez pas, vous gardez tout pendant une période de grâce de 7 jours, puis votre vitrine revient au plan gratuit. Rien n'est supprimé : vos services, réalisations et témoignages restent enregistrés et réapparaissent dès le renouvellement.
