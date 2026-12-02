@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // Vitrine d'exemple « lien en bio » : montrée dans le cadre collant (grand écran) ET dans chaque étape (petit écran).
-// Reproduction de la vraie page `/@nom` : les composants de présentation de la page réelle (actions rapides, liste de liens)
-// sont réutilisés tels quels ; le reste (en-tête, portrait, bouton de réservation, pastilles rondes, pied) reprend leurs classes
+// Reproduction de la vraie page `/@nom` : les composants de présentation de la page réelle (actions rapides, liens et « Suivez-moi »)
+// sont réutilisés tels quels ; le reste (en-tête, portrait, bouton de réservation, pied) reprend leurs classes
 // à l'identique. Aucune requête, aucun store : tout vient de LIEN_BIO_DEMO.
 import { LIEN_BIO_DEMO, ROUTE_EXEMPLE } from '~/data/landing'
 
-const TEXTES = { apercu: 'Exemple de vitrine', etiquette: 'Lien en bio · exemple', partager: 'Partager', suivez: 'Suivez-moi' } as const
+const TEXTES = { apercu: 'Exemple de vitrine', etiquette: 'Lien en bio · exemple', partager: 'Partager' } as const
 
 const ICONE_SERVICES = 'i-ph-briefcase'
 
@@ -13,6 +13,7 @@ const portrait = useImageLanding(LIEN_BIO_DEMO.image, 780)
 
 // La page d'exemple est inerte : les destinations ne servent qu'à rendre les mêmes composants que la vraie page.
 const actions = LIEN_BIO_DEMO.actions.map(action => ({ ...action, href: ROUTE_EXEMPLE, externe: false }))
+const reseaux = LIEN_BIO_DEMO.reseaux.map(reseau => ({ slug: reseau.cle, libelle: reseau.libelle, url: ROUTE_EXEMPLE, plateforme: reseau.cle }))
 const liste = [{ slug: null, libelle: LIEN_BIO_DEMO.services, url: `${ROUTE_EXEMPLE}/services`, icone: ICONE_SERVICES }]
 </script>
 
@@ -64,21 +65,8 @@ const liste = [{ slug: null, libelle: LIEN_BIO_DEMO.services, url: `${ROUTE_EXEM
         <VitrineLienBioActions :actions="actions" />
       </div>
 
-      <div class="mt-8 flex flex-col gap-8 px-6">
-        <VitrineLienBioReseaux :reseaux="[]" :autres="liste" />
-
-        <div class="flex flex-col gap-4">
-          <p class="m-0 font-(family-name:--font-titre) text-(length:--fs-24) leading-tight font-bold text-encre">
-            {{ TEXTES.suivez }}
-          </p>
-          <ul class="m-0 flex list-none flex-wrap gap-3 p-0">
-            <li v-for="reseau in LIEN_BIO_DEMO.reseaux" :key="reseau.cle">
-              <span class="flex size-14 items-center justify-center rounded-full border border-bordure bg-accent-doux text-accent-texte">
-                <UIcon :name="reseau.icone" class="size-7" aria-hidden="true" />
-              </span>
-            </li>
-          </ul>
-        </div>
+      <div class="mt-8 px-6">
+        <VitrineLienBioReseaux :reseaux="reseaux" :autres="liste" />
       </div>
 
       <div class="px-6 pt-8 pb-6">

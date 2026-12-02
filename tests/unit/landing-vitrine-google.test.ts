@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { VITRINE_GOOGLE_DEMO } from '../../app/data/landing'
+import { LIEN_BIO_DEMO, RESEAUX_DEMO, VITRINE_GOOGLE_DEMO } from '../../app/data/landing'
 
 const RACINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const lire = (fichier: string) => readFileSync(path.join(RACINE, 'app/components/marketing', fichier), 'utf8')
@@ -41,5 +41,21 @@ describe('vitrine du navigateur factice', () => {
 
     expect(VITRINE_GOOGLE_DEMO.nom).toBe('Dr Cabrel Nguesso')
     expect(texte).not.toMatch(/\bespace\b|\bbloc\b|\bmodule\b|\bwidget\b|\bsection\b/i)
+  })
+
+  it('should show the same networks in the fake browser and in the bio-link frame, as on the real page', () => {
+    const reelle = readFileSync(path.join(RACINE, 'app/components/vitrine/LienBioReseaux.vue'), 'utf8')
+
+    expect(VITRINE_GOOGLE_DEMO.suivre.icones).toEqual(RESEAUX_DEMO.map(r => r.icone))
+    expect(LIEN_BIO_DEMO.reseaux).toBe(RESEAUX_DEMO)
+    for (const reseau of RESEAUX_DEMO) expect(reelle).toContain(`${reseau.cle}: '${reseau.icone}'`)
+  })
+
+  it('should not shrink the bio-link frame on small screens (rendered text keeps the size of the real page)', () => {
+    const telephone = lire('CadreTelephone.vue')
+    const [petitEcran = ''] = telephone.split('@media (min-width: 60.0625rem)')
+
+    expect(petitEcran).not.toContain('zoom')
+    expect(telephone).toMatch(/zoom: 0\.86/)
   })
 })

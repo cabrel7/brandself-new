@@ -89,8 +89,18 @@ export const TEMOIGNAGES_DEMO: readonly TemoignageDemo[] = [
 ]
 
 /**
+ * Réseaux du Dr Cabrel Nguesso, sous « Suivez-moi » : source unique des deux vitrines d'exemple (navigateur factice de
+ * « Être trouvé » et cadre « lien en bio »). Les icônes sont celles de la vraie page (`LienBioReseaux`).
+ */
+export const RESEAUX_DEMO = [
+  { cle: 'linkedin', libelle: 'LinkedIn', icone: 'i-ph-linkedin-logo' },
+  { cle: 'instagram', libelle: 'Instagram', icone: 'i-ph-instagram-logo' },
+  { cle: 'email', libelle: 'E-mail', icone: 'i-ph-envelope-simple' },
+] as const satisfies readonly ReseauLienBioDemo[]
+
+/**
  * Page « lien en bio » d'exemple : mêmes éléments que la vraie page (`/@nom`), dans le même ordre.
- * Le scénario reprend le Dr Cabrel Nguesso : rendez-vous, services, WhatsApp, LinkedIn, e-mail.
+ * Le scénario reprend le Dr Cabrel Nguesso : rendez-vous, services, WhatsApp, LinkedIn, Instagram, e-mail.
  */
 export const LIEN_BIO_DEMO = {
   nom: 'Dr Cabrel Nguesso',
@@ -103,10 +113,7 @@ export const LIEN_BIO_DEMO = {
     { cle: 'vitrine', libelle: 'Site web', icone: 'i-ph-globe' },
   ] satisfies readonly ActionLienBioDemo[],
   services: 'Voir mes services',
-  reseaux: [
-    { cle: 'linkedin', libelle: 'LinkedIn', icone: 'i-ph-linkedin-logo' },
-    { cle: 'email', libelle: 'E-mail', icone: 'i-ph-envelope-simple' },
-  ] satisfies readonly ReseauLienBioDemo[],
+  reseaux: RESEAUX_DEMO,
 } as const
 
 export interface EtapeComprise {
@@ -201,5 +208,5 @@ export const VITRINE_GOOGLE_DEMO = {
     { libelle: 'Mes services', icone: 'i-ph-briefcase', whatsapp: false },
     { libelle: 'Écrire sur WhatsApp', icone: 'i-ph-whatsapp-logo', whatsapp: true },
   ] satisfies readonly LienVitrineDemo[],
-  suivre: { titre: 'Suivez-moi', icones: ['i-ph-linkedin-logo', 'i-ph-instagram-logo', 'i-ph-envelope-simple'] },
+  suivre: { titre: 'Suivez-moi', icones: RESEAUX_DEMO.map(reseau => reseau.icone) },
 } as const
