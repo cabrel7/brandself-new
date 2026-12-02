@@ -12,8 +12,9 @@ proxy_set_header X-Forwarded-Proto $scheme;
 proxy_set_header X-Forwarded-For $remote_addr;
 proxy_set_header X-Real-IP "";
 proxy_set_header X-Forwarded-Host "";
-# L'identifiant:mot de passe Basic est consommé par nginx : jamais transmis à l'application.
-proxy_set_header Authorization "";
+# L'en-tête Authorization est TRANSMIS tel quel : le serveur MCP (POST /mcp) en dépend (jeton Bearer OAuth des assistants).
+# Le bloc `server` protégé par Basic (l'administration) l'efface lui-même après l'include :
+# `proxy_set_header Authorization "";` — l'identifiant:mot de passe Basic est consommé par nginx, jamais transmis.
 
 proxy_connect_timeout 5s;
 proxy_read_timeout 60s;
