@@ -12,14 +12,14 @@
   --duree-transition-page: 200ms; /* entrée d'une page du studio */
   --duree-transition-contenu: 160ms; /* contenu qui remplace un chargement */
   --duree-transition-indicateur: 200ms; /* indicateur de menu actif qui glisse */
-  --decalage-transition-page: 0.4rem; /* ≈ 6 px */
   --courbe-transition: cubic-bezier(0.2, 0.7, 0.2, 1); /* ease-out */
 }
 
+/* Opacité SEULE : un `transform` (même animé) sur la racine d'une page en ferait le bloc contenant de ses éléments
+   `position: fixed` (barre d'enregistrement de studio/profil) : ils sauteraient du bas de l'écran au bas de la page pendant 200 ms. */
 @keyframes studio-page-entree {
   from {
     opacity: 0;
-    transform: translateY(var(--decalage-transition-page));
   }
 }
 
