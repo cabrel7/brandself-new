@@ -189,8 +189,8 @@ useSeoMeta({ title: titrePage, robots: 'noindex, nofollow' })
       </div>
     </main>
 
-    <footer v-if="vitrine.badgeBrandself" class="flex justify-center px-6 py-6">
-      <VitrineBadge />
+    <footer class="flex justify-center px-6 py-6">
+      <VitrineBadge :discret="!vitrine.badgeBrandself" />
     </footer>
   </div>
 </template>

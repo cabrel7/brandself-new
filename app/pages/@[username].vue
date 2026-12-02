@@ -225,8 +225,11 @@ useSeoVitrine({ vitrine: vitrine.value, page: 'lien-bio', liens: liens.value })
       </div>
     </main>
 
-    <footer v-if="vitrine.badgeBrandself" class="mx-auto w-full max-w-md px-6 pb-6 md:max-w-5xl md:px-8">
-      <VitrineLienBioPied />
+    <footer class="mx-auto w-full max-w-md px-6 pb-6 md:max-w-5xl md:px-8">
+      <VitrineLienBioPied v-if="vitrine.badgeBrandself" />
+      <div v-else class="flex justify-center">
+        <VitrineBadge discret />
+      </div>
     </footer>
   </div>
 </template>
