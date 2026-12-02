@@ -74,7 +74,7 @@ defineExpose({ focusErreur })
             :name="nomGroupe"
             :value="index"
             :disabled="desactive"
-            class="mt-1 size-5 shrink-0 cursor-pointer accent-accent"
+            class="mt-1 size-5 shrink-0 cursor-pointer accent-accent focus-visible:outline-none!"
           >
           <span class="font-(family-name:--font-titre) text-(length:--fs-20) leading-snug font-bold text-encre">{{ accroche }}</span>
         </label>

@@ -30,10 +30,11 @@ const colonnes = computed(() => COLONNES[props.actions.length] ?? COLONNES[4])
       <li v-for="action in actions" :key="action.cle" class="border-l border-bordure first:border-l-0">
         <NuxtLink
           :to="action.href"
+          data-focus="interne"
           :target="action.externe ? '_blank' : undefined"
           :rel="action.externe ? 'noopener nofollow' : undefined"
           :aria-label="nomAccessible(action)"
-          class="flex items-center justify-center gap-1 px-2 py-3 text-(length:--fs-14) font-medium text-encre no-underline transition-colors hover:bg-accent-doux focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-accent"
+          class="flex items-center justify-center gap-1 px-2 py-3 text-(length:--fs-14) font-medium text-encre no-underline transition-colors hover:bg-accent-doux"
           :class="actions.length === 1 ? 'min-h-(--cible-tactile) flex-row gap-3' : 'min-h-20 flex-col'"
         >
           <UIcon :name="action.icone" class="size-6 text-accent-texte" aria-hidden="true" />

@@ -176,6 +176,8 @@ server {
   # Seuls chemins transmis à l'application (liste de admin.conf ; reflète server/middleware/00-hote.ts).
   location ~ ^/(admin|api/admin|api/auth|_nuxt|_fonts|api/_nuxt_icon|brand)(/|$) {
     include /etc/nginx/jesuis-komerce-proxy.conf;
+    # Basic est consommé par nginx : jamais transmis à l'application (le site public, lui, laisse passer le Bearer du MCP).
+    proxy_set_header Authorization "";
     proxy_hide_header Cache-Control;
     proxy_hide_header X-Robots-Tag;
     proxy_hide_header X-Frame-Options;
@@ -183,6 +185,7 @@ server {
 
   location = /favicon.ico {
     include /etc/nginx/jesuis-komerce-proxy.conf;
+    proxy_set_header Authorization "";
     proxy_hide_header Cache-Control;
     proxy_hide_header X-Robots-Tag;
     proxy_hide_header X-Frame-Options;

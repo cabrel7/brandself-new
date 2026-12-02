@@ -134,6 +134,8 @@ server {
 
   location / {
     include /etc/nginx/jesuis-komerce-proxy.conf;
+    # Ce site est sous Basic (auth_basic, tout l'environnement) : l'identifiant:mot de passe n'est jamais transmis à l'application.
+    proxy_set_header Authorization "";
   }
 }
 
@@ -185,6 +187,8 @@ server {
   # Seuls chemins transmis à l'application (liste de admin.conf ; reflète server/middleware/00-hote.ts).
   location ~ ^/(admin|api/admin|api/auth|_nuxt|_fonts|api/_nuxt_icon|brand)(/|$) {
     include /etc/nginx/jesuis-komerce-proxy.conf;
+    # Basic est consommé par nginx : jamais transmis à l'application (le proxy commun laisse passer Authorization).
+    proxy_set_header Authorization "";
     proxy_hide_header Cache-Control;
     proxy_hide_header X-Robots-Tag;
     proxy_hide_header X-Frame-Options;
@@ -192,6 +196,8 @@ server {
 
   location = /favicon.ico {
     include /etc/nginx/jesuis-komerce-proxy.conf;
+    # Basic est consommé par nginx : jamais transmis à l'application (le proxy commun laisse passer Authorization).
+    proxy_set_header Authorization "";
     proxy_hide_header Cache-Control;
     proxy_hide_header X-Robots-Tag;
     proxy_hide_header X-Frame-Options;

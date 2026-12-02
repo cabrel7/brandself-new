@@ -3,6 +3,8 @@ import type { CreneauDTO, CreneauxPublicsReponse } from '#shared/dto'
 
 const JOURS_AGENDA_PUBLIC = 31
 const LOCALE_FR = 'fr-FR'
+/** Espace insécable : une heure (« 8 h 30 ») ne se coupe jamais en fin de ligne ni dans une carte étroite. */
+const ESPACE_INSECABLE = ' '
 /** Nombre maximal de mois navigables depuis le mois courant (le serveur borne de toute façon l'horizon). */
 const MOIS_NAVIGABLES_MAX = 12
 
@@ -124,7 +126,9 @@ export function formaterHeureAgenda(iso: string, fuseau: string): string {
   }).formatToParts(new Date(iso))
   const heure = Number(parties.find(partie => partie.type === 'hour')?.value ?? 0)
   const minute = parties.find(partie => partie.type === 'minute')?.value ?? '00'
-  return minute === '00' ? `${heure} h` : `${heure} h ${minute}`
+  return minute === '00'
+    ? `${heure}${ESPACE_INSECABLE}h`
+    : `${heure}${ESPACE_INSECABLE}h${ESPACE_INSECABLE}${minute}`
 }
 
 export function formaterDateLongueAgenda(iso: string, fuseau: string): string {

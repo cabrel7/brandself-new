@@ -26,6 +26,10 @@ defineProps<{
 
 const emit = defineEmits<{ clic: [slug: string] }>()
 
+// Identifiant unique par instance : la landing montre ce composant plusieurs fois sur la même page (cadre collant et
+// étapes), et deux `aria-labelledby` vers un même `id` sont une erreur d'accessibilité (audit `duplicate-id-aria`).
+const idTitre = `lien-bio-reseaux-${useId()}`
+
 // Mêmes icônes que `LienPlateforme.vue` (pastilles de la liste) ; une couleur unique, celle de la palette.
 const ICONES: Record<PlateformeCle, string> = {
   whatsapp: 'i-ph-whatsapp-logo',
@@ -72,8 +76,8 @@ function compter(slug: string | null): void {
       </ul>
     </nav>
 
-    <section v-if="reseaux.length > 0" aria-labelledby="lien-bio-reseaux" class="flex flex-col gap-4">
-      <h2 id="lien-bio-reseaux" class="m-0 font-(family-name:--font-titre) text-(length:--fs-24) leading-tight font-bold text-encre">
+    <section v-if="reseaux.length > 0" :aria-labelledby="idTitre" class="flex flex-col gap-4">
+      <h2 :id="idTitre" class="m-0 font-(family-name:--font-titre) text-(length:--fs-24) leading-tight font-bold text-encre">
         Suivez-moi
       </h2>
 

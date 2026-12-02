@@ -85,7 +85,8 @@ function rendreLeFocus(): void {
       <li v-for="ligne in lignes" :key="ligne.numero" class="border-b border-bordure">
         <button
           type="button"
-          class="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-accent-doux active:bg-accent-doux focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent md:px-6"
+          data-focus="interne"
+          class="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-accent-doux active:bg-accent-doux md:px-6"
           :aria-label="ligne.nom"
           :aria-describedby="ligne.enErreur ? `erreur-jour-${ligne.numero}` : undefined"
           @click="ouvrirFeuille(ligne.numero, $event)"
@@ -120,7 +121,8 @@ function rendreLeFocus(): void {
 
     <details class="group">
       <summary
-        class="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 font-semibold text-encre transition-colors hover:bg-accent-doux active:bg-accent-doux focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent md:px-6 [&::-webkit-details-marker]:hidden"
+        data-focus="interne"
+        class="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 font-semibold text-encre transition-colors hover:bg-accent-doux active:bg-accent-doux md:px-6 [&::-webkit-details-marker]:hidden"
       >
         Réglages avancés
         <UIcon

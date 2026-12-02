@@ -216,13 +216,15 @@ onBeforeUnmount(() => {
   color: var(--accent-texte);
 }
 
+.cliche {
+  margin-top: 0.75rem;
+}
+
+/* Petit écran : un seul cadre autour de la vitrine d'exemple (celui de la fenêtre), sans carte blanche englobante,
+   pour que la vitrine garde toute la largeur de l'écran. */
 .cliche-cadre {
   display: flex;
   flex-direction: column;
-  padding: 1.25rem;
-  border: 1px solid var(--bordure);
-  border-radius: var(--rayon-carte);
-  background: var(--champ);
 }
 
 /* ---------- Apparition en cascade (sous 961 px, jamais en mouvement réduit) ---------- */
@@ -250,10 +252,6 @@ onBeforeUnmount(() => {
   .cliche:not(.cliche--vue) :deep(.cadre > *) {
     opacity: 0;
     transform: translateY(1.625rem);
-  }
-
-  .cliche:not(.cliche--vue) :deep(.cadre > .principale) {
-    transform: translateY(1.625rem) scale(0.92);
   }
 
   .cliche.cliche--vue :deep(.cadre > *) {

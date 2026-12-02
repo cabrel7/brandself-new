@@ -18,7 +18,6 @@ const DIMENSIONS: Record<CleImageLanding, { width: number, height: number }> = {
   coach: { width: 1000, height: 1500 },
   photographe: { width: 1000, height: 1450 },
   stethoscope: { width: 1000, height: 667 },
-  vitrinePc: { width: 1800, height: 3304 },
   google: { width: 272, height: 92 },
 }
 

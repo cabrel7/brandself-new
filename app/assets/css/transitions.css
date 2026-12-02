@@ -1,0 +1,74 @@
+/*
+  Mouvement du studio : sobre et rapide. Animations sur `opacity` et `transform` uniquement (aucun
+  changement de mise en page, donc aucun décalage). Sous `prefers-reduced-motion: reduce`, tout est coupé.
+
+  Mécanisme : un nœud inséré dans le DOM joue son animation d'entrée. La page qui s'affiche (racine) et
+  les blocs qui remplacent un état de chargement (enfants directs de la racine de la page) sont donc
+  animés sans code : pas de <Transition> à poser dans chaque page, pas de page retardée par une sortie.
+*/
+
+:root {
+  --duree-transition-rapide: 150ms; /* couleur / opacité d'un élément de menu */
+  --duree-transition-page: 200ms; /* entrée d'une page du studio */
+  --duree-transition-contenu: 160ms; /* contenu qui remplace un chargement */
+  --duree-transition-indicateur: 200ms; /* indicateur de menu actif qui glisse */
+  --courbe-transition: cubic-bezier(0.2, 0.7, 0.2, 1); /* ease-out */
+}
+
+/* Opacité SEULE : un `transform` (même animé) sur la racine d'une page en ferait le bloc contenant de ses éléments
+   `position: fixed` (barre d'enregistrement de studio/profil) : ils sauteraient du bas de l'écran au bas de la page pendant 200 ms. */
+@keyframes studio-page-entree {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes studio-contenu-entree {
+  from {
+    opacity: 0;
+  }
+}
+
+/*
+  La zone de contenu du studio (layouts/studio.vue) enveloppe le slot. Sont exclus : le message de mise à jour
+  et l'invite d'installation, qui sont fixes et ont leur propre apparition.
+*/
+.studio-contenu > :not([data-message-ouvert], [data-pwa-install]) {
+  animation: studio-page-entree var(--duree-transition-page) var(--courbe-transition);
+}
+
+.studio-contenu > :not([data-message-ouvert], [data-pwa-install]) > * {
+  animation: studio-contenu-entree var(--duree-transition-contenu) var(--courbe-transition);
+}
+
+/* Barre du bas (mobile) : la pastille d'entrée active glisse vers le nouvel élément. */
+.nav-bas-pastille {
+  /* Décalage = colonne × (largeur de la colonne + espace de 0,25 rem) ; remontée de 0,125 rem comme l'entrée active. */
+  transform: translate(calc(var(--colonne) * (100% + 0.25rem)), -0.125rem);
+  transition:
+    transform var(--duree-transition-indicateur) var(--courbe-transition),
+    opacity var(--duree-transition-rapide) var(--courbe-transition);
+}
+
+/* Navigation haute (PC) : le trait de l'entrée active glisse et s'ajuste à la largeur de l'entrée. */
+.nav-haut-trait {
+  transition:
+    transform var(--duree-transition-indicateur) var(--courbe-transition),
+    opacity var(--duree-transition-rapide) var(--courbe-transition);
+}
+
+/* Entrées de menu : la couleur change en douceur (survol, activation). */
+.nav-entree {
+  transition: color var(--duree-transition-rapide) var(--courbe-transition);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-contenu > *,
+  .studio-contenu > * > *,
+  .nav-bas-pastille,
+  .nav-haut-trait,
+  .nav-entree {
+    animation: none;
+    transition: none;
+  }
+}

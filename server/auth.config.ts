@@ -14,6 +14,7 @@ import { phoneNumber } from 'better-auth/plugins/phone-number'
 import Redis from 'ioredis'
 import { Pool } from 'pg'
 import { ADMIN_SESSION_DUREE_S, ROLE_PAR_DEFAUT, SUPERADMIN, estHoteAdmin } from '../shared/admin'
+import { jetonsOauthEffaces } from '../shared/auth-jetons'
 import { TEMP_EMAIL_DOMAIN } from '../shared/compte'
 import { env } from '../shared/env'
 import {
@@ -249,6 +250,14 @@ export const optionsAuth: OptionsAuth = {
           return { data: { expiresAt: fin } }
         },
       },
+    },
+    // Minimisation : les jetons OAuth de Google ne sont jamais stockés. Better Auth les écrit à la création du compte lié
+    // (`createAccount`/`linkAccount`) puis à CHAQUE connexion (`updateAccount`, option `updateAccountOnSignIn`) : les deux
+    // écritures passent par ces hooks (better-auth 1.7.18, db/with-hooks.mjs), qui fusionnent `data` dans la ligne écrite.
+    account: {
+      // `async` : le type des hooks Better Auth exige une promesse.
+      create: { before: async () => ({ data: jetonsOauthEffaces() }) },
+      update: { before: async () => ({ data: jetonsOauthEffaces() }) },
     },
     user: {
       create: {

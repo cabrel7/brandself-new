@@ -1,13 +1,28 @@
 <script setup lang="ts">
 // Vitrine d'exemple « services » : montrée dans le cadre collant (grand écran) ET dans chaque étape (petit écran).
+// Reproduction de la partie « Services · à la une » de la vitrine réelle (`ServicesALaUne` + `ServiceCarte`) à la largeur d'un téléphone :
+// mêmes classes, mêmes libellés (types et actions viennent de `#shared/services`). Aucune requête : tout vient de SERVICES_DEMO.
+import { SERVICE_ACTIONS, SERVICE_TYPE_PASTILLES } from '#shared/services'
 import { SERVICES_DEMO } from '~/data/landing'
 
-const TEXTES = { apercu: 'Exemple de vitrine', etiquette: 'Services · à la une', reserver: 'Réserver' } as const
+const TEXTES = {
+  apercu: 'Exemple de vitrine',
+  etiquette: 'Services · exemple',
+  surtitre: 'Services · à la une',
+  titre: 'Ce que je propose',
+} as const
 
-// Affichée à 84 px : version à 2 fois la densité.
-const LARGEUR_MINIATURE_PX = 168
+// Affichée sur 342 px de large : version à 2 fois la densité.
+const LARGEUR_VISUEL_PX = 684
 
-const services = SERVICES_DEMO.map(service => ({ ...service, photo: useImageLanding(service.image, LARGEUR_MINIATURE_PX) }))
+const services = SERVICES_DEMO.map(service => ({
+  ...service,
+  photo: useImageLanding(service.image, LARGEUR_VISUEL_PX),
+  pastille: SERVICE_TYPE_PASTILLES[service.type],
+  action: SERVICE_ACTIONS[service.type].court,
+}))
+
+const libelleTous = `Voir tous les services (${services.length})`
 </script>
 
 <template>
@@ -15,29 +30,68 @@ const services = SERVICES_DEMO.map(service => ({ ...service, photo: useImageLand
     <p class="etiquette" style="--k: 0">
       {{ TEXTES.etiquette }}
     </p>
-    <article v-for="(service, i) in services" :key="service.titre" class="service" :style="{ '--k': i + 1 }">
-      <NuxtImg
-        class="miniature"
-        :src="service.photo.src"
-        :alt="service.photo.alt"
-        :width="service.photo.width"
-        :height="service.photo.height"
-        format="webp"
-        loading="lazy"
-      />
-      <div class="corps">
-        <p class="nom">
-          {{ service.titre }}
-        </p>
-        <p class="description">
-          {{ service.description }}
-        </p>
-        <p class="meta">
-          {{ service.meta }}
-        </p>
+    <MarketingCadreTelephone style="--k: 1">
+      <div class="flex w-full flex-col gap-6 px-6 py-12">
+        <div class="flex flex-col gap-2">
+          <p class="m-0 text-(length:--fs-14) font-semibold tracking-widest text-accent-texte uppercase">
+            {{ TEXTES.surtitre }}
+          </p>
+          <p class="m-0 font-(family-name:--font-titre) text-(length:--fs-32) leading-tight font-bold">
+            {{ TEXTES.titre }}
+          </p>
+        </div>
+
+        <!-- Rangée de cartes : la deuxième dépasse, comme sur la vitrine (défilement horizontal). -->
+        <div class="-mx-6 -mt-2 overflow-hidden px-6 py-2">
+          <ul class="m-0 flex list-none gap-4 p-0">
+            <li v-for="service in services" :key="service.titre" class="w-[85%] shrink-0">
+              <article class="relative flex h-full flex-col overflow-hidden rounded-(--rayon-carte) border border-bordure bg-surface">
+                <div class="relative">
+                  <div class="relative h-52 w-full overflow-hidden bg-accent-doux">
+                    <NuxtImg
+                      :src="service.photo.src"
+                      :alt="service.photo.alt"
+                      :width="service.photo.width"
+                      :height="service.photo.height"
+                      format="webp"
+                      loading="lazy"
+                      class="size-full object-cover"
+                    />
+                  </div>
+                  <span class="absolute top-4 left-4 rounded-full bg-champ px-3 py-1 text-(length:--fs-14) font-medium text-encre">
+                    {{ service.pastille }}
+                  </span>
+                </div>
+                <div class="flex flex-1 flex-col gap-3 p-6">
+                  <p class="m-0 font-(family-name:--font-titre) text-(length:--fs-24) leading-tight font-bold">
+                    {{ service.titre }}
+                  </p>
+                  <p class="m-0 line-clamp-2 text-texte-secondaire">
+                    {{ service.description }}
+                  </p>
+                  <p class="m-0 flex items-center gap-2 text-(length:--fs-14) text-texte-secondaire">
+                    <UIcon name="i-ph-clock" class="size-4 shrink-0" aria-hidden="true" />
+                    {{ service.duree }}
+                  </p>
+                  <div class="mt-auto flex items-center justify-between gap-4 border-t border-bordure pt-4">
+                    <p class="m-0 font-semibold">
+                      {{ service.prix }}
+                    </p>
+                    <UButton size="lg" class="relative shrink-0">
+                      {{ service.action }}
+                    </UButton>
+                  </div>
+                </div>
+              </article>
+            </li>
+          </ul>
+        </div>
+
+        <UButton variant="outline" block>
+          {{ libelleTous }}
+        </UButton>
       </div>
-      <span class="reserver">{{ TEXTES.reserver }}</span>
-    </article>
+    </MarketingCadreTelephone>
   </div>
 </template>
 
@@ -57,74 +111,5 @@ const services = SERVICES_DEMO.map(service => ({ ...service, photo: useImageLand
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--accent-texte);
-}
-
-.service {
-  display: grid;
-  grid-template-columns: 4rem minmax(0, 1fr);
-  gap: 0.875rem;
-  align-items: center;
-  padding: 0.6875rem;
-  border: 1px solid var(--bordure);
-  border-radius: var(--rayon);
-  background: var(--fond);
-}
-
-.miniature {
-  width: 4rem;
-  height: 4rem;
-  border-radius: var(--rayon-interne);
-  object-fit: cover;
-}
-
-.nom {
-  margin: 0;
-  font-family: var(--font-titre);
-  font-size: var(--fs-20);
-  font-weight: 500;
-  line-height: 1.2;
-}
-
-.description {
-  margin: 0.1875rem 0 0.3125rem;
-  font-size: var(--fs-14);
-  line-height: 1.4;
-  color: var(--texte-secondaire);
-}
-
-.meta {
-  margin: 0;
-  font-size: var(--fs-14);
-  font-weight: 600;
-  color: var(--accent-texte);
-}
-
-.reserver {
-  grid-column: 1 / -1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--cible-tactile);
-  padding: 0 1rem;
-  border-radius: var(--rayon-interne);
-  background: var(--accent);
-  color: var(--sur-accent);
-  font-size: var(--fs-14);
-  font-weight: 600;
-}
-
-@media (min-width: 32.5rem) {
-  .service {
-    grid-template-columns: 5.25rem minmax(0, 1fr) auto;
-  }
-
-  .miniature {
-    width: 5.25rem;
-    height: 5.25rem;
-  }
-
-  .reserver {
-    grid-column: auto;
-  }
 }
 </style>
