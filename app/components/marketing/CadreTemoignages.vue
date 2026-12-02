@@ -1,8 +1,18 @@
 <script setup lang="ts">
 // Vitrine d'exemple « témoignages » : montrée dans le cadre collant (grand écran) ET dans chaque étape (petit écran).
+// Reproduction de la partie « Témoignages · À la une » de la vitrine réelle (`TemoignageALaUne`, autres avis déployés) à la largeur
+// d'un téléphone. Les tailles utilisent les jetons de la feuille de style (la vitrine réelle cite des jetons non déclarés : voir le rapport).
 import { TEMOIGNAGES_DEMO } from '~/data/landing'
 
-const TEXTES = { apercu: 'Exemple de vitrine', etiquette: 'Témoignages · à la une', exemples: 'Exemples fictifs, pour la démonstration.' } as const
+const TEXTES = {
+  apercu: 'Exemple de vitrine',
+  etiquette: 'Témoignages · exemples fictifs',
+  surtitre: 'Témoignages',
+  titre: 'À la une',
+  autres: `Lire d’autres avis (${TEMOIGNAGES_DEMO.length - 1})`,
+} as const
+
+const [aLaUne, ...autres] = TEMOIGNAGES_DEMO
 </script>
 
 <template>
@@ -10,29 +20,46 @@ const TEXTES = { apercu: 'Exemple de vitrine', etiquette: 'Témoignages · à la
     <p class="etiquette" style="--k: 0">
       {{ TEXTES.etiquette }}
     </p>
-    <figure
-      v-for="(temoignage, i) in TEMOIGNAGES_DEMO"
-      :key="temoignage.nom"
-      class="temoignage"
-      :class="{ 'temoignage--vedette': i === 0 }"
-      :style="{ '--k': i + 1 }"
-    >
-      <blockquote class="citation">
-        {{ temoignage.citation }}
-      </blockquote>
-      <figcaption class="auteur">
-        <span class="initiale" aria-hidden="true">{{ temoignage.initiale }}</span>
-        <span>
-          <strong class="nom">{{ temoignage.nom }}</strong>
-          <template v-if="i === 0"><br></template>
-          <template v-else> · </template>
-          {{ temoignage.contexte }}
+    <MarketingCadreTelephone style="--k: 1">
+      <div v-if="aLaUne" class="flex w-full flex-col gap-6 px-6 py-12">
+        <div class="flex flex-col gap-2">
+          <p class="m-0 text-(length:--fs-14) font-semibold tracking-widest text-accent-texte uppercase">
+            {{ TEXTES.surtitre }}
+          </p>
+          <p class="m-0 font-(family-name:--font-titre) text-(length:--fs-32) leading-tight font-bold">
+            {{ TEXTES.titre }}
+          </p>
+        </div>
+        <article class="flex flex-col gap-2">
+          <blockquote class="m-0 font-(family-name:--font-titre) text-(length:--fs-24) leading-snug font-bold text-encre italic">
+            « {{ aLaUne.citation }} »
+          </blockquote>
+          <p class="m-0 mt-2 font-(family-name:--font-titre) text-(length:--fs-20) font-bold text-encre">
+            {{ aLaUne.nom }}
+          </p>
+          <p class="m-0 text-(length:--fs-14) text-texte-secondaire">
+            {{ aLaUne.contexte }}
+          </p>
+        </article>
+        <span class="inline-flex min-h-(--cible-tactile) items-center gap-1 self-start font-semibold text-accent-texte">
+          {{ TEXTES.autres }}
+          <UIcon name="i-ph-caret-down" class="size-4" aria-hidden="true" />
         </span>
-      </figcaption>
-    </figure>
-    <p class="exemple" :style="{ '--k': TEMOIGNAGES_DEMO.length + 1 }">
-      {{ TEXTES.exemples }}
-    </p>
+        <div class="grid gap-4">
+          <div v-for="avis in autres" :key="avis.nom" class="rounded-(--rayon-carte) border border-bordure bg-surface p-4">
+            <p class="m-0 text-(length:--fs-16) leading-relaxed text-encre italic">
+              « {{ avis.citation }} »
+            </p>
+            <p class="m-0 mt-2 font-(family-name:--font-titre) text-(length:--fs-16) font-bold text-encre">
+              {{ avis.nom }}
+            </p>
+            <p class="m-0 text-(length:--fs-14) text-texte-secondaire">
+              {{ avis.contexte }}
+            </p>
+          </div>
+        </div>
+      </div>
+    </MarketingCadreTelephone>
   </div>
 </template>
 
@@ -52,65 +79,5 @@ const TEXTES = { apercu: 'Exemple de vitrine', etiquette: 'Témoignages · à la
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--accent-texte);
-}
-
-.temoignage {
-  display: grid;
-  gap: 0.625rem;
-  margin: 0;
-  padding: 1rem 1.375rem;
-  border-radius: var(--rayon-carte);
-  background: var(--surface);
-}
-
-.temoignage--vedette {
-  gap: 1.125rem;
-  padding: 1.25rem 1.5rem;
-  background: var(--accent-doux);
-}
-
-/* Une citation n'est pas un titre : l'italique y reste permis. */
-.citation {
-  margin: 0;
-  font-family: var(--font-titre);
-  font-style: italic;
-  font-size: var(--fs-16);
-  line-height: 1.3;
-}
-
-.temoignage--vedette .citation {
-  font-size: var(--fs-20);
-}
-
-.auteur {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  font-size: var(--fs-14);
-  line-height: 1.35;
-  color: var(--texte-secondaire);
-}
-
-.nom {
-  color: var(--encre);
-}
-
-.initiale {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--sur-accent);
-  font-family: var(--font-titre);
-  font-size: var(--fs-20);
-}
-
-.exemple {
-  margin: 0;
-  font-size: var(--fs-14);
-  color: var(--texte-secondaire);
 }
 </style>

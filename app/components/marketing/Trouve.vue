@@ -82,7 +82,6 @@ const DEPART_CURSEUR = { droite: 140, bas: 60 } as const
 const ARRIVEE_CURSEUR = { partLargeur: 0.35, largeurMax: 220, decalageY: 38 } as const
 
 const logoGoogle = useImageLanding('google')
-const capture = useImageLanding('vitrinePc', 1200)
 
 const mouvement = usePreferredReducedMotion()
 const reduit = computed(() => mouvement.value === 'reduce')
@@ -224,15 +223,17 @@ watch(reduit, (valeur) => {
   if (valeur) repos()
 })
 
-// Distance de défilement de la capture de la vitrine : hauteur de l'image moins celle de la fenêtre.
+// Distance de défilement de la vitrine : hauteur de la vitrine moins celle de la fenêtre (recalculée si l'une des deux change).
+const defile = useTemplateRef<HTMLElement>('refDefile')
+
 function mesurerDefilement() {
-  const image = corps.value?.querySelector<HTMLImageElement>('.capture')
+  const vitrine = defile.value
   const zone = corps.value
-  if (!image || !zone) return
-  distanceDefilement.value = Math.max(0, image.clientHeight - zone.clientHeight)
+  if (!vitrine || !zone) return
+  distanceDefilement.value = Math.max(0, vitrine.offsetHeight - zone.clientHeight)
 }
 
-useResizeObserver(corps, mesurerDefilement)
+useResizeObserver([corps, defile], mesurerDefilement)
 
 onMounted(() => {
   monte.value = true
@@ -339,16 +340,9 @@ onBeforeUnmount(arreter)
           </div>
 
           <div class="scene scene-vitrine" :class="{ 'scene--visible': scene === 'vitrine' }" aria-hidden="true">
-            <NuxtImg
-              class="capture"
-              :src="capture.src"
-              alt=""
-              :width="capture.width"
-              :height="capture.height"
-              format="webp"
-              loading="lazy"
-              @load="mesurerDefilement"
-            />
+            <div ref="refDefile" class="defile">
+              <MarketingCadreVitrineGoogle />
+            </div>
           </div>
 
           <span
@@ -518,7 +512,7 @@ onBeforeUnmount(arreter)
 
 .corps {
   position: relative;
-  height: 25rem;
+  height: 30rem;
   overflow: hidden;
   background: var(--mock-page);
 }
@@ -541,10 +535,12 @@ onBeforeUnmount(arreter)
 }
 
 .scene-accueil {
-  display: grid;
-  place-content: center;
-  justify-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   gap: 1.75rem;
+  padding-inline: 0.75rem;
 }
 
 .logo-grand {
@@ -556,8 +552,11 @@ onBeforeUnmount(arreter)
   display: flex;
   align-items: center;
   gap: 0.875rem;
-  width: min(35rem, 86%);
-  padding: 0.8125rem 1.25rem;
+  /* Champ de l'accueil Google : 584 px au plus (36,5 rem), il prend toute la largeur disponible dans un cadre étroit. */
+  width: 100%;
+  max-width: 36.5rem;
+  min-height: 2.875rem;
+  padding: 0.5rem 1.25rem;
   border: 1px solid var(--mock-bordure-champ);
   border-radius: 99px;
   background: var(--mock-page);
@@ -597,27 +596,30 @@ onBeforeUnmount(arreter)
 }
 
 .scene-resultats {
-  padding: 1rem 1rem 0;
+  padding: 1rem 0.75rem 0;
   overflow: hidden;
 }
 
 .haut {
   display: flex;
   align-items: center;
-  gap: 1.625rem;
+  gap: 0.75rem;
 }
 
 .logo-petit {
   flex: none;
-  width: 4rem;
+  width: 3.5rem;
   height: auto;
 }
 
+/* Champ de la page de résultats : il occupe tout l'espace restant à côté du logo, jusqu'à 690 px (43,125 rem), 44 px de haut. */
 .champ-recherche--compact {
-  width: min(36.25rem, 100%);
-  padding: 0.625rem 1.125rem;
-  border-color: var(--mock-bordure-champ);
-  box-shadow: none;
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  max-width: 43.125rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
 }
 
 .filtres {
@@ -736,13 +738,11 @@ onBeforeUnmount(arreter)
   background: var(--mock-page);
 }
 
-.capture {
-  display: block;
+.defile {
   width: 100%;
-  height: auto;
 }
 
-.scene-vitrine.scene--visible .capture {
+.scene-vitrine.scene--visible .defile {
   animation: derive 16s ease-in-out 600ms infinite alternate;
 }
 
@@ -817,7 +817,19 @@ onBeforeUnmount(arreter)
   }
 
   .corps {
-    height: 27.5rem;
+    height: 32rem;
+  }
+
+  .scene-resultats {
+    padding-inline: 1rem;
+  }
+
+  .haut {
+    gap: 1.625rem;
+  }
+
+  .logo-petit {
+    width: 4rem;
   }
 
   .logo-grand {
@@ -854,7 +866,7 @@ onBeforeUnmount(arreter)
 
 @media (prefers-reduced-motion: reduce) {
   .requete::after,
-  .scene-vitrine.scene--visible .capture {
+  .scene-vitrine.scene--visible .defile {
     animation: none;
   }
 }

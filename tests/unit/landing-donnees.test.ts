@@ -85,9 +85,9 @@ describe('références d’images des données', () => {
     for (const service of SERVICES_DEMO) expect(cles.has(service.image)).toBe(true)
   })
 
-  it('should reference 3 existing IMAGES keys for the demo realisation', () => {
-    expect(REALISATION_DEMO.images).toHaveLength(3)
-    for (const cle of REALISATION_DEMO.images) expect(cles.has(cle)).toBe(true)
+  it('should reference an existing IMAGES key for the demo realisation and for the demo bio page', () => {
+    expect(cles.has(REALISATION_DEMO.image)).toBe(true)
+    expect(cles.has(LIEN_BIO_DEMO.image)).toBe(true)
   })
 
   it('should reference an existing IMAGES key for each trade', () => {
@@ -134,12 +134,16 @@ describe('ancres', () => {
     }
   })
 
-  it('should point every demo bio link to an existing id', () => {
-    for (const lien of LIEN_BIO_DEMO.liens) expect(ids).toContain(lien.ancre.slice(1))
-  })
-
-  it('should have exactly one main bio link', () => {
-    expect(LIEN_BIO_DEMO.liens.filter(l => 'principal' in l && l.principal)).toHaveLength(1)
+  it('should give the demo bio page a booking label, quick actions, a services link and networks, all with Phosphor icons', () => {
+    expect(LIEN_BIO_DEMO.reserver.trim()).not.toBe('')
+    expect(LIEN_BIO_DEMO.services.trim()).not.toBe('')
+    expect(LIEN_BIO_DEMO.actions.length).toBeGreaterThan(0)
+    expect(LIEN_BIO_DEMO.actions.length).toBeLessThanOrEqual(4)
+    expect(LIEN_BIO_DEMO.reseaux.length).toBeGreaterThan(0)
+    for (const element of [...LIEN_BIO_DEMO.actions, ...LIEN_BIO_DEMO.reseaux]) {
+      expect(element.libelle.trim()).not.toBe('')
+      expect(element.icone.startsWith('i-ph-')).toBe(true)
+    }
   })
 
   it('should point every hash link written in the components to an existing id', () => {
@@ -219,13 +223,11 @@ describe('SERVICES_DEMO', () => {
 })
 
 describe('autres données', () => {
-  it('should provide a non-empty initial, name and quote for every testimonial, with an uppercase initial taken from the name', () => {
+  it('should provide a non-empty name, context and quote for every testimonial', () => {
     for (const t of TEMOIGNAGES_DEMO) {
       expect(t.citation.trim()).not.toBe('')
       expect(t.nom.trim()).not.toBe('')
-      expect(t.initiale).toHaveLength(1)
-      expect(t.initiale).toBe(t.initiale.toUpperCase())
-      expect(t.nom).toContain(t.initiale)
+      expect(t.contexte.trim()).not.toBe('')
     }
   })
 

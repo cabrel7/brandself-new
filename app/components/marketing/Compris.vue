@@ -252,10 +252,6 @@ onBeforeUnmount(() => {
     transform: translateY(1.625rem);
   }
 
-  .cliche:not(.cliche--vue) :deep(.cadre > .principale) {
-    transform: translateY(1.625rem) scale(0.92);
-  }
-
   .cliche.cliche--vue :deep(.cadre > *) {
     opacity: 1;
     transform: none;
