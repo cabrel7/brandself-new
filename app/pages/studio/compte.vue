@@ -9,8 +9,10 @@ const {
   moi, enChargement, enErreur, refresh, enregistrement, mettreAJour,
   erreurInformations, confirmationInformations, erreurEmails, confirmationEmails,
 } = useMoi()
-const { installer: installerApplication, dejaInstalle: dejaInstalleApp, appareil: appareilApp } = usePwaInstall()
-const { enregistrerEvenement: enregistrerEvenementStats } = usePwaStats()
+const {
+  dejaInstalle: dejaInstalleApp, instructions: instructionsApp, enCours: installationEnCours,
+  instructionsOuvertes, panneauPilote, demanderInstallation,
+} = usePwaInstall()
 const preferences = usePreferencesEmail(moi, mettreAJour)
 const appareils = useAppareils()
 const deconnexion = useDeconnexion()
@@ -43,6 +45,7 @@ async function enregistrerFuseau(valeur: string): Promise<void> {
 // Appareils connectés
 const appareilsOuverts = ref(false)
 const idListeAppareils = useId()
+const idInstructionsApp = useId()
 
 // Suppression du compte : confirmation sur place, sans fenêtre.
 const suppressionOuverte = ref(false)
@@ -53,12 +56,6 @@ function annulerSuppression(): void {
   suppressionOuverte.value = false
   saisie.value = ''
   suppression.erreur.value = ''
-}
-
-async function installerCompteApp(): Promise<void> {
-  if (await installerApplication() === 'acceptee') {
-    await enregistrerEvenementStats('installee', 'studio', appareilApp)
-  }
 }
 </script>
 
@@ -183,10 +180,16 @@ async function installerCompteApp(): Promise<void> {
               label="Installer"
               variant="outline"
               size="lg"
-              :loading="enregistrement"
-              @click="installerCompteApp"
+              :loading="installationEnCours"
+              :aria-expanded="panneauPilote ? instructionsOuvertes : undefined"
+              :aria-controls="panneauPilote && instructionsOuvertes ? idInstructionsApp : undefined"
+              @click="demanderInstallation"
             />
             <UIcon v-else name="i-ph-check" class="size-5 shrink-0 text-accent-texte" aria-hidden="true" />
+          </div>
+          <!-- Sans invite native : les étapes s'affichent ici, sous la ligne (le bouton garde le focus et annonce aria-expanded). -->
+          <div v-if="!dejaInstalleApp && instructionsOuvertes" :id="idInstructionsApp" class="border-t border-bordure py-4" role="status" data-message-ouvert data-testid="install-instructions">
+            <InstallInstructions :instructions="instructionsApp" />
           </div>
           <NuxtLink
             to="/studio/assistants"

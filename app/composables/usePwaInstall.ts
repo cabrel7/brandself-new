@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   CLE_STOCKAGE_INSTALLATION,
@@ -9,12 +9,15 @@ import {
   avecVisite,
   cheminAutorise,
   cheminPwa,
+  detecterPlateformeInstallation,
+  instructionsInstallation,
+  installationManuelleIos,
   lireEtat,
   origineDuChemin,
   peutAfficher,
   typeAppareil,
 } from '../utils/pwa-install'
-import type { ContexteAffichage, EtatInstallation, TypeAppareil } from '../utils/pwa-install'
+import type { ContexteAffichage, EtatInstallation, PlateformeInstallation, TypeAppareil } from '../utils/pwa-install'
 
 // S15 : fenêtre d'installation PWA du studio. Règles dans app/utils/pwa-install.ts :
 // jamais à la 1re visite, jamais pendant une saisie ni si un autre message est ouvert,
@@ -43,10 +46,9 @@ function isClient(): boolean {
   return typeof window !== 'undefined' && typeof document !== 'undefined'
 }
 
-function isIosSafari(): boolean {
-  if (!isClient()) return false
-  const ua = window.navigator.userAgent
-  return /iPad|iPhone|iPod/.test(ua) && !/CriOS|FxiOS|Chrome/.test(ua) && /Safari/.test(ua)
+function plateformeCourante(): PlateformeInstallation {
+  if (!isClient()) return detecterPlateformeInstallation('')
+  return detecterPlateformeInstallation(window.navigator.userAgent, window.navigator.maxTouchPoints)
 }
 
 function isStandalone(): boolean {
@@ -97,10 +99,23 @@ function messageOuvert(): boolean {
 // Événement natif (Chrome/Edge) : un seul écouteur pour toute l'application.
 let evenementInstallation: BeforeInstallPromptEvent | null = null
 const evenementRecu = ref(false)
+/** Vrai tant qu'un événement natif est en réserve (repasse à faux une fois l'invite ouverte). */
+const installationNativeDisponible = ref(false)
+/** Application déjà installée ou ouverte en mode application : réactif (installation acceptée, `appinstalled`, changement de mode). */
+const dejaInstalle = ref(isStandalone())
+/** Le panneau d'instructions de la page Compte est ouvert : la feuille automatique s'efface (un seul message à la fois). */
+const panneauInstructionsOuvert = ref(false)
 if (isClient()) {
+  window.addEventListener('appinstalled', () => {
+    dejaInstalle.value = true
+  })
+  window.matchMedia('(display-mode: standalone)').addEventListener('change', (event) => {
+    dejaInstalle.value = event.matches
+  })
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault()
     evenementInstallation = event as BeforeInstallPromptEvent
+    installationNativeDisponible.value = true
     evenementRecu.value = true
   })
 }
@@ -112,6 +127,7 @@ async function lancerInstallation(): Promise<ResultatInstallation> {
   const evenement = evenementInstallation
   if (!evenement) return 'indisponible'
   evenementInstallation = null
+  installationNativeDisponible.value = false
   try {
     await evenement.prompt()
     const { outcome } = await evenement.userChoice
@@ -122,12 +138,51 @@ async function lancerInstallation(): Promise<ResultatInstallation> {
   }
 }
 
-/** Accès simple à l'installation (page Compte) : aucune fenêtre, aucun minuteur. */
+/**
+ * Installation à la demande (page Compte) : aucune fenêtre, aucun minuteur. Ne reste jamais muette :
+ * invite native si le navigateur l'a proposée, sinon instructions adaptées à l'appareil, affichées en ligne.
+ */
 export function usePwaInstall() {
   enregistrerServiceWorker()
-  const dejaInstalle = isStandalone()
+  const { enregistrerEvenement } = usePwaStats()
   const appareil: TypeAppareil = isClient() ? typeAppareil(window.navigator.userAgent) : 'inconnu'
-  return { dejaInstalle, appareil, installer: lancerInstallation }
+  const plateforme = plateformeCourante()
+  const instructions = instructionsInstallation(plateforme)
+
+  const enCours = ref(false)
+  const instructionsOuvertes = ref(false)
+  /** Quand l'invite native est disponible, le bouton la lance : il n'ouvre alors aucun panneau (pas d'aria-expanded). */
+  const panneauPilote = computed(() => !installationNativeDisponible.value)
+
+  async function demanderInstallation(): Promise<void> {
+    if (enCours.value) return
+    if (!installationNativeDisponible.value) {
+      instructionsOuvertes.value = !instructionsOuvertes.value
+      return
+    }
+    enCours.value = true
+    try {
+      const resultat = await lancerInstallation()
+      if (resultat === 'acceptee') {
+        dejaInstalle.value = true
+        void enregistrerEvenement('installee', 'studio', appareil)
+      }
+      // L'invite native a échoué : on ne laisse pas l'utilisateur sans réponse.
+      else if (resultat === 'indisponible') instructionsOuvertes.value = true
+    }
+    finally {
+      enCours.value = false
+    }
+  }
+
+  watch(instructionsOuvertes, (ouvert) => {
+    panneauInstructionsOuvert.value = ouvert
+  })
+  onBeforeUnmount(() => {
+    panneauInstructionsOuvert.value = false
+  })
+
+  return { dejaInstalle, appareil, plateforme, instructions, enCours, instructionsOuvertes, panneauPilote, demanderInstallation }
 }
 
 /** Fenêtre d'installation affichée selon les règles S15 (montée une seule fois, dans app.vue). */
@@ -137,7 +192,8 @@ export function useInstallPrompt() {
   const { enregistrerEvenement } = usePwaStats()
 
   const visible = ref(false)
-  const iosSafari = ref(false)
+  const manuelIos = ref(false)
+  const plateforme = ref<PlateformeInstallation>(detecterPlateformeInstallation(''))
   const appareil = ref<TypeAppareil>('inconnu')
 
   let minuterie: ReturnType<typeof setTimeout> | null = null
@@ -148,8 +204,8 @@ export function useInstallPrompt() {
     return {
       chemin: route.path,
       maintenant: Date.now(),
-      dejaInstalle: isStandalone(),
-      installable: iosSafari.value || evenementInstallation !== null,
+      dejaInstalle: dejaInstalle.value,
+      installable: manuelIos.value || evenementInstallation !== null,
       saisieEnCours: saisieEnCours(),
       messageOuvert: messageOuvert(),
       dejaProposeSession,
@@ -223,15 +279,26 @@ export function useInstallPrompt() {
   }
 
   onMounted(() => {
-    iosSafari.value = isIosSafari()
+    plateforme.value = plateformeCourante()
+    manuelIos.value = installationManuelleIos(plateforme.value)
     appareil.value = typeAppareil(window.navigator.userAgent)
-    if (isStandalone()) return
+    if (dejaInstalle.value) return
     if (premiereLectureDeSession()) ecrireEtatStocke(avecVisite(lireEtatStocke()))
     document.addEventListener('keydown', surTouche)
     watch(() => route.path, (chemin) => {
       if (visible.value && !cheminAutorise(chemin)) fermerFenetre()
       else if (!visible.value) planifier()
     }, { immediate: true })
+    watch(panneauInstructionsOuvert, (ouvert) => {
+      // Fermeture sans effet sur les règles : ni « plus tard » ni refus.
+      if (ouvert && visible.value) fermerFenetre()
+    })
+    watch(dejaInstalle, (installee) => {
+      if (installee) {
+        annulerMinuterie()
+        fermerFenetre()
+      }
+    })
     watch(evenementRecu, () => {
       if (!visible.value) planifier()
     })
@@ -242,7 +309,7 @@ export function useInstallPrompt() {
     if (isClient()) document.removeEventListener('keydown', surTouche)
   })
 
-  return { visible, iosSafari, appareil, plusTard, refuser, installer }
+  return { visible, manuelIos, plateforme, appareil, plusTard, refuser, installer }
 }
 
 // Enregistrement du service worker (côté client uniquement, une seule fois, au premier usage d'un composable

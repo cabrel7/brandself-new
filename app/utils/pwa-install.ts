@@ -132,3 +132,176 @@ const LIBELLES_APPAREIL_INSTALLATION: Record<TypeAppareil, string> = {
 export function libelleAppareilInstallation(appareil: TypeAppareil): string {
   return LIBELLES_APPAREIL_INSTALLATION[appareil]
 }
+
+// ── Plateforme et instructions d'installation ────────────────────────────────────────────────
+// Sur iOS aucun navigateur n'expose de bouton d'installation : l'utilisateur passe par « Partager » puis
+// « Sur l'écran d'accueil ». Safari le permet depuis toujours, Chrome/Firefox/Edge depuis iOS 16.4.
+
+export type FamillePlateforme = 'ios' | 'android' | 'ordinateur' | 'inconnu'
+export type NavigateurInstallation = 'safari' | 'chrome' | 'firefox' | 'edge' | 'autre'
+
+export interface PlateformeInstallation {
+  famille: FamillePlateforme
+  navigateur: NavigateurInstallation
+  /** iPad ou iPadOS en mode « ordinateur » (Safari s'y déclare Macintosh). */
+  tablette: boolean
+  /** Version d'iOS lue dans le user-agent, ou null si elle n'y figure pas (iPadOS en mode ordinateur). */
+  versionIos: { majeure: number; mineure: number } | null
+  /** Navigateur intégré à une autre application (Instagram, Facebook, LinkedIn…) : aucune installation possible. */
+  vueIntegree: boolean
+}
+
+/** Marqueurs de user-agent des navigateurs intégrés aux applications les plus courantes. */
+const MARQUEURS_VUE_INTEGREE = /Instagram|FBAN|FBAV|FB_IAB|LinkedInApp|Snapchat|musical_ly|BytedanceWebview|TikTok|Twitter|MicroMessenger/
+
+function detecterNavigateur(ua: string): NavigateurInstallation {
+  if (/EdgiOS|EdgA|Edg\//.test(ua)) return 'edge'
+  if (/FxiOS|Firefox/.test(ua)) return 'firefox'
+  if (/OPR\/|OPT\/|SamsungBrowser|UCBrowser|DuckDuckGo/.test(ua)) return 'autre'
+  if (/CriOS|Chrome\//.test(ua)) return 'chrome'
+  if (/Safari\//.test(ua)) return 'safari'
+  return 'autre'
+}
+
+function lireVersionIos(ua: string): PlateformeInstallation['versionIos'] {
+  const trouve = /OS (\d+)_(\d+)/.exec(ua)
+  if (!trouve) return null
+  return { majeure: Number(trouve[1]), mineure: Number(trouve[2]) }
+}
+
+/**
+ * Navigateur intégré à une application : marqueur connu, WebView Android (`; wv)`), ou iOS sans `Safari/` ni
+ * marqueur de navigateur tiers (WKWebView de Gmail, Slack, Reddit… : seuls les vrais navigateurs déclarent Safari/).
+ */
+function estVueIntegree(ua: string, ios: boolean): boolean {
+  if (MARQUEURS_VUE_INTEGREE.test(ua) || /; wv\)/.test(ua)) return true
+  return ios && !/Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua)
+}
+
+/** Détection pure (user-agent + nombre de points tactiles) : testable hors navigateur. */
+export function detecterPlateformeInstallation(userAgent: string, maxTouchPoints = 0): PlateformeInstallation {
+  const ua = userAgent ?? ''
+  const iPadOsBureau = /Macintosh/.test(ua) && maxTouchPoints > 1
+  const ios = /iPhone|iPad|iPod/.test(ua) || iPadOsBureau
+  const famille: FamillePlateforme = !ua
+    ? 'inconnu'
+    : ios ? 'ios' : /Android/.test(ua) ? 'android' : /Windows|Macintosh|X11|CrOS|Linux/.test(ua) ? 'ordinateur' : 'inconnu'
+  return {
+    famille,
+    navigateur: ua ? detecterNavigateur(ua) : 'autre',
+    tablette: /iPad/.test(ua) || iPadOsBureau,
+    versionIos: ios ? lireVersionIos(ua) : null,
+    vueIntegree: ua !== '' && estVueIntegree(ua, ios),
+  }
+}
+
+/** iOS avant 16.4 : seuls les navigateurs tiers n'ont pas encore « Sur l'écran d'accueil ». Version inconnue = on suppose récent. */
+function navigateurIosTropAncien(p: PlateformeInstallation): boolean {
+  if (p.navigateur === 'safari' || !p.versionIos) return false
+  const { majeure, mineure } = p.versionIos
+  return majeure < 16 || (majeure === 16 && mineure < 4)
+}
+
+/** iOS où « Partager > Sur l'écran d'accueil » est disponible dans ce navigateur : l'invite automatique peut s'y afficher. */
+export function installationManuelleIos(p: PlateformeInstallation): boolean {
+  return p.famille === 'ios' && !p.vueIntegree && !navigateurIosTropAncien(p)
+}
+
+export interface EtapeInstallation {
+  texte: string
+  /** Icône Phosphor. */
+  icone: string
+}
+
+export interface InstructionsInstallation {
+  /** Étapes numérotées ; vide quand l'installation n'est pas possible dans ce navigateur. */
+  etapes: EtapeInstallation[]
+  /** Précision honnête affichée sous les étapes (ou seule quand il n'y a aucune étape). */
+  remarque: string | null
+}
+
+const ICONE_PARTAGER = 'i-ph-upload-simple'
+const ICONE_ECRAN_ACCUEIL = 'i-ph-square-plus'
+const ICONE_CONFIRMER = 'i-ph-check'
+const ICONE_MENU = 'i-ph-dots-three-vertical'
+
+function etapesIos(p: PlateformeInstallation): EtapeInstallation[] {
+  let partager: string
+  if (p.navigateur === 'safari') {
+    partager = p.tablette
+      ? 'Touchez Partager (ou le menu « … »), en haut de l’écran'
+      : 'Touchez Partager (ou le menu « … »), en bas de l’écran'
+  }
+  else {
+    partager = 'Touchez le bouton Partager, près de la barre d’adresse ou dans le menu « … »'
+  }
+  return [
+    { texte: partager, icone: ICONE_PARTAGER },
+    { texte: 'Faites défiler, puis touchez « Sur l’écran d’accueil » (ou « Ajouter à l’écran d’accueil »)', icone: ICONE_ECRAN_ACCUEIL },
+    { texte: 'Touchez « Ajouter »', icone: ICONE_CONFIRMER },
+  ]
+}
+
+/** Instructions d'installation manuelle adaptées à l'appareil et au navigateur, sans promesse que le navigateur ne tient pas. */
+export function instructionsInstallation(p: PlateformeInstallation): InstructionsInstallation {
+  if (p.vueIntegree) {
+    const cible = p.famille === 'ios' ? 'Safari' : 'Chrome'
+    return {
+      etapes: [],
+      remarque: `Cette page s’ouvre dans le navigateur d’une autre application, qui ne permet pas l’installation. Ouvrez cette page dans ${cible}, puis réessayez.`,
+    }
+  }
+  if (p.famille === 'ios') {
+    if (navigateurIosTropAncien(p)) {
+      return {
+        etapes: [],
+        remarque: 'Ce navigateur ne permet pas l’installation sur votre version d’iOS. Ouvrez cette page dans Safari, puis réessayez.',
+      }
+    }
+    return {
+      etapes: etapesIos(p),
+      remarque: p.navigateur === 'safari' ? null : 'Avec ce navigateur, l’installation demande iOS 16.4 ou plus récent. Sinon, ouvrez cette page dans Safari.',
+    }
+  }
+  if (p.famille === 'android') {
+    return {
+      etapes: [
+        { texte: p.navigateur === 'chrome' ? 'Ouvrez le menu « ⋮ » du navigateur' : 'Ouvrez le menu du navigateur', icone: ICONE_MENU },
+        { texte: 'Touchez « Installer l’application » ou « Ajouter à l’écran d’accueil »', icone: ICONE_ECRAN_ACCUEIL },
+        { texte: 'Confirmez', icone: ICONE_CONFIRMER },
+      ],
+      remarque: null,
+    }
+  }
+  if (p.famille === 'ordinateur') {
+    if (p.navigateur === 'chrome' || p.navigateur === 'edge') {
+      return {
+        etapes: [
+          { texte: 'Cliquez sur l’icône d’installation à droite de la barre d’adresse, ou cherchez « Installer » dans le menu du navigateur', icone: 'i-ph-download-simple' },
+        ],
+        remarque: 'Si aucune icône d’installation n’apparaît, l’application est peut-être déjà installée, ou vous êtes en navigation privée.',
+      }
+    }
+    if (p.navigateur === 'safari') {
+      return {
+        etapes: [{ texte: 'Dans le menu « Fichier », choisissez « Ajouter au Dock »', icone: ICONE_ECRAN_ACCUEIL }],
+        remarque: 'Disponible dans Safari 17 (macOS Sonoma) ou plus récent.',
+      }
+    }
+    if (p.navigateur === 'firefox') {
+      return {
+        etapes: [],
+        remarque: 'Firefox ne propose pas l’installation sur ordinateur. Ouvrez cette page dans Chrome ou Edge pour l’installer.',
+      }
+    }
+  }
+  return {
+    etapes: [],
+    remarque: 'Cherchez « Installer l’application » ou « Ajouter à l’écran d’accueil » dans le menu de votre navigateur. S’il ne le propose pas, essayez Chrome, Edge ou Safari.',
+  }
+}
+
+/** Titre de la feuille d'installation iOS : l'appareil réel, pas « iPhone » pour un iPad. */
+export function libelleAppareilIos(p: PlateformeInstallation): string {
+  return p.tablette ? 'sur votre iPad' : 'sur votre iPhone'
+}

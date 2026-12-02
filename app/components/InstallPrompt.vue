@@ -1,26 +1,28 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { MARQUE } from '#shared/brand'
-import { libelleAppareilInstallation } from '../utils/pwa-install'
+import { instructionsInstallation, libelleAppareilInstallation, libelleAppareilIos } from '../utils/pwa-install'
 
 // Feuille d'installation du studio : NON modale (aucun voile, aucun piège du focus, la page reste utilisable).
 // Quand l'afficher (2e visite, pas pendant une saisie…) est décidé par useInstallPrompt.
-const { visible, iosSafari, appareil, plusTard, refuser, installer } = useInstallPrompt()
+const { visible, manuelIos, plateforme, appareil, plusTard, refuser, installer } = useInstallPrompt()
 
 const titreAppareil = computed(() => `Installez ${MARQUE.nom} ${libelleAppareilInstallation(appareil.value)}`)
+const instructionsIos = computed(() => instructionsInstallation(plateforme.value))
+const titreIos = computed(() => `Installez ${MARQUE.nom} ${libelleAppareilIos(plateforme.value)}`)
 const estMobile = computed(() => appareil.value === 'mobile')
 </script>
 
 <template>
   <aside v-if="visible" data-pwa-install :aria-label="`Installer ${MARQUE.nom}`" data-testid="install-prompt">
-    <!-- iPhone : feuille du bas, instructions manuelles (Safari n'expose pas d'installation par bouton). -->
-    <div v-if="iosSafari" class="fixed inset-x-2 bottom-2 z-40 rounded-(--rayon-interne) border border-bordure bg-fond pb-[env(safe-area-inset-bottom)] shadow-2xl">
+    <!-- iPhone/iPad (Safari, Chrome, Firefox, Edge) : feuille du bas, instructions manuelles (iOS n'expose pas d'installation par bouton). -->
+    <div v-if="manuelIos" class="fixed inset-x-2 bottom-2 z-40 rounded-(--rayon-interne) border border-bordure bg-fond pb-[env(safe-area-inset-bottom)] shadow-2xl">
       <div class="px-6 pb-4 pt-6 sm:mx-auto sm:max-w-md">
         <div class="mb-5 flex items-center gap-3">
           <span class="flex size-14 shrink-0 items-center justify-center rounded-xl border border-bordure bg-surface">
             <img src="/brand/icone.png" alt="" class="size-9" aria-hidden="true">
           </span>
-          <h2 class="m-0 min-w-0 flex-1 text-(length:--fs-24) leading-tight font-bold text-encre">Installez {{ MARQUE.nom }} sur votre iPhone</h2>
+          <h2 class="m-0 min-w-0 flex-1 text-(length:--fs-24) leading-tight font-bold text-encre">{{ titreIos }}</h2>
           <button
             type="button"
             class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-transparent text-texte-secondaire transition-colors hover:bg-surface hover:text-encre focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
@@ -31,29 +33,7 @@ const estMobile = computed(() => appareil.value === 'mobile')
             <UIcon name="i-ph-x" size="20" aria-hidden="true" />
           </button>
         </div>
-        <ol class="m-0 list-none space-y-4 p-0">
-          <li class="flex items-center gap-3">
-            <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-doux text-(length:--fs-14) font-bold text-accent-texte" aria-hidden="true">1</span>
-            <p class="m-0 min-w-0 flex-1 text-base text-encre">Touchez le bouton Partager en bas de l’écran</p>
-            <span class="flex size-10 shrink-0 items-center justify-center rounded-lg border border-bordure bg-champ">
-              <UIcon name="i-ph-upload-simple" size="20" class="text-encre" aria-hidden="true" />
-            </span>
-          </li>
-          <li class="flex items-center gap-3">
-            <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-doux text-(length:--fs-14) font-bold text-accent-texte" aria-hidden="true">2</span>
-            <p class="m-0 min-w-0 flex-1 text-base text-encre">Faites défiler, puis touchez « Sur l’écran d’accueil »</p>
-            <span class="flex size-10 shrink-0 items-center justify-center rounded-lg border border-bordure bg-champ">
-              <UIcon name="i-ph-square-plus" size="20" class="text-encre" aria-hidden="true" />
-            </span>
-          </li>
-          <li class="flex items-center gap-3">
-            <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-doux text-(length:--fs-14) font-bold text-accent-texte" aria-hidden="true">3</span>
-            <p class="m-0 min-w-0 flex-1 text-base text-encre">Touchez « Ajouter »</p>
-            <span class="flex size-10 shrink-0 items-center justify-center rounded-lg border border-bordure bg-champ">
-              <UIcon name="i-ph-check" size="20" class="text-encre" aria-hidden="true" />
-            </span>
-          </li>
-        </ol>
+        <InstallInstructions :instructions="instructionsIos" />
         <div class="mt-4 flex items-center justify-center gap-2">
           <button
             type="button"
