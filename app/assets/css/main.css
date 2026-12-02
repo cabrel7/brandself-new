@@ -198,6 +198,13 @@ h3 {
   outline-offset: var(--focus-decalage);
 }
 
+/* Anneau INTÉRIEUR : `data-focus="interne"` sur une ligne ou un bouton pleine largeur dont un parent porte `overflow-hidden`
+   (un anneau décalé vers l'extérieur y serait rogné). Placée APRÈS la règle générale, à spécificité égale : elle l'emporte.
+   Les classes `focus-visible:outline-*` des composants sont sans effet (la règle hors couche gagne) : ne pas les écrire. */
+:where([data-focus="interne"]):focus-visible {
+  outline-offset: calc(-1 * var(--focus-largeur));
+}
+
 /* Champs @nuxt/ui : leur anneau intérieur (1 px inset, `ring-primary` au focus) doublerait l'anneau ci-dessus.
    Au focus il garde la couleur de la bordure au repos : le champ n'a qu'UN anneau, le contour. */
 :where(input, textarea, select, [role="combobox"]):focus-visible {

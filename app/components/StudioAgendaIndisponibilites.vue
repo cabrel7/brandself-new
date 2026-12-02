@@ -265,7 +265,8 @@ watch(() => props.ajoutEnCours, async (encours, avant) => {
 
       <details v-if="passees.length > 0" class="group border-t border-bordure">
         <summary
-          class="flex min-h-(--cible-tactile) cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-base font-semibold text-texte-secondaire transition-colors hover:bg-accent-doux active:bg-accent-doux focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent md:px-6 [&::-webkit-details-marker]:hidden"
+          data-focus="interne"
+          class="flex min-h-(--cible-tactile) cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-base font-semibold text-texte-secondaire transition-colors hover:bg-accent-doux active:bg-accent-doux md:px-6 [&::-webkit-details-marker]:hidden"
         >
           <span>Dates passées ({{ passees.length }})</span>
           <UIcon

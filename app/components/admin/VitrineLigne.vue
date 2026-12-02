@@ -9,8 +9,9 @@ const etiquettes = computed(() => etiquettesVitrine(props.vitrine))
 
 <template>
   <NuxtLink
+    data-focus="interne"
     :to="`/admin/vitrines/${encodeURIComponent(vitrine.id)}`"
-    class="flex min-h-(--cible-tactile) flex-col gap-2 px-1 py-4 hover:bg-accent-doux focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-encre sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+    class="flex min-h-(--cible-tactile) flex-col gap-2 px-1 py-4 hover:bg-accent-doux sm:flex-row sm:items-center sm:justify-between sm:gap-4"
   >
     <span class="flex min-w-0 flex-col gap-0.5">
       <span class="truncate font-semibold text-encre">{{ vitrine.nom }}</span>

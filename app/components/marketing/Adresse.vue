@@ -86,8 +86,8 @@ onBeforeUnmount(() => clearInterval(minuteur))
   <form class="flex w-full flex-col gap-2 text-left" novalidate @submit.prevent="soumettre">
     <label :for="idChamp" class="text-(length:--fs-14) font-semibold text-texte-secondaire">{{ TEXTES.libelle }}</label>
     <div
-      class="flex flex-col gap-1 rounded-[calc(var(--rayon)+0.375rem)] border-2 bg-champ p-1.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent sm:flex-row sm:items-center"
-      :class="message ? 'border-erreur' : 'border-encre'"
+      class="flex flex-col gap-1 rounded-[calc(var(--rayon)+0.375rem)] border-2 bg-champ p-1.5 focus-within:outline-2 focus-within:outline-offset-2 sm:flex-row sm:items-center"
+      :class="message ? 'border-erreur focus-within:outline-erreur' : 'border-encre focus-within:outline-accent'"
     >
       <div class="flex min-w-0 flex-1 items-center pl-3">
         <span class="whitespace-nowrap text-(length:--fs-16) font-semibold text-texte-secondaire" aria-hidden="true">{{ PREFIXE }}</span>
