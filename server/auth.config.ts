@@ -255,8 +255,9 @@ export const optionsAuth: OptionsAuth = {
     // (`createAccount`/`linkAccount`) puis à CHAQUE connexion (`updateAccount`, option `updateAccountOnSignIn`) : les deux
     // écritures passent par ces hooks (better-auth 1.7.18, db/with-hooks.mjs), qui fusionnent `data` dans la ligne écrite.
     account: {
-      create: { before: () => ({ data: jetonsOauthEffaces() }) },
-      update: { before: () => ({ data: jetonsOauthEffaces() }) },
+      // `async` : le type des hooks Better Auth exige une promesse.
+      create: { before: async () => ({ data: jetonsOauthEffaces() }) },
+      update: { before: async () => ({ data: jetonsOauthEffaces() }) },
     },
     user: {
       create: {
