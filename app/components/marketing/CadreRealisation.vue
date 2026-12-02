@@ -32,15 +32,19 @@ const photo = useImageLanding(REALISATION_DEMO.image, 684)
         <article class="flex flex-col gap-4">
           <div class="overflow-hidden rounded-(--rayon-carte)">
             <div class="relative aspect-[16/10] w-full overflow-hidden bg-accent-doux">
-              <NuxtImg
-                :src="photo.src"
-                alt=""
-                :width="photo.width"
-                :height="photo.height"
-                format="webp"
-                loading="lazy"
-                class="size-full object-cover"
-              />
+              <!-- Image décorative du cadre (`role="img"` + libellé) : `alt=""` écrit tel quel dans le HTML rendu (mode `custom`, voir CadreVitrineGoogle). -->
+              <NuxtImg v-slot="{ imgAttrs, src }" custom :src="photo.src" :width="photo.width" :height="photo.height" format="webp">
+                <img
+                  :src="src"
+                  :srcset="imgAttrs.srcset"
+                  :sizes="imgAttrs.sizes"
+                  alt=""
+                  :width="photo.width"
+                  :height="photo.height"
+                  loading="lazy"
+                  class="size-full object-cover"
+                >
+              </NuxtImg>
             </div>
           </div>
           <div class="flex flex-col gap-3">

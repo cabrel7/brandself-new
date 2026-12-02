@@ -1,7 +1,10 @@
 // S12 (#150) : génération du sitemap des vitrines publiées, paginé par lots.
 // Une URL par vitrine publiée + ses éléments visibles (services, réalisations) selon le plan effectif.
 // Toutes les requêtes sont groupées (≤ 4 par lot) pour respecter le budget de performance.
-import { and, desc, eq, inArray } from 'drizzle-orm'
+// Lot 7 (audit SEO) : plus de plafond silencieux. Les vitrines sont lues par lots de SITEMAP_LOT_VITRINES jusqu'à
+// épuisement ; @nuxtjs/sitemap découpe ensuite la liste d'URLs en cartes `vitrines-0.xml`, `vitrines-1.xml`…
+// (`chunks: SITEMAP_URLS_PAR_CARTE`). Seul garde-fou : SITEMAP_VITRINES_MAX, journalisé s'il est atteint.
+import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import { abonnements, realisations, services, users, vitrines } from '../../shared/db/schema'
 import { db } from '../utils/db'
 import { lireGraceJours, resoudrePlanEffectif } from './plans'
@@ -9,7 +12,11 @@ import { sqlVitrinePublique } from './visibilite'
 import { assurerInstantane, lirePlanConfig } from './configuration/lecture'
 import type { ConfigPlan } from '../config/plans'
 import type { PlanId } from '../../shared/plans'
+import { SITEMAP_LOT_VITRINES } from '../../shared/seo'
 import type { SitemapUrlDTO } from '../../shared/dto/media'
+
+/** Garde-fou mémoire (la liste d'URLs est construite en mémoire) : au-delà, la génération s'arrête et le journal le dit. */
+export const SITEMAP_VITRINES_MAX = 100_000
 
 export interface VitrineSitemap {
   id: string
@@ -22,7 +29,7 @@ export interface VitrineSitemap {
 
 /** Vitrines visibles du public (publiées, non bloquées, titulaire non suspendu), triées par date de modification décroissante.
  * Les abonnements sont récupérés en une seule requête (pas une par vitrine). */
-async function listerVitrinesPubliees(now: Date, limite: number): Promise<VitrineSitemap[]> {
+async function listerVitrinesPubliees(now: Date, limite: number, decalage: number): Promise<VitrineSitemap[]> {
   const lignes = await db
     .select({
       id: vitrines.id,
@@ -32,8 +39,10 @@ async function listerVitrinesPubliees(now: Date, limite: number): Promise<Vitrin
     })
     .from(vitrines)
     .where(sqlVitrinePublique())
-    .orderBy(desc(vitrines.updatedAt))
+    // `id` départage les dates égales : sans cela, la pagination par décalage pourrait répéter ou sauter une vitrine.
+    .orderBy(desc(vitrines.updatedAt), asc(vitrines.id))
     .limit(limite)
+    .offset(decalage)
 
   if (lignes.length === 0) return []
 
@@ -95,10 +104,8 @@ function urlsVitrine(
   return urls
 }
 
-/** Sitemap des vitrines publiées. `now` injectable pour les tests. */
-export async function listerUrlsSitemap(now: Date = new Date()): Promise<SitemapUrlDTO[]> {
-  const vitrinesSitemap = await listerVitrinesPubliees(now, 5000)
-  if (vitrinesSitemap.length === 0) return []
+/** URLs d'un lot de vitrines (2 requêtes groupées pour les services et les réalisations du lot). */
+async function urlsDuLot(vitrinesSitemap: VitrineSitemap[]): Promise<SitemapUrlDTO[]> {
   const urls: SitemapUrlDTO[] = []
 
   // Tous les services et réalisations actifs des vitrines du lot en 2 requêtes groupées.
@@ -152,8 +159,25 @@ export async function listerUrlsSitemap(now: Date = new Date()): Promise<Sitemap
           .sort((a, b) => a.updatedAt.getTime() - b.updatedAt.getTime() || a.slug.localeCompare(b.slug))
           .slice(0, limiteRealisations)
 
-    urls.push(...urlsVitrine(v, servicesFiltres, realisationsFiltres))
+    for (const url of urlsVitrine(v, servicesFiltres, realisationsFiltres)) urls.push(url)
   }
 
+  return urls
+}
+
+/** Sitemap des vitrines publiées, toutes lues par lots. `now` injectable pour les tests. */
+export async function listerUrlsSitemap(now: Date = new Date()): Promise<SitemapUrlDTO[]> {
+  const urls: SitemapUrlDTO[] = []
+  let lues = 0
+  while (lues < SITEMAP_VITRINES_MAX) {
+    const lot = await listerVitrinesPubliees(now, Math.min(SITEMAP_LOT_VITRINES, SITEMAP_VITRINES_MAX - lues), lues)
+    if (lot.length === 0) break
+    for (const url of await urlsDuLot(lot)) urls.push(url)
+    lues += lot.length
+    if (lot.length < SITEMAP_LOT_VITRINES) break
+  }
+  if (lues >= SITEMAP_VITRINES_MAX) {
+    console.error(`[sitemap] SITEMAP_VITRINES_MAX atteint (${SITEMAP_VITRINES_MAX}) : des vitrines peuvent manquer (SITEMAP_PLAFOND_ATTEINT)`)
+  }
   return urls
 }

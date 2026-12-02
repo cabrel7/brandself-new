@@ -29,7 +29,10 @@ limit_req_zone $binary_remote_addr zone=jesuis_pro_sante:1m rate=1r/s;
 # Journal d'accès avec durées (rt = temps total, urt = temps de l'application). `$request` contient la requête COMPLÈTE, paramètres
 # d'URL compris (comme le format par défaut) : ne jamais faire passer un jeton SECRET dans l'URL. Seul le jeton `?t=` du lien d'agenda y figure :
 # portée limitée à un événement (service, horaires, lieu), 24 h, aucune donnée du visiteur.
-log_format jesuis_pro '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent rt=$request_time urt=$upstream_response_time';
+# `"$http_user_agent"` (entre guillemets, avant rt/urt) sert à mesurer les visites des robots (Googlebot, GPTBot,
+# OAI-SearchBot, ClaudeBot, Claude-SearchBot, PerplexityBot…). Donnée personnelle minimale : l'agent utilisateur SEUL ; jamais de
+# cookie (`$http_cookie`) ni d'en-tête Authorization, ni de Referer. Comptage par robot : docs/deploiement-test.md (bascule au lancement).
+log_format jesuis_pro '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent "$http_user_agent" rt=$request_time urt=$upstream_response_time';
 
 # ---------------------------------------------------------------------------------------------
 # Port 80 : défi ACME http-01 puis redirection HTTPS (jamais de contenu en clair).
@@ -102,7 +105,8 @@ server {
   add_header X-Content-Type-Options "nosniff" always;
   add_header Referrer-Policy "strict-origin-when-cross-origin" always;
   # Ceinture et bretelles avec NUXT_PUBLIC_SITE_ENV=staging : non indexé tant que le lancement n'est pas décidé.
-  # AU LANCEMENT : retirer cette ligne ET passer NUXT_PUBLIC_SITE_ENV à production.
+  # AU LANCEMENT : retirer cette ligne ET passer NUXT_PUBLIC_SITE_ENV à production (procédure et vérification :
+  # docs/deploiement-test.md « Bascule noindex → indexable », puis deploy/verifier-lancement.sh). Ne PAS retirer celle de l'administration.
   add_header X-Robots-Tag "noindex, nofollow" always;
 
   gzip on;

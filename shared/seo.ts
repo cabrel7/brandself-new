@@ -10,6 +10,9 @@ import { isReserved } from './reserved'
 
 export const SEO_TITRE_MIN = 30
 export const SEO_TITRE_MAX = 70
+/** Longueur maximale du `<title>` d'un service (avant la marque ajoutée par le gabarit) et place minimale laissée au service. */
+export const SEO_TITRE_SERVICE_MAX = 60
+export const SEO_TITRE_SERVICE_PLACE_MIN = 20
 export const SEO_DESCRIPTION_MIN = 50
 export const SEO_DESCRIPTION_MAX = 160
 /**
@@ -302,9 +305,21 @@ export function construireTitreLienBio(v: Pick<SeoVitrineIdentite, 'nomAffiche'>
   return `${v.nomAffiche}${SEPARATEUR_TITRE}liens`
 }
 
-/** `{service} — {nomAffiche} — {ville}`. */
+/**
+ * `{service} — {nomAffiche} — {ville}`, borné à SEO_TITRE_SERVICE_MAX caractères (le gabarit ajoute ensuite la marque).
+ * Trop long : la ville saute d'abord ; si cela ne suffit pas, c'est le titre du service qui est coupé sur une fin de mot
+ * avec une ellipse, le nom du professionnel restant entier. Le titre du service affiché dans la page n'est pas touché.
+ */
 export function construireTitreService(titreService: string, v: Pick<SeoVitrineIdentite, 'nomAffiche' | 'ville'>): string {
-  return [titreService, v.nomAffiche, renseigne(v.ville)].filter((partie) => partie !== null).join(SEPARATEUR_TITRE)
+  const ville = renseigne(v.ville)
+  const complet = [titreService, v.nomAffiche, ville].filter((partie) => partie !== null).join(SEPARATEUR_TITRE)
+  if (complet.length <= SEO_TITRE_SERVICE_MAX) return complet
+  const sansVille = `${titreService}${SEPARATEUR_TITRE}${v.nomAffiche}`
+  if (sansVille.length <= SEO_TITRE_SERVICE_MAX) return sansVille
+  const place = SEO_TITRE_SERVICE_MAX - SEPARATEUR_TITRE.length - v.nomAffiche.length
+  // Nom trop long pour laisser une place lisible au service : le service seul, coupé, vaut mieux qu'un nom tronqué.
+  if (place < SEO_TITRE_SERVICE_PLACE_MIN) return tronquerDescription(titreService, SEO_TITRE_SERVICE_MAX)
+  return `${tronquerDescription(titreService, place)}${SEPARATEUR_TITRE}${v.nomAffiche}`
 }
 
 export function construireTitreAgenda(v: SeoVitrineIdentite): string {

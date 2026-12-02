@@ -6,6 +6,9 @@ import { cheminCanonique } from '../../shared/seo'
 import { isReserved } from '../../shared/reserved'
 
 const SEGMENTS_EXCLUS = ['api', '_nuxt', 'medias', '__', 'studio', 'connexion', 'onboarding']
+// Lot 7 : pages marketing et utilitaires à un seul segment (noms réservés, donc hors règle des vitrines) :
+// `/tarifs/` → `/tarifs` (301). Liste fermée : /studio, /admin, /mcp, /.well-known… ne sont jamais touchés.
+const PAGES_STATIQUES = ['tarifs', 'desabonnement']
 
 export default defineEventHandler((event: H3Event): void => {
   // `event.path`/`event.method` viennent de h3. `event.node.req.path` n'existe pas
@@ -22,9 +25,15 @@ export default defineEventHandler((event: H3Event): void => {
   if (!premier) return
   if (SEGMENTS_EXCLUS.includes(premier.toLowerCase())) return
   if (segments[segments.length - 1]?.includes('.')) return
-  if (isReserved(premier.toLowerCase())) return
 
-  const canonique = cheminCanonique(chemin)
+  let canonique: string | null
+  if (isReserved(premier.toLowerCase())) {
+    if (segments.length !== 1 || !PAGES_STATIQUES.includes(premier.toLowerCase())) return
+    const cible = `/${premier.toLowerCase()}`
+    canonique = chemin === cible ? null : cible
+  } else {
+    canonique = cheminCanonique(chemin)
+  }
   if (canonique === null) return
 
   // Conserve la query string.

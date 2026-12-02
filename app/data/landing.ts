@@ -19,12 +19,14 @@ export const ROUTE_EXEMPLE = '/dr-cabrel'
 
 /** Images de démonstration (photos provisoires de banque d'images, à remplacer ou à licencier avant la production). */
 export const IMAGES = {
-  medecin: { src: '/landing/doc.jpg', alt: 'Photo provisoire d’un médecin' },
-  medecine: { src: '/landing/med.jpg', alt: 'Photo provisoire d’une médecin' },
-  avocat: { src: '/landing/avo.jpg', alt: 'Photo provisoire d’un avocat' },
-  coach: { src: '/landing/coa.jpg', alt: 'Photo provisoire d’un coach' },
-  photographe: { src: '/landing/pho.jpg', alt: 'Photo provisoire d’un photographe' },
-  stethoscope: { src: '/landing/ste.jpg', alt: 'Photo provisoire d’un stéthoscope' },
+  // Les photos sont décoratives sur la page d'accueil (cadres `role="img"` ou cartes qui écrivent déjà le métier) : les composants
+  // écrivent `alt=""`. Ces textes ne servent que si une photo devenait porteuse d'information ; ils disent qu'il s'agit d'un exemple.
+  medecin: { src: '/landing/doc.jpg', alt: 'Portrait d’exemple d’un médecin' },
+  medecine: { src: '/landing/med.jpg', alt: 'Portrait d’exemple d’une médecin' },
+  avocat: { src: '/landing/avo.jpg', alt: 'Portrait d’exemple d’un avocat' },
+  coach: { src: '/landing/coa.jpg', alt: 'Portrait d’exemple d’un coach' },
+  photographe: { src: '/landing/pho.jpg', alt: 'Portrait d’exemple d’un photographe' },
+  stethoscope: { src: '/landing/ste.jpg', alt: 'Photo d’exemple d’un stéthoscope' },
   google: { src: '/landing/google.svg', alt: 'Google' },
 } as const
 

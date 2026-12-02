@@ -104,4 +104,42 @@ describe('middleware canonique (S12 #146)', () => {
     expect(evenement.node.res.statusCode).toBe(301)
     expect(localisation(evenement)).toBe('/dr-cabrel')
   })
+
+  // Lot 7 : pages marketing statiques.
+  it.each([
+    ['/tarifs/', '/tarifs'],
+    ['/tarifs/?a=1', '/tarifs?a=1'],
+    ['/Tarifs', '/tarifs'],
+    ['/desabonnement/', '/desabonnement'],
+  ])('should redirect the static page %s to %s with 301', async (url, cible) => {
+    const handler = await middleware()
+    const evenement = fakeEvent({ url })
+
+    handler(evenement)
+
+    expect(evenement.node.res.statusCode).toBe(301)
+    expect(localisation(evenement)).toBe(cible)
+  })
+
+  it.each(['/', '/tarifs', '/tarifs?a=1', '/studio/', '/admin/', '/api/x/', '/mcp/', '/.well-known/oauth-protected-resource/', '/tarifs/autre/', '/sitemap_index.xml'])(
+    'should leave %s alone',
+    async (url) => {
+      const handler = await middleware()
+      const evenement = fakeEvent({ url })
+
+      handler(evenement)
+
+      sansRedirection(evenement)
+    },
+  )
+
+  it('should still lowercase a vitrine username', async () => {
+    const handler = await middleware()
+    const evenement = fakeEvent({ url: '/Cabrel-Levis' })
+
+    handler(evenement)
+
+    expect(evenement.node.res.statusCode).toBe(301)
+    expect(localisation(evenement)).toBe('/cabrel-levis')
+  })
 })

@@ -35,15 +35,19 @@ const liste = [{ slug: null, libelle: LIEN_BIO_DEMO.services, url: `${ROUTE_EXEM
       </div>
 
       <div class="fondu-bas relative aspect-4/3 w-full overflow-hidden bg-accent-doux">
-        <NuxtImg
-          :src="portrait.src"
-          :alt="portrait.alt"
-          :width="portrait.width"
-          :height="portrait.height"
-          format="webp"
-          loading="lazy"
-          class="size-full object-cover object-top"
-        />
+        <!-- Image décorative du cadre (`role="img"` + libellé) : `alt=""` écrit tel quel dans le HTML rendu (mode `custom`, voir CadreVitrineGoogle). -->
+        <NuxtImg v-slot="{ imgAttrs, src }" custom :src="portrait.src" :width="portrait.width" :height="portrait.height" format="webp">
+          <img
+            :src="src"
+            :srcset="imgAttrs.srcset"
+            :sizes="imgAttrs.sizes"
+            alt=""
+            :width="portrait.width"
+            :height="portrait.height"
+            loading="lazy"
+            class="size-full object-cover object-top"
+          >
+        </NuxtImg>
       </div>
 
       <div class="relative z-10 -mt-16 flex flex-col items-start gap-3 px-6">

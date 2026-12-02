@@ -323,7 +323,7 @@ test.describe.serial('abonnement, limites du plan gratuit, tarifs et badge (S10 
 
     await page.setViewportSize(PC)
     await page.goto(`/${username}/services`)
-    await expect(page.getByRole('heading', { level: 1, name: 'Mes services' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /^Services de / })).toBeVisible()
     await expect(page.getByRole('heading', { level: 3 })).toHaveCount(NB_LIMITE)
     await expect(page.getByRole('heading', { level: 3, name: 'Service 4' })).toHaveCount(0)
     await page.goto(`/${username}`)

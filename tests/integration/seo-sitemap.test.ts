@@ -5,6 +5,7 @@ import { vitrines, services, realisations, users } from '../../shared/db/schema'
 import { listerUrlsSitemap } from '../../server/services/seo-sitemap'
 import { randomUUID } from 'node:crypto'
 import { createUser } from './support/fabriques'
+import { SITEMAP_LOT_VITRINES } from '../../shared/seo'
 
 async function creerVitrine(username: string, publiee: boolean, metier = 'Cardiologue', updatedAt?: Date) {
   const user = await createUser()
@@ -141,5 +142,36 @@ describe('sitemap (CA20-CA25)', () => {
     const duree = Date.now() - debut
     expect(duree).toBeLessThan(5000)
     expect(urls.length).toBe(50)
+  })
+
+  it('Lot 7 : au-delà d\'un lot, aucune vitrine publiée ne disparaît ni ne se répète (dates égales comprises)', async () => {
+    const maintenant = new Date('2026-03-15T10:00:00Z')
+    const total = SITEMAP_LOT_VITRINES * 2 + 37
+    const userIds = Array.from({ length: total }, () => randomUUID())
+    await db.insert(users).values(userIds.map((id) => ({ id, name: 'Lot', email: `lot-${id}@exemple.com`, emailVerified: true })))
+    await db.insert(vitrines).values(userIds.map((id, i) => ({
+      id: randomUUID(),
+      userId: id,
+      username: `dr-lot-${i}`,
+      titre: 'dr',
+      prenom: 'P',
+      nom: 'Nom',
+      metier: 'Cardiologue',
+      ville: 'Douala',
+      pays: 'CM',
+      publieeLe: maintenant,
+      updatedAt: maintenant, // dates identiques : l'ordre doit rester total d'un lot à l'autre
+    })))
+    await creerVitrine('dr-lot-brouillon', false)
+
+    const urls = await listerUrlsSitemap(maintenant)
+    const locs = urls.map((u) => u.loc)
+
+    expect(locs.length).toBe(total)
+    expect(new Set(locs).size).toBe(total)
+    expect(locs).not.toContain('/dr-lot-brouillon')
+    for (const i of [0, SITEMAP_LOT_VITRINES - 1, SITEMAP_LOT_VITRINES, total - 1]) {
+      expect(locs).toContain(`/dr-lot-${i}`)
+    }
   })
 })
