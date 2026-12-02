@@ -141,7 +141,7 @@ useSeoMeta({ title: titrePage, robots: 'noindex, nofollow' })
       </div>
 
       <div v-else-if="contenu" class="flex flex-col gap-8">
-        <div class="flex flex-col items-center gap-4 text-center md:items-start md:text-left">
+        <div class="flex flex-col items-center gap-4 text-center">
           <span class="flex size-16 items-center justify-center rounded-full bg-accent-doux text-accent">
             <UIcon :name="contenu.picto" class="size-8" aria-hidden="true" />
           </span>
