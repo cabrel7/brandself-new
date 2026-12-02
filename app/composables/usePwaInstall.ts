@@ -1,6 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { MARQUE } from '#shared/brand'
 import {
   CLE_STOCKAGE_INSTALLATION,
   ETAT_INITIAL,
@@ -102,7 +101,17 @@ let evenementInstallation: BeforeInstallPromptEvent | null = null
 const evenementRecu = ref(false)
 /** Vrai tant qu'un événement natif est en réserve (repasse à faux une fois l'invite ouverte). */
 const installationNativeDisponible = ref(false)
+/** Application déjà installée ou ouverte en mode application : réactif (installation acceptée, `appinstalled`, changement de mode). */
+const dejaInstalle = ref(isStandalone())
+/** Le panneau d'instructions de la page Compte est ouvert : la feuille automatique s'efface (un seul message à la fois). */
+const panneauInstructionsOuvert = ref(false)
 if (isClient()) {
+  window.addEventListener('appinstalled', () => {
+    dejaInstalle.value = true
+  })
+  window.matchMedia('(display-mode: standalone)').addEventListener('change', (event) => {
+    dejaInstalle.value = event.matches
+  })
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault()
     evenementInstallation = event as BeforeInstallPromptEvent
@@ -136,10 +145,9 @@ async function lancerInstallation(): Promise<ResultatInstallation> {
 export function usePwaInstall() {
   enregistrerServiceWorker()
   const { enregistrerEvenement } = usePwaStats()
-  const dejaInstalle = isStandalone()
   const appareil: TypeAppareil = isClient() ? typeAppareil(window.navigator.userAgent) : 'inconnu'
   const plateforme = plateformeCourante()
-  const instructions = instructionsInstallation(plateforme, MARQUE.nom)
+  const instructions = instructionsInstallation(plateforme)
 
   const enCours = ref(false)
   const instructionsOuvertes = ref(false)
@@ -155,7 +163,10 @@ export function usePwaInstall() {
     enCours.value = true
     try {
       const resultat = await lancerInstallation()
-      if (resultat === 'acceptee') void enregistrerEvenement('installee', 'studio', appareil)
+      if (resultat === 'acceptee') {
+        dejaInstalle.value = true
+        void enregistrerEvenement('installee', 'studio', appareil)
+      }
       // L'invite native a échoué : on ne laisse pas l'utilisateur sans réponse.
       else if (resultat === 'indisponible') instructionsOuvertes.value = true
     }
@@ -163,6 +174,13 @@ export function usePwaInstall() {
       enCours.value = false
     }
   }
+
+  watch(instructionsOuvertes, (ouvert) => {
+    panneauInstructionsOuvert.value = ouvert
+  })
+  onBeforeUnmount(() => {
+    panneauInstructionsOuvert.value = false
+  })
 
   return { dejaInstalle, appareil, plateforme, instructions, enCours, instructionsOuvertes, panneauPilote, demanderInstallation }
 }
@@ -186,7 +204,7 @@ export function useInstallPrompt() {
     return {
       chemin: route.path,
       maintenant: Date.now(),
-      dejaInstalle: isStandalone(),
+      dejaInstalle: dejaInstalle.value,
       installable: manuelIos.value || evenementInstallation !== null,
       saisieEnCours: saisieEnCours(),
       messageOuvert: messageOuvert(),
@@ -264,13 +282,23 @@ export function useInstallPrompt() {
     plateforme.value = plateformeCourante()
     manuelIos.value = installationManuelleIos(plateforme.value)
     appareil.value = typeAppareil(window.navigator.userAgent)
-    if (isStandalone()) return
+    if (dejaInstalle.value) return
     if (premiereLectureDeSession()) ecrireEtatStocke(avecVisite(lireEtatStocke()))
     document.addEventListener('keydown', surTouche)
     watch(() => route.path, (chemin) => {
       if (visible.value && !cheminAutorise(chemin)) fermerFenetre()
       else if (!visible.value) planifier()
     }, { immediate: true })
+    watch(panneauInstructionsOuvert, (ouvert) => {
+      // Fermeture sans effet sur les règles : ni « plus tard » ni refus.
+      if (ouvert && visible.value) fermerFenetre()
+    })
+    watch(dejaInstalle, (installee) => {
+      if (installee) {
+        annulerMinuterie()
+        fermerFenetre()
+      }
+    })
     watch(evenementRecu, () => {
       if (!visible.value) planifier()
     })

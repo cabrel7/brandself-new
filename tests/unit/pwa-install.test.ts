@@ -146,6 +146,9 @@ const UA = {
   iphoneInstagram: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 330.0.0',
   ipadSafariBureau: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15',
   androidChrome: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36',
+  iphoneGmail: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+  androidWebView: 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.0.0 Mobile Safari/537.36',
+  androidFirefox: 'Mozilla/5.0 (Android 14; Mobile; rv:125.0) Gecko/125.0 Firefox/125.0',
   androidFacebook: 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/124.0.0.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/450.0]',
   desktopChrome: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
   desktopEdge: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.0.0',
@@ -182,7 +185,12 @@ describe('installation : détection de la plateforme', () => {
   it('vue web intégrée à une autre application', () => {
     expect(detecterPlateformeInstallation(UA.iphoneInstagram).vueIntegree).toBe(true)
     expect(detecterPlateformeInstallation(UA.androidFacebook).vueIntegree).toBe(true)
+    expect(detecterPlateformeInstallation(UA.iphoneGmail).vueIntegree).toBe(true)
+    expect(detecterPlateformeInstallation(UA.androidWebView).vueIntegree).toBe(true)
     expect(detecterPlateformeInstallation(UA.iphoneSafari).vueIntegree).toBe(false)
+    expect(detecterPlateformeInstallation(UA.iphoneChrome).vueIntegree).toBe(false)
+    expect(detecterPlateformeInstallation(UA.iphoneFirefox).vueIntegree).toBe(false)
+    expect(detecterPlateformeInstallation(UA.ipadSafariBureau, 5).vueIntegree).toBe(false)
     expect(detecterPlateformeInstallation(UA.androidChrome).vueIntegree).toBe(false)
   })
 
@@ -207,11 +215,12 @@ describe('installation : détection de la plateforme', () => {
 })
 
 describe('installation : instructions par plateforme', () => {
-  const instructions = (ua: string, tactile = 0) => instructionsInstallation(detecterPlateformeInstallation(ua, tactile), 'jesuis.pro')
+  const instructions = (ua: string, tactile = 0) => instructionsInstallation(detecterPlateformeInstallation(ua, tactile))
 
-  it('iPhone Safari : Partager en bas, puis « Sur l’écran d’accueil »', () => {
+  it('iPhone Safari : Partager (ou menu « … ») en bas, puis « Sur l’écran d’accueil »', () => {
     const { etapes, remarque } = instructions(UA.iphoneSafari)
     expect(etapes).toHaveLength(3)
+    expect(etapes[0]?.texte).toContain('Partager (ou le menu « … »)')
     expect(etapes[0]?.texte).toContain('en bas')
     expect(etapes[1]?.texte).toContain('Sur l’écran d’accueil')
     expect(remarque).toBeNull()
@@ -224,7 +233,7 @@ describe('installation : instructions par plateforme', () => {
   it('iPhone Chrome/Firefox/Edge : Partager près de la barre d’adresse, mention d’iOS 16.4', () => {
     for (const ua of [UA.iphoneChrome, UA.iphoneFirefox, UA.iphoneEdge]) {
       const { etapes, remarque } = instructions(ua)
-      expect(etapes[0]?.texte).toContain('barre d’adresse')
+      expect(etapes[0]?.texte).toContain('près de la barre d’adresse ou dans le menu « … »')
       expect(etapes[1]?.texte).toContain('Sur l’écran d’accueil')
       expect(remarque).toContain('iOS 16.4')
     }
@@ -240,19 +249,25 @@ describe('installation : instructions par plateforme', () => {
 
   it('Android : menu du navigateur ; vue intégrée : renvoi vers Chrome', () => {
     const android = instructions(UA.androidChrome, 5)
-    expect(android.etapes[0]?.texte).toContain('menu')
+    expect(android.etapes[0]?.texte).toContain('⋮')
+    expect(instructions(UA.androidFirefox, 5).etapes[0]?.texte).toBe('Ouvrez le menu du navigateur')
     expect(android.etapes[1]?.texte).toContain('Installer l’application')
     expect(instructions(UA.androidFacebook, 5).remarque).toContain('Chrome')
   })
 
   it('ordinateur : Chrome/Edge (icône ou menu), Safari (Dock), Firefox (non pris en charge)', () => {
     const chrome = instructions(UA.desktopChrome)
+    expect(chrome.etapes).toHaveLength(1)
     expect(chrome.etapes[0]?.texte).toContain('icône d’installation')
-    expect(chrome.etapes[1]?.texte).toContain('Installer jesuis.pro')
-    expect(instructions(UA.desktopEdge).etapes).toHaveLength(2)
+    expect(chrome.etapes[0]?.texte).toContain('« Installer »')
+    expect(chrome.remarque).toContain('déjà installée')
+    expect(chrome.remarque).toContain('navigation privée')
+    expect(chrome.remarque).not.toContain('réessayez')
+    expect(instructions(UA.desktopEdge).etapes).toHaveLength(1)
     expect(instructions(UA.desktopSafari).etapes[0]?.texte).toContain('Ajouter au Dock')
     const firefox = instructions(UA.desktopFirefox)
     expect(firefox.etapes).toEqual([])
+    expect(firefox.remarque).toContain('ne propose pas l’installation')
     expect(firefox.remarque).toContain('Chrome ou Edge')
   })
 

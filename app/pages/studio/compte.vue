@@ -182,13 +182,13 @@ function annulerSuppression(): void {
               size="lg"
               :loading="installationEnCours"
               :aria-expanded="panneauPilote ? instructionsOuvertes : undefined"
-              :aria-controls="panneauPilote ? idInstructionsApp : undefined"
+              :aria-controls="panneauPilote && instructionsOuvertes ? idInstructionsApp : undefined"
               @click="demanderInstallation"
             />
             <UIcon v-else name="i-ph-check" class="size-5 shrink-0 text-accent-texte" aria-hidden="true" />
           </div>
           <!-- Sans invite native : les étapes s'affichent ici, sous la ligne (le bouton garde le focus et annonce aria-expanded). -->
-          <div v-if="!dejaInstalleApp && instructionsOuvertes" :id="idInstructionsApp" class="border-t border-bordure py-4" data-testid="install-instructions">
+          <div v-if="!dejaInstalleApp && instructionsOuvertes" :id="idInstructionsApp" class="border-t border-bordure py-4" role="status" data-message-ouvert data-testid="install-instructions">
             <InstallInstructions :instructions="instructionsApp" />
           </div>
           <NuxtLink

@@ -169,6 +169,15 @@ function lireVersionIos(ua: string): PlateformeInstallation['versionIos'] {
   return { majeure: Number(trouve[1]), mineure: Number(trouve[2]) }
 }
 
+/**
+ * Navigateur intégré à une application : marqueur connu, WebView Android (`; wv)`), ou iOS sans `Safari/` ni
+ * marqueur de navigateur tiers (WKWebView de Gmail, Slack, Reddit… : seuls les vrais navigateurs déclarent Safari/).
+ */
+function estVueIntegree(ua: string, ios: boolean): boolean {
+  if (MARQUEURS_VUE_INTEGREE.test(ua) || /; wv\)/.test(ua)) return true
+  return ios && !/Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua)
+}
+
 /** Détection pure (user-agent + nombre de points tactiles) : testable hors navigateur. */
 export function detecterPlateformeInstallation(userAgent: string, maxTouchPoints = 0): PlateformeInstallation {
   const ua = userAgent ?? ''
@@ -182,7 +191,7 @@ export function detecterPlateformeInstallation(userAgent: string, maxTouchPoints
     navigateur: ua ? detecterNavigateur(ua) : 'autre',
     tablette: /iPad/.test(ua) || iPadOsBureau,
     versionIos: ios ? lireVersionIos(ua) : null,
-    vueIntegree: MARQUEURS_VUE_INTEGREE.test(ua),
+    vueIntegree: ua !== '' && estVueIntegree(ua, ios),
   }
 }
 
@@ -220,21 +229,21 @@ function etapesIos(p: PlateformeInstallation): EtapeInstallation[] {
   let partager: string
   if (p.navigateur === 'safari') {
     partager = p.tablette
-      ? 'Touchez le bouton Partager, en haut de l’écran'
-      : 'Touchez le bouton Partager, en bas de l’écran'
+      ? 'Touchez Partager (ou le menu « … »), en haut de l’écran'
+      : 'Touchez Partager (ou le menu « … »), en bas de l’écran'
   }
   else {
-    partager = 'Touchez le bouton Partager, à droite de la barre d’adresse (sinon dans le menu « … »)'
+    partager = 'Touchez le bouton Partager, près de la barre d’adresse ou dans le menu « … »'
   }
   return [
     { texte: partager, icone: ICONE_PARTAGER },
-    { texte: 'Faites défiler, puis touchez « Sur l’écran d’accueil »', icone: ICONE_ECRAN_ACCUEIL },
+    { texte: 'Faites défiler, puis touchez « Sur l’écran d’accueil » (ou « Ajouter à l’écran d’accueil »)', icone: ICONE_ECRAN_ACCUEIL },
     { texte: 'Touchez « Ajouter »', icone: ICONE_CONFIRMER },
   ]
 }
 
 /** Instructions d'installation manuelle adaptées à l'appareil et au navigateur, sans promesse que le navigateur ne tient pas. */
-export function instructionsInstallation(p: PlateformeInstallation, nomMarque: string): InstructionsInstallation {
+export function instructionsInstallation(p: PlateformeInstallation): InstructionsInstallation {
   if (p.vueIntegree) {
     const cible = p.famille === 'ios' ? 'Safari' : 'Chrome'
     return {
@@ -257,7 +266,7 @@ export function instructionsInstallation(p: PlateformeInstallation, nomMarque: s
   if (p.famille === 'android') {
     return {
       etapes: [
-        { texte: 'Ouvrez le menu « ⋮ » du navigateur', icone: ICONE_MENU },
+        { texte: p.navigateur === 'chrome' ? 'Ouvrez le menu « ⋮ » du navigateur' : 'Ouvrez le menu du navigateur', icone: ICONE_MENU },
         { texte: 'Touchez « Installer l’application » ou « Ajouter à l’écran d’accueil »', icone: ICONE_ECRAN_ACCUEIL },
         { texte: 'Confirmez', icone: ICONE_CONFIRMER },
       ],
@@ -268,10 +277,9 @@ export function instructionsInstallation(p: PlateformeInstallation, nomMarque: s
     if (p.navigateur === 'chrome' || p.navigateur === 'edge') {
       return {
         etapes: [
-          { texte: 'Cliquez sur l’icône d’installation, à droite de la barre d’adresse', icone: 'i-ph-download-simple' },
-          { texte: `Sinon : menu « ⋮ » puis « Installer ${nomMarque} »`, icone: ICONE_MENU },
+          { texte: 'Cliquez sur l’icône d’installation à droite de la barre d’adresse, ou cherchez « Installer » dans le menu du navigateur', icone: 'i-ph-download-simple' },
         ],
-        remarque: 'Si l’icône n’apparaît pas, le navigateur ne juge pas encore l’installation possible : réessayez après quelques pages visitées.',
+        remarque: 'Si aucune icône d’installation n’apparaît, l’application est peut-être déjà installée, ou vous êtes en navigation privée.',
       }
     }
     if (p.navigateur === 'safari') {
@@ -283,7 +291,7 @@ export function instructionsInstallation(p: PlateformeInstallation, nomMarque: s
     if (p.navigateur === 'firefox') {
       return {
         etapes: [],
-        remarque: 'Firefox ne permet pas d’installer une application sur ordinateur. Ouvrez cette page dans Chrome ou Edge pour l’installer.',
+        remarque: 'Firefox ne propose pas l’installation sur ordinateur. Ouvrez cette page dans Chrome ou Edge pour l’installer.',
       }
     }
   }

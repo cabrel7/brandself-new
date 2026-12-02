@@ -8,7 +8,7 @@ import { instructionsInstallation, libelleAppareilInstallation, libelleAppareilI
 const { visible, manuelIos, plateforme, appareil, plusTard, refuser, installer } = useInstallPrompt()
 
 const titreAppareil = computed(() => `Installez ${MARQUE.nom} ${libelleAppareilInstallation(appareil.value)}`)
-const instructionsIos = computed(() => instructionsInstallation(plateforme.value, MARQUE.nom))
+const instructionsIos = computed(() => instructionsInstallation(plateforme.value))
 const titreIos = computed(() => `Installez ${MARQUE.nom} ${libelleAppareilIos(plateforme.value)}`)
 const estMobile = computed(() => appareil.value === 'mobile')
 </script>

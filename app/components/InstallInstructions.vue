@@ -8,8 +8,8 @@ defineProps<{ instructions: InstructionsInstallation }>()
 
 <template>
   <div>
-    <ol v-if="instructions.etapes.length > 0" class="m-0 list-none space-y-4 p-0">
-      <li v-for="(etape, index) in instructions.etapes" :key="etape.texte" class="flex items-center gap-3">
+    <ol v-if="instructions.etapes.length > 0" role="list" class="m-0 list-none space-y-4 p-0">
+      <li v-for="(etape, index) in instructions.etapes" :key="index" class="flex items-center gap-3">
         <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-doux text-(length:--fs-14) font-bold text-accent-texte" aria-hidden="true">{{ index + 1 }}</span>
         <p class="m-0 min-w-0 flex-1 text-base text-encre">{{ etape.texte }}</p>
         <span class="flex size-10 shrink-0 items-center justify-center rounded-lg border border-bordure bg-champ">
