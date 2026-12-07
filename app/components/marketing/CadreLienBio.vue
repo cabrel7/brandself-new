@@ -1,24 +1,25 @@
 <script setup lang="ts">
 // Vitrine d'exemple « lien en bio » : montrée dans le cadre collant (grand écran) ET dans chaque étape (petit écran).
-// Reproduction de la vraie page `/@nom` : les composants de présentation de la page réelle (actions rapides, liens et « Suivez-moi »)
-// sont réutilisés tels quels ; le reste (en-tête, portrait, bouton de réservation, pied) reprend leurs classes
-// à l'identique. Aucune requête, aucun store : tout vient de LIEN_BIO_DEMO.
-import { LIEN_BIO_DEMO, ROUTE_EXEMPLE } from '~/data/landing'
+// Reproduction de la vraie page `/@nom` : les actions rapides, « Voir mes services » et « Suivez-moi » reprennent les classes
+// des composants de la page réelle, mais en éléments inertes (`span`, `div`) : la vitrine d'exemple n'existe pas, donc aucun lien
+// (un `href` vers une page qui répond 404 serait un lien cassé sur la page d'accueil). Le pied garde le lien réel vers la plateforme.
+// `data-nosnippet` : cadre de démonstration dont le texte n'est pas le message de la page. Google l'exclut des EXTRAITS seulement ;
+// le texte reste indexé (ce n'est pas un `noindex`). Aucune requête, aucun store : tout vient de LIEN_BIO_DEMO.
+import { LIEN_BIO_DEMO } from '~/data/landing'
 
-const TEXTES = { apercu: 'Exemple de vitrine', etiquette: 'Lien en bio · exemple', partager: 'Partager' } as const
+const TEXTES = { apercu: 'Exemple de vitrine', etiquette: 'Lien en bio · exemple', partager: 'Partager', suivre: 'Suivez-moi' } as const
 
 const ICONE_SERVICES = 'i-ph-briefcase'
 
 const portrait = useImageLanding(LIEN_BIO_DEMO.image, 780)
 
-// La page d'exemple est inerte : les destinations ne servent qu'à rendre les mêmes composants que la vraie page.
-const actions = LIEN_BIO_DEMO.actions.map(action => ({ ...action, href: ROUTE_EXEMPLE, externe: false }))
-const reseaux = LIEN_BIO_DEMO.reseaux.map(reseau => ({ slug: reseau.cle, libelle: reseau.libelle, url: ROUTE_EXEMPLE, plateforme: reseau.cle }))
-const liste = [{ slug: null, libelle: LIEN_BIO_DEMO.services, url: `${ROUTE_EXEMPLE}/services`, icone: ICONE_SERVICES }]
+// Classes écrites en entier : Tailwind ne génère pas de classe construite dynamiquement.
+const COLONNES: Record<number, string> = { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' }
+const colonnes = COLONNES[LIEN_BIO_DEMO.actions.length] ?? COLONNES[4]
 </script>
 
 <template>
-  <div class="cadre" role="img" :aria-label="TEXTES.apercu">
+  <div class="cadre" data-nosnippet role="img" :aria-label="TEXTES.apercu">
     <p class="etiquette" style="--k: 0">
       {{ TEXTES.etiquette }}
     </p>
@@ -66,11 +67,43 @@ const liste = [{ slug: null, libelle: LIEN_BIO_DEMO.services, url: `${ROUTE_EXEM
           <span class="min-w-0 flex-1 text-balance">{{ LIEN_BIO_DEMO.reserver }}</span>
           <UIcon name="i-ph-caret-right" class="size-5 shrink-0" aria-hidden="true" />
         </span>
-        <VitrineLienBioActions :actions="actions" />
+        <ul class="m-0 grid list-none overflow-hidden rounded-(--rayon-carte) border border-bordure bg-surface p-0" :class="colonnes">
+          <li
+            v-for="action in LIEN_BIO_DEMO.actions"
+            :key="action.cle"
+            class="flex min-h-20 flex-col items-center justify-center gap-1 border-l border-bordure px-2 py-3 text-(length:--fs-14) font-medium text-encre first:border-l-0"
+          >
+            <UIcon :name="action.icone" class="size-6 text-accent-texte" aria-hidden="true" />
+            <span class="text-center break-words">{{ action.libelle }}</span>
+          </li>
+        </ul>
       </div>
 
       <div class="mt-8 px-6">
-        <VitrineLienBioReseaux :reseaux="reseaux" :autres="liste" />
+        <div class="flex flex-col gap-8">
+          <div class="flex min-h-14 w-full items-center gap-3 rounded-(--rayon) border border-bordure bg-surface py-2 pr-4 pl-2 text-base font-semibold text-encre">
+            <span class="flex size-10 shrink-0 items-center justify-center rounded-(--rayon-interne) bg-accent-doux text-encre" aria-hidden="true">
+              <UIcon :name="ICONE_SERVICES" class="size-5" />
+            </span>
+            <span class="min-w-0 flex-1 truncate wrap-break-word">{{ LIEN_BIO_DEMO.services }}</span>
+            <UIcon name="i-ph-caret-right" class="size-5 shrink-0 text-texte-secondaire" aria-hidden="true" />
+          </div>
+
+          <div class="flex flex-col gap-4">
+            <p class="m-0 font-(family-name:--font-titre) text-(length:--fs-24) leading-tight font-bold text-encre">
+              {{ TEXTES.suivre }}
+            </p>
+            <ul class="m-0 flex list-none flex-wrap gap-3 p-0">
+              <li
+                v-for="reseau in LIEN_BIO_DEMO.reseaux"
+                :key="reseau.cle"
+                class="flex size-14 items-center justify-center rounded-full border border-bordure bg-accent-doux text-accent-texte"
+              >
+                <UIcon :name="reseau.icone" class="size-7" aria-hidden="true" />
+              </li>
+            </ul>
+          </div>
+        </div>
       </div>
 
       <div class="px-6 pt-8 pb-6">

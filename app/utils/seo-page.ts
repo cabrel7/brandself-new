@@ -61,7 +61,8 @@ export interface MetasPage {
 
 function titreDeLaPage(p: ParamsMetasPage): string {
   const v = p.vitrine
-  const identite = { nomAffiche: v.nomAffiche, metier: v.metier, ville: v.ville ?? '' }
+  // `prenom` : repli court du nom de l'auteur quand le titre complet dépasse la borne.
+  const identite = { nomAffiche: v.nomAffiche, prenom: v.prenom, metier: v.metier, ville: v.ville ?? '' }
   switch (p.page) {
     case 'services': return construireTitreListeServices(identite)
     case 'service': return p.service ? construireTitreService(p.service.titre, identite) : v.seo.titre

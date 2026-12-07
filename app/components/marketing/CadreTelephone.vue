@@ -5,7 +5,8 @@
 </script>
 
 <template>
-  <div class="fenetre">
+  <!-- `data-nosnippet` : le contenu de la fenêtre est une démonstration, exclu des extraits Google (il reste indexé : ce n'est pas un `noindex`). -->
+  <div class="fenetre" data-nosnippet>
     <div class="cadrage">
       <div class="page bg-fond text-encre" inert>
         <slot />

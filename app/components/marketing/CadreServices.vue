@@ -26,7 +26,8 @@ const libelleTous = `Voir tous les services (${services.length})`
 </script>
 
 <template>
-  <div class="cadre" role="img" :aria-label="TEXTES.apercu">
+  <!-- `data-nosnippet` : texte de démonstration, exclu des extraits Google (il reste indexé : ce n'est pas un `noindex`). -->
+  <div class="cadre" data-nosnippet role="img" :aria-label="TEXTES.apercu">
     <p class="etiquette" style="--k: 0">
       {{ TEXTES.etiquette }}
     </p>
