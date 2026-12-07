@@ -1,0 +1,31 @@
+<div class="demarrage" role="status" aria-label="Chargement">
+  <img class="demarrage-icone" src="/brand/icone.png" width="72" height="72" alt="" decoding="async" fetchpriority="high">
+</div>
+<style>
+  /* Écran de démarrage des routes rendues côté navigateur (studio, onboarding, administration), servi par Nuxt
+     à la place du contenu tant que l'application n'est pas montée. Aucune couleur en dur : le fond vient de
+     --fond (app/assets/css/main.css, chargé avant la première peinture). Sa teinte est reprise dans `<html>`
+     (nuxt.config.ts) pour l'instant précédant le chargement de la feuille de style. */
+  .demarrage {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background-color: var(--fond);
+  }
+  .demarrage-icone {
+    width: 4.5rem;
+    height: 4.5rem;
+    animation: demarrage-respiration 1.6s ease-in-out infinite;
+  }
+  @keyframes demarrage-respiration {
+    50% {
+      opacity: 0.55;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .demarrage-icone {
+      animation: none;
+    }
+  }
+</style>

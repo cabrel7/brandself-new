@@ -199,7 +199,8 @@ export function noeudPersonne(
   return nettoyerJsonLd<SeoNoeudPersonne>({
     '@type': 'Person',
     '@id': idPersonne(siteUrl, vitrine.username),
-    name: vitrine.nomAffiche,
+    // Sans civilité : « M. », « Dr »… vivent dans `honorificPrefix` (schema.org). Repli sur le nom affiché si prénom et nom sont vides.
+    name: `${vitrine.prenom} ${vitrine.nom}`.trim() || vitrine.nomAffiche,
     givenName: vitrine.prenom,
     familyName: vitrine.nom,
     honorificPrefix: vitrine.titre ? TITRE_LABELS[vitrine.titre] : undefined,

@@ -24,6 +24,11 @@ const reglesNoindex = Object.fromEntries(
   Object.entries(NOINDEX_ROUTES).map(([route, directive]) => [route, { robots: directive }]),
 )
 
+// Couleur de fond de l'application, posée dans le HTML initial (avant toute feuille de style) pour supprimer le flash
+// noir/blanc au démarrage. Copie de `--fond` (`:root`) dans app/assets/css/main.css, comme `background_color` et
+// `theme_color` de public/manifest.json : tests/unit/pwa-demarrage.test.ts vérifie les trois contre main.css.
+const COULEUR_FOND = '#FBF7F0'
+
 export default defineNuxtConfig({
   // `nuxt-phosphor-icons` (doublon de @nuxt/icon, aucun usage, auto-import
   // `getIconList` jamais résolu) est retiré : il ralentissait le démarrage de `pnpm dev`.
@@ -31,6 +36,9 @@ export default defineNuxtConfig({
   // embarquait dayjs et 3 extensions dans l'entrée client.
   modules: ['@nuxt/eslint', '@nuxt/fonts', '@nuxtjs/better-auth', '@nuxtjs/seo', '@nuxt/image', '@nuxt/icon/module', '@vueuse/nuxt/module', '@nuxt/ui', 'nuxt-qrcode'],
   css: ['~/assets/css/main.css', '~/assets/css/transitions.css'],
+  // Écran de démarrage des routes rendues côté navigateur (`ssr: false` : studio, onboarding, administration) :
+  // Nuxt ne le sert qu'avec le HTML vide de ces routes, jamais sur les pages rendues côté serveur.
+  spaLoadingTemplate: 'spa-loading-template.html',
   // Pas de mode sombre en v1 : évite la classe `dark` selon la préférence système.
   // 2026-11-17 (S13-A L5) : `componentDetection` ne génère que les thèmes des composants `U*` réellement utilisés
   // (au lieu de ~120) et `theme.colors` ne garde que les couleurs employées : `primary`, `error` (boutons, champs)
@@ -122,6 +130,14 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: 'fr' },
+      // Pas de mode sombre en v1 : le fond par défaut du navigateur reste clair (sinon écran noir au démarrage de
+      // l'application installée). Le fond est posé sur `<html>` seulement hors vitrine : une vitrine porte
+      // `data-palette` sur `<html>` et son fond vient de sa palette (`body`).
+      meta: [
+        { name: 'color-scheme', content: 'light' },
+        { name: 'theme-color', content: COULEUR_FOND },
+      ],
+      style: [{ innerHTML: `html:not([data-palette]){background-color:${COULEUR_FOND}}` }],
       // S14 : aucun titre par défaut. Le gabarit `%s | siteName` (nuxt-seo-utils) porte la marque ;
       // un `title` ici la ferait apparaître deux fois sur les pages sans titre propre.
       // S14 (#18) : icônes dans public/brand/. nuxt-seo-utils n'auto-injecte que les
@@ -155,6 +171,10 @@ export default defineNuxtConfig({
   },
   routeRules: {
     ...reglesNoindex,
+    // Aucun cache Nitro (`cache`/`swr`/`isr`) sur les pages : le HTML embarque l'état de session, et une clé variant
+    // selon l'en-tête `Cookie` crée une entrée mémoire par valeur de cookie (croissance non bornée, déclenchable par
+    // n'importe quel client). Le microcache HTML est porté par nginx (deploy/nginx/brandself-cache.conf), qui
+    // contourne le cache dès qu'un cookie de session est présent.
     // Studio et onboarding : espace connecté, rendu client uniquement (aucun contenu privé côté serveur).
     '/studio': { ssr: false },
     '/studio/**': { ssr: false, auth: { only: 'user', redirectTo: '/connexion' } },

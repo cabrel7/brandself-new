@@ -16,7 +16,8 @@ const [aLaUne, ...autres] = TEMOIGNAGES_DEMO
 </script>
 
 <template>
-  <div class="cadre" role="img" :aria-label="TEXTES.apercu">
+  <!-- `data-nosnippet` : témoignages fictifs, exclus des extraits Google (ils restent indexés : ce n'est pas un `noindex`). -->
+  <div class="cadre" data-nosnippet role="img" :aria-label="TEXTES.apercu">
     <p class="etiquette" style="--k: 0">
       {{ TEXTES.etiquette }}
     </p>

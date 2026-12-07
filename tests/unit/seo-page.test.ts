@@ -78,7 +78,7 @@ describe('construireMetasPage', () => {
 
   it('titres par page (#143), sans suffixe de marque', () => {
     expect(metas({ page: 'accueil', chemin: '/dr-cabrel' }).titre).toBe('Dr Cabrel Nguesso — Cardiologue interventionnel à Douala')
-    expect(metas({ page: 'services', chemin: '/dr-cabrel/services' }).titre).toBe('Services — Dr Cabrel Nguesso, Cardiologue interventionnel à Douala')
+    expect(metas({ page: 'services', chemin: '/dr-cabrel/services' }).titre).toBe('Services — Dr Cabrel Nguesso, Cardiologue interventionnel')
     expect(metas({ page: 'lien-bio', chemin: '/@dr-cabrel' }).titre).toBe('Dr Cabrel Nguesso — liens')
     const service = { titre: 'Consultation de cardiologie', description: null, type: 'rdv', tarif: 'devis', prixMontant: null, prixDevise: null } as const
     expect(metas({ page: 'service', chemin: '/dr-cabrel/services/c', service }).titre).toBe('Consultation de cardiologie — Dr Cabrel Nguesso — Douala')

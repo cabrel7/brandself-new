@@ -10,9 +10,16 @@ import { isReserved } from './reserved'
 
 export const SEO_TITRE_MIN = 30
 export const SEO_TITRE_MAX = 70
-/** Longueur maximale du `<title>` d'un service (avant la marque ajoutée par le gabarit) et place minimale laissée au service. */
-export const SEO_TITRE_SERVICE_MAX = 60
-export const SEO_TITRE_SERVICE_PLACE_MIN = 20
+/**
+ * Longueur maximale du `<title>` FINAL d'une page de vitrine. `useSeoVitrine` pose `titleTemplate: '%s'` : aucun suffixe de
+ * marque n'est ajouté, la longueur du titre construit est donc celle du `<title>` rendu.
+ */
+export const SEO_TITRE_PAGE_MAX = 60
+export const SEO_TITRE_SERVICE_MAX = SEO_TITRE_PAGE_MAX
+/** Longueur visée d'un extrait de description de service ou de réalisation (ellipse comprise). */
+export const SEO_DESCRIPTION_EXTRAIT_MAX = 155
+/** Une coupe sur fin de phrase n'est retenue que si elle garde au moins cette part de l'extrait. */
+export const SEO_DESCRIPTION_PHRASE_MIN = 80
 export const SEO_DESCRIPTION_MIN = 50
 export const SEO_DESCRIPTION_MAX = 160
 /**
@@ -24,7 +31,7 @@ export const SEO_DESCRIPTION_MAX = 160
 export const SEO_IA_TITRE_MIN = 10
 export const SEO_IA_TITRE_MAX = 50
 export const SITE_DESCRIPTION =
-  'Une vitrine en ligne pour les professionnels : être trouvé, être compris, être contacté ou réservé.'
+  'Votre vitrine en ligne, à votre nom : vos services, réalisations et témoignages au même endroit, pour être trouvé et contacté. Gratuit pour commencer.'
 export const SEPARATEUR_TITRE = ' — '
 export const ELLIPSE = '…'
 export const PAYS_DEFAUT_LOCALE = 'FR'
@@ -275,11 +282,59 @@ export interface SeoVitrineSource {
   seoDescription?: string | null
 }
 
-type SeoVitrineIdentite = Pick<SeoVitrineSource, 'nomAffiche' | 'metier' | 'ville'>
+type SeoVitrineIdentite = Pick<SeoVitrineSource, 'nomAffiche' | 'metier' | 'ville'> & { prenom?: string | null }
+
+const PARTICULES_VILLE = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'sur', 'sous', 'en', 'et', 'aux', 'au', 'd', 'l'])
+
+/** Ville saisie TOUT EN MAJUSCULES (« LIVRY GARGAN ») : mise en casse de nom propre pour l'affichage ; une saisie mixte est conservée. */
+export function casseVille(ville: string): string {
+  if (/\p{Ll}/u.test(ville)) return ville
+  return ville
+    .toLocaleLowerCase('fr')
+    .replace(/(^|[\s\-'’])(\p{L}+)/gu, (_m, sep: string, mot: string, index: number) =>
+      index > 0 && PARTICULES_VILLE.has(mot) ? `${sep}${mot}` : `${sep}${mot.charAt(0).toLocaleUpperCase('fr')}${mot.slice(1)}`)
+}
+
+/** Ville prête à afficher dans un titre ou une description, `null` si vide. */
+function villeAffichee(ville: string | null | undefined): string | null {
+  const propre = renseigne(ville)
+  return propre === null ? null : casseVille(propre)
+}
 
 function lieuMetier(v: SeoVitrineIdentite): string {
-  const ville = renseigne(v.ville)
+  const ville = villeAffichee(v.ville)
   return ville ? `${v.metier} à ${ville}` : v.metier
+}
+
+const CIVILITE = /^(?:M\.|Mme|Mlle|Dr|Pr|Prof\.?|Me|Docteur|Professeur|Maître)\s+/i
+
+/** Noms de l'auteur, du plus complet au plus court : nom affiché, sans civilité, prénom seul. */
+function nomsAuteur(v: Pick<SeoVitrineIdentite, 'nomAffiche' | 'prenom'>): string[] {
+  const sansCivilite = v.nomAffiche.replace(CIVILITE, '').trim()
+  const prenom = renseigne(v.prenom) ?? sansCivilite.split(' ')[0] ?? ''
+  return [v.nomAffiche, sansCivilite, prenom].filter((nom, i, tous) => nom !== '' && tous.indexOf(nom) === i)
+}
+
+/**
+ * Titre « {principal} — {auteur}[…] » borné à SEO_TITRE_PAGE_MAX. Le principal (service, réalisation, type de page) est
+ * prioritaire et n'est jamais coupé tant qu'il tient seul. On sacrifie d'abord le complément (ville, métier), puis le nom de
+ * l'auteur (nom affiché, sans civilité, prénom), puis l'auteur entier. Seul un principal plus long que la borne est coupé,
+ * sur une fin de mot, avec une ellipse.
+ */
+function titreBorne(principal: string, v: Pick<SeoVitrineIdentite, 'nomAffiche' | 'prenom'>, complements: readonly string[]): string {
+  const noms = nomsAuteur(v)
+  const [nomComplet = v.nomAffiche] = noms
+  const candidats: string[] = []
+  for (const complement of complements) candidats.push(`${principal}${SEPARATEUR_TITRE}${nomComplet}${complement}`)
+  for (const nom of noms) candidats.push(`${principal}${SEPARATEUR_TITRE}${nom}`)
+  candidats.push(principal)
+  return candidats.find((c) => c.length <= SEO_TITRE_PAGE_MAX) ?? tronquerDescription(principal, SEO_TITRE_PAGE_MAX)
+}
+
+function titreDePage(libelle: string, v: SeoVitrineIdentite): string {
+  const ville = villeAffichee(v.ville)
+  const complements = [ville ? `, ${v.metier} à ${ville}` : `, ${v.metier}`, ...(ville ? [`, ${v.metier}`] : [])]
+  return titreBorne(libelle, v, complements)
 }
 
 /** Complète un texte trop court (moins de SEO_DESCRIPTION_MIN) avec un complément, puis borne à SEO_DESCRIPTION_MAX. */
@@ -294,11 +349,11 @@ export function construireTitreVitrine(v: SeoVitrineIdentite & { seoTitre?: stri
 }
 
 export function construireTitreListeServices(v: SeoVitrineIdentite): string {
-  return `Services${SEPARATEUR_TITRE}${v.nomAffiche}, ${lieuMetier(v)}`
+  return titreDePage('Services', v)
 }
 
 export function construireTitreListeRealisations(v: SeoVitrineIdentite): string {
-  return `Réalisations${SEPARATEUR_TITRE}${v.nomAffiche}, ${lieuMetier(v)}`
+  return titreDePage('Réalisations', v)
 }
 
 export function construireTitreLienBio(v: Pick<SeoVitrineIdentite, 'nomAffiche'>): string {
@@ -306,33 +361,27 @@ export function construireTitreLienBio(v: Pick<SeoVitrineIdentite, 'nomAffiche'>
 }
 
 /**
- * `{service} — {nomAffiche} — {ville}`, borné à SEO_TITRE_SERVICE_MAX caractères (le gabarit ajoute ensuite la marque).
- * Trop long : la ville saute d'abord ; si cela ne suffit pas, c'est le titre du service qui est coupé sur une fin de mot
- * avec une ellipse, le nom du professionnel restant entier. Le titre du service affiché dans la page n'est pas touché.
+ * `{service} — {nomAffiche} — {ville}`, borné à SEO_TITRE_SERVICE_MAX caractères : c'est le `<title>` final (pas de suffixe de marque).
+ * Le nom du service est prioritaire. Trop long : la ville saute d'abord, puis le nom de l'auteur est raccourci (sans civilité,
+ * puis prénom), puis l'auteur disparaît. Le service n'est coupé (fin de mot + ellipse) que s'il dépasse seul la borne.
+ * Le titre du service affiché dans la page n'est pas touché.
  */
-export function construireTitreService(titreService: string, v: Pick<SeoVitrineIdentite, 'nomAffiche' | 'ville'>): string {
-  const ville = renseigne(v.ville)
-  const complet = [titreService, v.nomAffiche, ville].filter((partie) => partie !== null).join(SEPARATEUR_TITRE)
-  if (complet.length <= SEO_TITRE_SERVICE_MAX) return complet
-  const sansVille = `${titreService}${SEPARATEUR_TITRE}${v.nomAffiche}`
-  if (sansVille.length <= SEO_TITRE_SERVICE_MAX) return sansVille
-  const place = SEO_TITRE_SERVICE_MAX - SEPARATEUR_TITRE.length - v.nomAffiche.length
-  // Nom trop long pour laisser une place lisible au service : le service seul, coupé, vaut mieux qu'un nom tronqué.
-  if (place < SEO_TITRE_SERVICE_PLACE_MIN) return tronquerDescription(titreService, SEO_TITRE_SERVICE_MAX)
-  return `${tronquerDescription(titreService, place)}${SEPARATEUR_TITRE}${v.nomAffiche}`
+export function construireTitreService(titreService: string, v: Pick<SeoVitrineIdentite, 'nomAffiche' | 'ville' | 'prenom'>): string {
+  const ville = villeAffichee(v.ville)
+  return titreBorne(titreService, v, ville ? [`${SEPARATEUR_TITRE}${ville}`] : [])
 }
 
 export function construireTitreAgenda(v: SeoVitrineIdentite): string {
-  return `Agenda${SEPARATEUR_TITRE}${v.nomAffiche}, ${lieuMetier(v)}`
+  return titreDePage('Agenda', v)
 }
 
 export function construireTitreContact(v: SeoVitrineIdentite): string {
-  return `Contact${SEPARATEUR_TITRE}${v.nomAffiche}, ${lieuMetier(v)}`
+  return titreDePage('Contact', v)
 }
 
 /** `{réalisation} — {nomAffiche}`. */
-export function construireTitreRealisation(titreRealisation: string, v: Pick<SeoVitrineIdentite, 'nomAffiche'>): string {
-  return `${titreRealisation}${SEPARATEUR_TITRE}${v.nomAffiche}`
+export function construireTitreRealisation(titreRealisation: string, v: Pick<SeoVitrineIdentite, 'nomAffiche' | 'prenom'>): string {
+  return titreBorne(titreRealisation, v, [])
 }
 
 /**
@@ -413,18 +462,41 @@ export interface SeoElementSource {
   seoDescription?: string | null
 }
 
-/** Description saisie, sinon description du service ; trop courte, elle est complétée par `{service} avec {nomAffiche}, {metier} à {ville}.` */
-export function construireDescriptionService(s: SeoElementSource, v: SeoVitrineIdentite): string {
-  const complement = `${s.titre} avec ${v.nomAffiche}, ${lieuMetier(v)}.`
-  const texte = renseigne(s.seoDescription) ?? renseigne(s.description)
+const LIGNE_CATEGORIE = /^\s*cat[ée]gorie\s*:/i
+const FIN_DE_PHRASE = /[.!?](?=\s|$)/g
+
+/**
+ * Début propre d'un texte de service ou de réalisation, borné à `max` (ellipse comprise) : les lignes d'étiquette en tête
+ * (« Catégorie : … ») sont ignorées, les retours à la ligne deviennent des espaces, puis la coupe tombe sur une fin de phrase
+ * (si elle garde au moins SEO_DESCRIPTION_PHRASE_MIN caractères), sinon sur une fin de mot suivie d'une ellipse.
+ */
+export function extraireDebutTexte(texte: string | null | undefined, max: number = SEO_DESCRIPTION_EXTRAIT_MAX): string | null {
+  if (texte === null || texte === undefined) return null
+  const lignes = texte.replace(/\r\n?/g, '\n').split('\n')
+  let debut = 0
+  while (debut < lignes.length && (lignes[debut]?.trim() === '' || LIGNE_CATEGORIE.test(lignes[debut] ?? ''))) debut += 1
+  const propre = renseigne(lignes.slice(debut).join(' '))
+  if (propre === null) return null
+  if (propre.length <= max) return propre
+  let finPhrase = -1
+  for (const m of propre.slice(0, max).matchAll(FIN_DE_PHRASE)) finPhrase = (m.index ?? 0) + 1
+  if (finPhrase >= SEO_DESCRIPTION_PHRASE_MIN) return propre.slice(0, finPhrase)
+  return tronquerDescription(propre, max)
+}
+
+function descriptionElement(source: SeoElementSource, complement: string): string {
+  const texte = extraireDebutTexte(source.seoDescription) ?? extraireDebutTexte(source.description)
   return texte ? etendre(texte, complement) : tronquerDescription(complement)
 }
 
-/** Description saisie, sinon description de la réalisation ; trop courte, elle est complétée par `{réalisation}, réalisation de {nomAffiche}, {metier} à {ville}.` */
+/** Description saisie, sinon description du service (début propre, sans étiquette « Catégorie : ») ; trop courte, elle est complétée par `{service} avec {nomAffiche}, {metier} à {ville}.` */
+export function construireDescriptionService(s: SeoElementSource, v: SeoVitrineIdentite): string {
+  return descriptionElement(s, `${s.titre} avec ${v.nomAffiche}, ${lieuMetier(v)}.`)
+}
+
+/** Description saisie, sinon description de la réalisation (début propre, sans étiquette « Catégorie : ») ; trop courte, elle est complétée par `{réalisation}, réalisation de {nomAffiche}, {metier} à {ville}.` */
 export function construireDescriptionRealisation(r: SeoElementSource, v: SeoVitrineIdentite): string {
-  const complement = `${r.titre}, réalisation de ${v.nomAffiche}, ${lieuMetier(v)}.`
-  const texte = renseigne(r.seoDescription) ?? renseigne(r.description)
-  return texte ? etendre(texte, complement) : tronquerDescription(complement)
+  return descriptionElement(r, `${r.titre}, réalisation de ${v.nomAffiche}, ${lieuMetier(v)}.`)
 }
 
 type SeoVitrineLocale = Pick<SeoVitrineSource, 'nomAffiche' | 'ville' | 'paysLibelle'>
@@ -437,7 +509,7 @@ function suffixePays(v: Pick<SeoVitrineSource, 'paysLibelle'>): string {
 
 /** ` à Douala (Cameroun)`, ` à Douala`, ` (Cameroun)` ou chaîne vide. */
 function localisation(v: Pick<SeoVitrineSource, 'ville' | 'paysLibelle'>): string {
-  const ville = renseigne(v.ville)
+  const ville = villeAffichee(v.ville)
   return `${ville ? ` à ${ville}` : ''}${suffixePays(v)}`
 }
 

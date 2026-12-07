@@ -68,7 +68,8 @@ describe('titres (#143)', () => {
         metier: 'Cardiologue interventionnel',
         ville: 'Douala',
       }),
-    ).toBe('Services — Dr Cabrel Nguesso, Cardiologue interventionnel à Douala')
+    // 72 caractères avec la ville : bornée à 60 (la ville saute d'abord).
+    ).toBe('Services — Dr Cabrel Nguesso, Cardiologue interventionnel')
   })
 
   it('liste des réalisations', () => {
@@ -78,7 +79,8 @@ describe('titres (#143)', () => {
         metier: 'Cardiologue interventionnel',
         ville: 'Douala',
       }),
-    ).toBe('Réalisations — Dr Cabrel Nguesso, Cardiologue interventionnel à Douala')
+    // Ville puis métier sautent : 61 caractères avec le métier, bornée à 60.
+    ).toBe('Réalisations — Dr Cabrel Nguesso')
   })
 
   it('lien bio', () => {
@@ -326,7 +328,8 @@ describe('descriptions par page (50 à 160 caractères, sans répétition du mé
   })
 
   it('titres d’agenda et de contact, avec ou sans ville', () => {
-    expect(construireTitreAgenda(identite)).toBe('Agenda — Dr Cabrel Nguesso, Cardiologue interventionnel à Douala')
+    expect(construireTitreAgenda(identite)).toBe('Agenda — Dr Cabrel Nguesso, Cardiologue interventionnel')
+    expect(construireTitreAgenda({ ...identite, metier: 'Cardiologue' })).toBe('Agenda — Dr Cabrel Nguesso, Cardiologue à Douala')
     expect(construireTitreContact({ ...identite, ville: '' })).toBe('Contact — Dr Cabrel Nguesso, Cardiologue interventionnel')
     expect(construireTitreService('Bilan', { nomAffiche: 'Dr X', ville: '' })).toBe('Bilan — Dr X')
   })

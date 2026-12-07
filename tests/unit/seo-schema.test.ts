@@ -81,7 +81,8 @@ describe('noeudPersonne (#154, CA10)', () => {
     const node = noeudPersonne(vitrine, services, liens, SITE)
     expect(node.givenName).toBe('Cabrel')
     expect(node.familyName).toBe('Nguesso')
-    expect(node.name).toBe('Dr Cabrel Nguesso')
+    // `name` sans civilité : elle est dans `honorificPrefix`.
+    expect(node.name).toBe('Cabrel Nguesso')
     expect(node.honorificPrefix).toBe('Dr')
   })
 

@@ -252,9 +252,15 @@ onBeforeUnmount(arreter)
     <div class="conteneur">
       <MarketingTitreRubrique :surtitre="TEXTES.surtitre" :titre="TEXTES.titre" titre-id="trouve-titre" />
 
+      <!--
+        `data-nosnippet` sur tout le navigateur factice (fausse page de résultats `.scene-resultats`, fausse vitrine
+        `.scene-vitrine`, onglet, barre d'adresse) : ce texte illustre la page, il n'est pas son message, et Google en
+        composait l'extrait de l'accueil. L'attribut exclut seulement le texte des EXTRAITS ; il ne l'exclut PAS de l'indexation.
+      -->
       <div
         ref="refNavigateur"
         class="navigateur"
+        data-nosnippet
         role="group"
         :aria-label="TEXTES.apercu"
         :style="{ '--distance': `${distanceDefilement}px` }"

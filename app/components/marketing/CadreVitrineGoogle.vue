@@ -13,7 +13,8 @@ const serviceCreneau = SERVICES_DEMO[0]?.titre ?? null
 </script>
 
 <template>
-  <div class="vitrine">
+  <!-- `data-nosnippet` : fausse vitrine de démonstration, exclue des extraits Google (elle reste indexée : ce n'est pas un `noindex`). -->
+  <div class="vitrine" data-nosnippet>
     <div class="page">
       <div class="entete">
         <span class="partager">

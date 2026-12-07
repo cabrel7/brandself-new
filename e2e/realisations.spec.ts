@@ -104,8 +104,9 @@ test.describe('vitrine publique dr-cabrel (S4-CA50 à CA53, CA55)', () => {
     await expect(page.getByRole('heading', { level: 1, name: /^Réalisations de / })).toBeVisible()
     await expect(page.getByRole('article')).toHaveCount(3)
     await expect(page.getByRole('article').getByRole('heading', { level: 2 })).toHaveCount(3)
-    // Titre SEO (shared/seo.ts) : « Réalisations — nom, métier à ville » ; le gabarit du site peut ajouter « | marque ».
-    await expect(page).toHaveTitle(new RegExp(`^Réalisations — Dr Cabrel Nguesso, Cardiologue interventionnel à Douala( \\| ${MARQUE.nom.replace('.', '\\.')})?$`))
+    // Titre SEO (shared/seo.ts), borné à 60 caractères : « Réalisations — nom » (le métier et la ville sautent d'abord
+    // quand le titre complet dépasse 60) ; le gabarit du site peut ajouter « | marque ».
+    await expect(page).toHaveTitle(new RegExp(`^Réalisations — Dr Cabrel Nguesso( \\| ${MARQUE.nom.replace('.', '\\.')})?$`))
     await page.getByRole('link', { name: 'Programme de réadaptation cardiaque' }).click()
     await expect(page).toHaveURL(/\/dr-cabrel\/realisations\/programme-de-readaptation-cardiaque$/)
   })

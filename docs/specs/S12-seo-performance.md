@@ -243,7 +243,7 @@ Modification au studio → écriture en base → visible au plus tard 10 s aprè
 ```ts
 export const SEO_TITRE_MIN = 30, SEO_TITRE_MAX = 70
 export const SEO_DESCRIPTION_MIN = 50, SEO_DESCRIPTION_MAX = 160
-export const SITE_DESCRIPTION = 'Une vitrine en ligne pour les professionnels : être trouvé, être compris, être contacté ou réservé.'
+export const SITE_DESCRIPTION = 'Votre vitrine en ligne, à votre nom : vos services, réalisations et témoignages au même endroit, pour être trouvé et contacté. Gratuit pour commencer.'
 export const SEPARATEUR_TITRE = ' — '
 export const TITRE_TEMPLATE_BRANDSELF = '%s · Brandself'
 export const CACHE_HTML_TTL_S = 10
