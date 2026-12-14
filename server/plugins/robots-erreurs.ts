@@ -15,11 +15,20 @@ export function directiveRobotsErreur(statut: number, entete: string | number | 
   return /\bnoindex\b|\bnone\b/i.test(actuelle) ? null : DIRECTIVE_ROBOTS_ERREUR
 }
 
+// `@nuxtjs/robots` pose son en-tête sur `event.res.headers` (couche d'en-têtes fusionnée dans la réponse APRÈS ce hook) :
+// écrire seulement sur `event.node.res` ne suffit pas, l'en-tête « index » revenait (constaté en production). On lit et on
+// écrit donc sur les deux couches.
+interface CoucheEntetes { headers?: Headers }
+
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('beforeResponse', (event: H3Event) => {
     const res = event.node.res
     if (res.headersSent) return
-    const directive = directiveRobotsErreur(res.statusCode, res.getHeader(ENTETE_ROBOTS))
-    if (directive !== null) res.setHeader(ENTETE_ROBOTS, directive)
+    const couche = (event as unknown as { res?: CoucheEntetes }).res?.headers
+    const actuelle = couche?.get(ENTETE_ROBOTS) ?? res.getHeader(ENTETE_ROBOTS)
+    const directive = directiveRobotsErreur(res.statusCode, actuelle)
+    if (directive === null) return
+    res.setHeader(ENTETE_ROBOTS, directive)
+    couche?.set(ENTETE_ROBOTS, directive)
   })
 })
