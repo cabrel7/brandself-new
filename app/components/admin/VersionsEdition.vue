@@ -3,7 +3,7 @@ import { DEVISES } from '#shared/compte'
 import { VERSION_PLAN_LIMITE_MAX } from '#shared/admin'
 import { ESSAI_DUREE_MAX_JOURS, ESSAI_DUREE_MIN_JOURS } from '#shared/essai'
 import type { AdminVersionType } from '#shared/admin'
-import { ABONNEMENT_GRACE_JOURS, PERIODES_MOIS } from '#shared/plans'
+import { ABONNEMENT_GRACE_JOURS, libelleChoixDuree, PERIODES_MOIS, PERIODES_MOIS_OBLIGATOIRES } from '#shared/plans'
 import { RAPPELS_JOURS_MAX } from '#shared/rappels-abonnement'
 import type { PlanId } from '#shared/plans'
 import { STATISTIQUES_RETENTION_JOURS } from '#shared/statistiques'
@@ -209,7 +209,9 @@ function regler(valeur: number | undefined): void {
   graceApercuModifiee.value = true
 }
 
-const periodeLibelle = (mois: number): string => `${mois} mois`
+const periodeLibelle = (mois: number): string => libelleChoixDuree(mois)
+const periodeFacultative = (mois: number): boolean => !(PERIODES_MOIS_OBLIGATOIRES as readonly number[]).includes(mois)
+const AIDE_PERIODE_FACULTATIVE = 'Facultatif : sans montant, cette durée n’est pas proposée.'
 </script>
 
 <template>
@@ -256,7 +258,7 @@ const periodeLibelle = (mois: number): string => `${mois} mois`
           </p>
           <fieldset v-for="devise in DEVISES" :key="devise" class="m-0 flex min-w-0 flex-col gap-3 border-0 p-0" :disabled="enCours">
             <legend class="mb-2 p-0 text-base font-semibold text-encre">{{ devise }}</legend>
-            <UFormField v-for="mois in PERIODES_MOIS" :key="mois" :label="periodeLibelle(mois)" :name="`${devise}.${mois}`" :error="erreurs[`${devise}.${mois}`]">
+            <UFormField v-for="mois in PERIODES_MOIS" :key="mois" :label="periodeLibelle(mois)" :name="`${devise}.${mois}`" :error="erreurs[`${devise}.${mois}`]" :help="periodeFacultative(mois) ? AIDE_PERIODE_FACULTATIVE : undefined">
               <UInput v-model="formPrix[devise][String(mois)]" size="lg" inputmode="decimal" class="w-full" :disabled="enCours" />
             </UFormField>
           </fieldset>

@@ -40,7 +40,7 @@ const valeur = computed({
 
 const items = computed(() => props.prix.map((p) => ({
   value: String(p.periodeMois),
-  label: libellePeriode(p.periodeMois),
+  label: libelleChoixPeriode(p.periodeMois),
   description: detailPeriode(p, props.devise, props.exposant, props.moyen),
 })))
 </script>

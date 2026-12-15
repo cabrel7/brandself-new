@@ -10,7 +10,7 @@ import { formatPrixSaisi, parsePrixSaisi, PRIX_MAX_MINOR } from '#shared/devises
 import { IA_TYPES, PROMPT_MAX_TOKENS_MAX, PROMPT_MAX_TOKENS_MIN, PROMPT_TEMPERATURE_MAX, PROMPT_TEMPERATURE_MIN } from '#shared/ia'
 import { FRAIS_SUPPORTEURS, FRAIS_TAUX_PB_MAX, POINTS_BASE_TOTAL } from '#shared/paiements'
 import type { FraisSupporteur } from '#shared/paiements'
-import { PERIODES_MOIS, PLAN_IDS } from '#shared/plans'
+import { libelleDureeMois, PERIODES_MOIS, PERIODES_MOIS_OBLIGATOIRES, PLAN_IDS } from '#shared/plans'
 import type { PlanId } from '#shared/plans'
 import { paliersGraceEffectifs, RAPPELS_CLE_CONFIG, RAPPELS_ECART_MIN_JOURS, RAPPELS_JOURS_MAX, RAPPELS_PALIERS_MAX } from '#shared/rappels-abonnement'
 import { STATISTIQUES_RETENTION_JOURS } from '#shared/statistiques'
@@ -270,13 +270,19 @@ export function erreursPlan(cle: PlanId, form: FormPlan): Record<string, string>
 
 // --- Prix ---
 
+const estPeriodeObligatoire = (mois: number): boolean => (PERIODES_MOIS_OBLIGATOIRES as readonly number[]).includes(mois)
+
 export type FormPrix = Record<Devise, Record<string, string>>
 
 export function formPrixDepuis(valeurs: ValeursPrix): FormPrix {
   const form = {} as FormPrix
   for (const devise of DEVISES) {
     form[devise] = {}
-    for (const mois of PERIODES_MOIS) form[devise][String(mois)] = formatPrixSaisi(valeurs[devise][mois], devise)
+    // Une durée sans prix (version enregistrée avant l'ajout du semestre) donne un champ vide.
+    for (const mois of PERIODES_MOIS) {
+      const montant = valeurs[devise][mois]
+      form[devise][String(mois)] = montant === undefined ? '' : formatPrixSaisi(montant, devise)
+    }
   }
   return form
 }
@@ -291,7 +297,10 @@ export function erreursPrix(form: FormPrix): Record<string, string> {
   const erreurs: Record<string, string> = {}
   for (const devise of DEVISES) {
     for (const mois of PERIODES_MOIS) {
-      if (montantSaisi(form[devise][String(mois)] ?? '', devise) === null) erreurs[`${devise}.${mois}`] = 'Indiquez un montant valide.'
+      const texte = form[devise][String(mois)] ?? ''
+      // Une durée facultative (le semestre) peut rester vide : elle n'est alors pas proposée.
+      if (texte.trim() === '' && !estPeriodeObligatoire(mois)) continue
+      if (montantSaisi(texte, devise) === null) erreurs[`${devise}.${mois}`] = 'Indiquez un montant valide.'
     }
   }
   return erreurs
@@ -302,7 +311,8 @@ export function valeursPrixDepuis(form: FormPrix): ValeursPrix | null {
   if (Object.keys(erreursPrix(form)).length > 0) return null
   const grille = (devise: Devise): ValeursPrix[Devise] => {
     const montant = (mois: number): number => montantSaisi(form[devise][String(mois)] ?? '', devise) ?? 0
-    return { 1: montant(1), 3: montant(3), 12: montant(12) }
+    const semestre = montantSaisi(form[devise]['6'] ?? '', devise)
+    return semestre === null ? { 1: montant(1), 3: montant(3), 12: montant(12) } : { 1: montant(1), 3: montant(3), 6: semestre, 12: montant(12) }
   }
   return { XAF: grille('XAF'), EUR: grille('EUR'), USD: grille('USD') }
 }
@@ -626,7 +636,10 @@ export function lignesValeursVersion(version: VersionDto): LigneValeur[] {
     case 'prix':
       return DEVISES.map((devise) => ({
         libelle: devise,
-        valeur: PERIODES_MOIS.map((mois) => `${mois} mois : ${formaterMontantAdmin(version.valeurs[devise][mois], devise)}`).join(' · '),
+        valeur: PERIODES_MOIS.flatMap((mois) => {
+          const montant = version.valeurs[devise][mois]
+          return montant === undefined ? [] : [`${libelleDureeMois(mois)} : ${formaterMontantAdmin(montant, devise)}`]
+        }).join(' · '),
       }))
     case 'frais':
       return [

@@ -68,7 +68,7 @@ describe('shared/plans.ts', () => {
     expect([...ETATS_ABONNEMENT]).toEqual(['gratuit', 'actif', 'grace'])
     expect([...RESSOURCES_QUOTA]).toEqual(['services', 'realisations', 'temoignages', 'reservations_mois', 'generations_ia_mois'])
     expect([...RESSOURCES_MASQUABLES]).toEqual(['services', 'realisations', 'temoignages'])
-    expect([...PERIODES_MOIS]).toEqual([1, 3, 12])
+    expect([...PERIODES_MOIS]).toEqual([1, 3, 6, 12]) // le semestre (6 mois) s'ajoute aux durées historiques
     expect(PERIODES_MOIS).toContain(PERIODE_MISE_EN_AVANT)
     expect(ABONNEMENT_GRACE_JOURS).toBe(7)
     expect([...ABONNEMENT_RAPPELS_JOURS]).toEqual([7, 3, 0])

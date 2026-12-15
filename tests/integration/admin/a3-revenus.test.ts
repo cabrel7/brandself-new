@@ -156,6 +156,8 @@ describe('revenus par devise (CA07)', () => {
     expect(par(1)).toEqual({ periodeMois: 1, nombre: 1, brut: 5000 })
     expect(par(3)).toEqual({ periodeMois: 3, nombre: 2, brut: 25_000 })
     expect(par(12)).toEqual({ periodeMois: 12, nombre: 1, brut: 48_000 })
+    // Le semestre figure dans la répartition même sans encaissement (zéro, jamais absent).
+    expect(par(6)).toEqual({ periodeMois: 6, nombre: 0, brut: 0 })
   })
 
   it('should count the active subscribers of each currency, from the currency of their last payment', async () => {
