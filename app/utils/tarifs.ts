@@ -7,6 +7,15 @@ import { accorder } from './pluriel'
 
 type Limites = Record<RessourceQuota, number | null>
 
+/**
+ * Libellés des moyens de paiement, chacun UNE fois. L'offre contient une entrée par opérateur et par pays : « MTN MoMo » y
+ * figure pour le Cameroun, la Côte d'Ivoire, etc. Afficher la liste brute répétait les opérateurs
+ * (« MTN MoMo ou Orange Money ou MTN MoMo ou… »).
+ */
+export function libellesMoyensDistincts(moyens: readonly { libelle: string }[]): string[] {
+  return [...new Set(moyens.map((moyen) => moyen.libelle.trim()).filter((libelle) => libelle !== ''))]
+}
+
 function nombre(valeur: number, singulier: string, pluriel: string): string {
   return `${valeur} ${accorder(valeur, singulier, pluriel)}`
 }

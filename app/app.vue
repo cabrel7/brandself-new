@@ -2,7 +2,7 @@
 import { fr } from '@nuxt/ui/locale'
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { cheminPwa } from '~/utils/pwa-install'
-import { SELECTEUR_AUTRE_MESSAGE, bandeauAffichable, nouvelleVersionActivee } from '~/utils/pwa-maj'
+import { SELECTEUR_AUTRE_MESSAGE, bandeauAffichable, cheminAvecMiseAJour, nouvelleVersionActivee } from '~/utils/pwa-maj'
 import { MARQUE } from '#shared/brand'
 
 /** Délai (ms) entre deux tentatives d'affichage quand un autre message occupe l'écran. */
@@ -88,7 +88,7 @@ function ecouterNouvelleVersion(): void {
 onMounted(() => {
   if (hoteAdmin) return
   watch(() => route.path, (chemin) => {
-    if (cheminPwa(chemin)) ecouterNouvelleVersion()
+    if (cheminAvecMiseAJour(chemin)) ecouterNouvelleVersion()
   }, { immediate: true })
 })
 </script>
@@ -103,7 +103,7 @@ onMounted(() => {
         d'installation occupant le coin bas droit (elle s'efface de toute façon tant que ce message est ouvert).
       -->
       <div
-        v-if="bandeauVisible && !hoteAdmin && cheminPwa(route.path)"
+        v-if="bandeauVisible && !hoteAdmin && cheminAvecMiseAJour(route.path)"
         role="status"
         data-message-ouvert
         class="fixed inset-x-3 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-50 md:inset-x-auto md:bottom-4 md:left-4 md:w-96"

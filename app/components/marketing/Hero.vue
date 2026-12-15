@@ -23,7 +23,8 @@ const TEXTES = {
       <p class="m-0 mb-10 text-[clamp(1.1875rem,2.4vw,1.5rem)] text-texte-secondaire">
         {{ TEXTES.accroche }}
       </p>
-      <div class="w-full max-w-145">
+      <!-- Cible de « Créer ma vitrine » dans l'en-tête et le pied de page (#adresse) ; scroll-mt : sous la barre fixe. -->
+      <div id="adresse" class="w-full max-w-145 scroll-mt-24">
         <MarketingAdresse />
       </div>
       <p class="m-0 mt-2 text-base text-texte-secondaire">

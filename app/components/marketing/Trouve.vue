@@ -749,8 +749,10 @@ onBeforeUnmount(arreter)
 }
 
 .scene-vitrine.scene--visible .defile {
-  /* Une seule descente, qui s'arrête en bas de la vitrine : aucun mouvement sans fin (WCAG 2.2.2). */
-  animation: derive 16s ease-in-out 600ms 1 forwards;
+  /* Une seule descente, qui s'arrête en bas de la vitrine : aucun mouvement sans fin (WCAG 2.2.2).
+     La page d'accueil complète de la vitrine (présentation, services, réalisation, témoignage, pied) est plus haute qu'un seul écran :
+     la descente est plus lente (26 s) pour que chaque partie reste lisible. */
+  animation: derive 26s ease-in-out 600ms 1 forwards;
 }
 
 @keyframes derive {
