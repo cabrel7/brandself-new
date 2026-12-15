@@ -6,7 +6,11 @@ export interface EtatSante {
   statut: 'ok' | 'degrade'
   base: boolean
   redis: boolean
-  version: string
+}
+
+/** Ce que la route publique renvoie : le statut seul, ni la version ni l'état détaillé des services internes. */
+export interface ReponsePubliqueSante {
+  statut: EtatSante['statut']
 }
 
 async function verifierBase(): Promise<boolean> {
@@ -34,12 +38,15 @@ export function codeHttpSante(etat: EtatSante): number {
   return etat.statut === 'ok' ? HTTP_OK : HTTP_INDISPONIBLE
 }
 
-export async function verifierSante(version: string): Promise<EtatSante> {
+export function reponsePubliqueSante(etat: EtatSante): ReponsePubliqueSante {
+  return { statut: etat.statut }
+}
+
+export async function verifierSante(): Promise<EtatSante> {
   const [base, redisOk] = await Promise.all([verifierBase(), verifierRedis()])
   return {
     statut: base && redisOk ? 'ok' : 'degrade',
     base,
     redis: redisOk,
-    version,
   }
 }

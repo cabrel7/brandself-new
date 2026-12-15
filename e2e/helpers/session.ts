@@ -88,7 +88,7 @@ export async function lireDernierCode(email: string): Promise<string> {
  * compte pendant un test (appareils). Manipulation de test explicite, jamais utilisée en production.
  */
 export async function libererLimiteurOtp(identifiant: string): Promise<void> {
-  const empreinte = createHash('sha256').update(identifiant).digest('hex')
+  const empreinte = createHash('sha256').update(identifiant.trim().toLowerCase()).digest('hex')
   await redisClient().del(`otp:id:${empreinte}`)
 }
 

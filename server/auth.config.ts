@@ -217,7 +217,16 @@ export const optionsAuth: OptionsAuth = {
   trustedOrigins: [...new Set(ORIGINES_CONFIANCE_ADMIN)],
   // D-A1-03 : l'impersonation est fermée (aussi par la contrainte CHECK `incarne_par IS NULL` en base). Option de
   // Better Auth (pas du plugin admin) : appliquée avant tout traitement, réponse 404.
-  disabledPaths: ['/admin/impersonate-user', '/admin/stop-impersonating'],
+  // Il n'y a aucun mot de passe (`emailAndPassword` désactivé) : les routes de réinitialisation de mot de passe par code
+  // n'ont pas d'usage et seraient une surface de plus pour deviner des codes (audit de sécurité du 2026-12-09).
+  disabledPaths: [
+    '/admin/impersonate-user',
+    '/admin/stop-impersonating',
+    '/email-otp/request-password-reset',
+    '/email-otp/reset-password',
+    '/phone-number/request-password-reset',
+    '/phone-number/reset-password',
+  ],
   session: {
     expiresIn: 60 * 60 * 24 * 30,
     additionalFields: {
