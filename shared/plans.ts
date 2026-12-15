@@ -32,9 +32,33 @@ export const RESSOURCES_MASQUABLES = ['services', 'realisations', 'temoignages']
 export type RessourceMasquable = (typeof RESSOURCES_MASQUABLES)[number]
 
 /** Durées d'abonnement proposées, en mois civils. */
-export const PERIODES_MOIS = [1, 3, 12] as const
+export const PERIODES_MOIS = [1, 3, 6, 12] as const
 export type PeriodeMois = (typeof PERIODES_MOIS)[number]
 export const PERIODE_MISE_EN_AVANT: PeriodeMois = 12
+
+/**
+ * Durées dont le prix est OBLIGATOIRE dans une grille. Les autres (le semestre) sont facultatives : une version de prix
+ * enregistrée avant leur ajout reste valide, et une durée n'est offerte que si la version active a un prix pour elle.
+ */
+export const PERIODES_MOIS_OBLIGATOIRES = [1, 3, 12] as const
+export type PeriodeMoisObligatoire = (typeof PERIODES_MOIS_OBLIGATOIRES)[number]
+
+/** Prix d'une devise : les durées obligatoires, plus les facultatives quand elles sont tarifées. */
+export type PrixParPeriode = Record<PeriodeMoisObligatoire, number> & Partial<Record<PeriodeMois, number>>
+
+/** Nom courant d'une durée (absent pour 1 mois). Source unique des libellés de durée. */
+export const PERIODES_NOMS: Readonly<Partial<Record<number, string>>> = { 3: 'trimestre', 6: 'semestre', 12: 'année' }
+
+/** « 6 mois » : durée seule (phrases, e-mails, prix « pour 6 mois »). */
+export function libelleDureeMois(mois: number): string {
+  return `${mois} mois`
+}
+
+/** « 6 mois (semestre) » : libellé d'un choix de durée ; commence toujours par la durée en mois. */
+export function libelleChoixDuree(mois: number): string {
+  const nom = PERIODES_NOMS[mois]
+  return nom === undefined ? libelleDureeMois(mois) : `${libelleDureeMois(mois)} (${nom})`
+}
 
 /** Jours : les droits du plan payant sont conservés après l'échéance (#121). */
 export const ABONNEMENT_GRACE_JOURS = 7

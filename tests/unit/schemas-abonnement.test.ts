@@ -16,11 +16,11 @@ describe('schemaPaiementInitier', () => {
     expect(schemaPaiementInitier.parse(VALIDE)).toEqual(VALIDE)
   })
 
-  it.each([1, 3, 12])('should accept the period of %i months', (periodeMois) => {
+  it.each([1, 3, 6, 12])('should accept the period of %i months', (periodeMois) => {
     expect(schemaPaiementInitier.safeParse({ ...VALIDE, periodeMois }).success).toBe(true)
   })
 
-  it.each([0, 2, 6, 24, -1, 12.5, '12', null])('should refuse the period %j', (periodeMois) => {
+  it.each([0, 2, 5, 24, -1, 12.5, '12', null])('should refuse the period %j', (periodeMois) => {
     expect(schemaPaiementInitier.safeParse({ ...VALIDE, periodeMois }).success).toBe(false)
   })
 

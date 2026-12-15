@@ -89,7 +89,7 @@ export function useTarifsAffichage(source: Awaited<ReturnType<typeof useTarifs>>
   const indisponible = computed(() => Boolean(erreur.value) || !tarifs.value || cartes.value.length === 0)
 
   const itemsDevises = computed(() => devises.value.map((d) => ({ value: d.devise, label: d.devise })))
-  const itemsPeriodes = computed(() => prixPeriodes.value.map((p) => ({ value: String(p.periodeMois), label: libellePeriode(p.periodeMois) })))
+  const itemsPeriodes = computed(() => prixPeriodes.value.map((p) => ({ value: String(p.periodeMois), label: libelleChoixPeriode(p.periodeMois) })))
   const deviseTexte = computed({
     get: () => devise.value ?? '',
     set: (valeur: string) => {

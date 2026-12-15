@@ -21,7 +21,7 @@ import { isValidTimeZone, listerFuseaux } from '../../../shared/fuseau'
 import { IA_ESSAI_PROMPT_LIMIT, PROMPT_GABARIT_LONGUEUR_MAX, PROMPT_SYSTEME_LONGUEUR_MAX } from '../../../shared/ia'
 import { VERSIONS_APPLIQUER_INTERVALLE_MS } from '../../../shared/jobs'
 import { PRIX_MAX_MINOR } from '../../../shared/devises'
-import { PERIODES_MOIS } from '../../../shared/plans'
+import { PERIODES_MOIS_OBLIGATOIRES } from '../../../shared/plans'
 import { PAYS } from '../../../shared/vitrine'
 import * as abonnement from '../../../shared/schemas/abonnement'
 import * as catalogues from '../../../shared/schemas/admin-catalogues'
@@ -346,7 +346,8 @@ describe('versions : prix, frais, moyens', () => {
     expect(versions.schemaValeursPrix.safeParse(SEED_PRIX).success).toBe(true)
     expect(versions.schemaValeursPrix.safeParse(PRIX_PLANS.payant).success).toBe(true)
     expect(DEVISES.every((devise) => devise in SEED_PRIX)).toBe(true)
-    expect(PERIODES_MOIS.every((periode) => periode in SEED_PRIX.XAF)).toBe(true)
+    // La grille seedée est antérieure au semestre : elle porte les durées obligatoires, pas 6 mois (facultatif).
+    expect(PERIODES_MOIS_OBLIGATOIRES.every((periode) => periode in SEED_PRIX.XAF)).toBe(true)
   })
 
   it('should require the COMPLETE grid with whole positive amounts (never a float, never zero)', () => {
@@ -354,7 +355,9 @@ describe('versions : prix, frais, moyens', () => {
     expect(versions.schemaValeursPrix.safeParse(sansUsd).success).toBe(false)
     expect(versions.schemaValeursPrix.safeParse({ ...SEED_PRIX, XOF: SEED_PRIX.XAF }).success).toBe(false)
     expect(versions.schemaValeursPrix.safeParse({ ...SEED_PRIX, XAF: { 1: 5000, 3: 13500 } }).success).toBe(false)
-    expect(versions.schemaValeursPrix.safeParse({ ...SEED_PRIX, XAF: { ...SEED_PRIX.XAF, 6: 25000 } }).success).toBe(false)
+    // 6 mois est facultatif (semestre) : un prix entier positif est accepté ; une durée hors liste ne l'est pas.
+    expect(versions.schemaValeursPrix.safeParse({ ...SEED_PRIX, XAF: { ...SEED_PRIX.XAF, 6: 25000 } }).success).toBe(true)
+    expect(versions.schemaValeursPrix.safeParse({ ...SEED_PRIX, XAF: { ...SEED_PRIX.XAF, 2: 25000 } }).success).toBe(false)
     expect(versions.schemaValeursPrix.safeParse({ ...SEED_PRIX, XAF: { ...SEED_PRIX.XAF, 1: 0 } }).success).toBe(false)
     expect(versions.schemaValeursPrix.safeParse({ ...SEED_PRIX, XAF: { ...SEED_PRIX.XAF, 1: 49.5 } }).success).toBe(false)
     expect(versions.schemaValeursPrix.safeParse({ ...SEED_PRIX, XAF: { ...SEED_PRIX.XAF, 1: PRIX_MAX_MINOR + 1 } }).success).toBe(false)

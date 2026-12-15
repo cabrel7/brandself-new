@@ -121,11 +121,14 @@ test.describe.serial('abonnement, limites du plan gratuit, tarifs et badge (S10 
     await expect(carte.carte().getByRole('checkbox')).toHaveCount(0)
     await expect(carte.carte().getByRole('switch')).toHaveCount(0)
     await expect(carte.mention()).toBeVisible()
-    for (const mois of [1, 3, 12]) await expect(carte.radioPeriode(mois)).toBeVisible()
+    // Les durées affichées sont celles de l'offre (le semestre n'y figure que si la version de prix active a un prix pour 6 mois).
+    const periodesOffertes = prix.map((p) => p.periodeMois)
+    expect(periodesOffertes).toEqual(expect.arrayContaining([1, 3, 12]))
+    for (const mois of periodesOffertes) await expect(carte.radioPeriode(mois)).toBeVisible()
     await expect(carte.radioPeriode(12)).toBeChecked()
     // Le prix et « le plus avantageux » sont des paragraphes voisins du radio (non reliés à son nom accessible : dette S10) : on teste le texte visible.
     await expect(carte.carte().getByText(new RegExp(`${motifSouple(formaterXaf(montant(12))).source}\\s*·\\s*le plus avantageux`, 'i'))).toBeVisible()
-    for (const mois of [1, 3, 12]) await expect(carte.carte().getByText(motifSouple(formaterXaf(montant(mois)))).first()).toBeVisible()
+    for (const mois of periodesOffertes) await expect(carte.carte().getByText(motifSouple(formaterXaf(montant(mois)))).first()).toBeVisible()
     await expect(carte.payer(`Payer ${formaterXaf(MONTANT_12_MOIS)}`)).toBeVisible()
 
     // Clavier : focus puis Espace sur chaque durée (les flèches de la bibliothèque sont instables sous Playwright : à vérifier à la main).

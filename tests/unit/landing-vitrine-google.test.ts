@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { LIEN_BIO_DEMO, RESEAUX_DEMO, VITRINE_GOOGLE_DEMO } from '../../app/data/landing'
+import { LIEN_BIO_DEMO, REALISATION_DEMO, RESEAUX_DEMO, SERVICES_DEMO, TEMOIGNAGES_DEMO, VITRINE_GOOGLE_DEMO } from '../../app/data/landing'
 
 const RACINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const lire = (fichier: string) => readFileSync(path.join(RACINE, 'app/components/marketing', fichier), 'utf8')
@@ -43,10 +43,9 @@ describe('vitrine du navigateur factice', () => {
     expect(texte).not.toMatch(/\bespace\b|\bbloc\b|\bmodule\b|\bwidget\b|\bsection\b/i)
   })
 
-  it('should show the same networks in the fake browser and in the bio-link frame, as on the real page', () => {
+  it('should keep the networks of the bio-link frame identical to the real page icons', () => {
     const reelle = readFileSync(path.join(RACINE, 'app/components/vitrine/LienBioReseaux.vue'), 'utf8')
 
-    expect(VITRINE_GOOGLE_DEMO.suivre.icones).toEqual(RESEAUX_DEMO.map(r => r.icone))
     expect(LIEN_BIO_DEMO.reseaux).toBe(RESEAUX_DEMO)
     for (const reseau of RESEAUX_DEMO) expect(reelle).toContain(`${reseau.cle}: '${reseau.icone}'`)
   })
@@ -57,5 +56,77 @@ describe('vitrine du navigateur factice', () => {
 
     expect(petitEcran).not.toContain('zoom')
     expect(telephone).toMatch(/zoom: 0\.86/)
+  })
+})
+
+describe('vitrine du navigateur factice : page d’accueil de la vitrine (et non « lien en bio »)', () => {
+  const source = lire('CadreVitrineGoogle.vue')
+  const reelle = (fichier: string) => readFileSync(path.join(RACINE, 'app/components/vitrine', fichier), 'utf8')
+
+  it('should not write any href, link or button element', () => {
+    expect(source).not.toMatch(/\bhref\b/)
+    expect(source).not.toMatch(/\b:?to=/)
+    expect(source).not.toMatch(/<UButton|<NuxtLink|<button\b/)
+  })
+
+  it('should keep data-nosnippet on its root and a literal alt="" on every photo', () => {
+    expect(source).toMatch(/<div class="vitrine" data-nosnippet>/)
+    const images = source.match(/<img\b[^>]*>/gs) ?? []
+
+    expect(images.length).toBeGreaterThanOrEqual(3)
+    for (const image of images) expect(image).toMatch(/\balt=""/)
+  })
+
+  it('should no longer describe or show the bio-link page', () => {
+    expect(source).not.toMatch(/lien en bio|lien-en-bio|LienBio/i)
+    expect(source).not.toMatch(/Partager|Suivez-moi/)
+    expect(JSON.stringify(VITRINE_GOOGLE_DEMO)).not.toMatch(/lien en bio|Suivez-moi|Partager/i)
+  })
+
+  it('should show the sections of the real home page, in the same order', () => {
+    const ordre = ['class="entete"', 'class="hero"', 'partie--services', 'class="realisation"', 'class="temoignage"', 'class="pied"']
+    const positions = ordre.map(marque => source.indexOf(marque))
+
+    expect(positions.every(position => position >= 0)).toBe(true)
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions)
+  })
+
+  it('should use the navigation, labels and calls to action of the real vitrine components', () => {
+    const nav = reelle('Nav.vue')
+    const hero = reelle('Hero.vue')
+    const services = reelle('ServicesALaUne.vue')
+
+    for (const libelle of VITRINE_GOOGLE_DEMO.navigation) expect(nav).toContain(`'${libelle}'`)
+    expect(nav).toContain(VITRINE_GOOGLE_DEMO.reserverNav)
+    expect(hero).toContain(VITRINE_GOOGLE_DEMO.reserver)
+    expect(hero).toContain(VITRINE_GOOGLE_DEMO.whatsapp)
+    expect(hero).toContain(VITRINE_GOOGLE_DEMO.creneau.etiquette)
+    expect(services).toContain(VITRINE_GOOGLE_DEMO.services.surtitre)
+    expect(services).toContain(VITRINE_GOOGLE_DEMO.services.titre)
+    expect(services).toContain(VITRINE_GOOGLE_DEMO.services.tous)
+  })
+
+  it('should keep the container-query layout and take no colour literal', () => {
+    expect(source).toContain('container-type: inline-size')
+    expect(source).toMatch(/@container \(min-width: 40rem\)/)
+    expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/)
+  })
+
+  it('should stay fictive: no real contact point, example testimony taken from the labelled demo data', () => {
+    const texte = JSON.stringify(VITRINE_GOOGLE_DEMO)
+
+    expect(texte).not.toMatch(/https?:\/\/|\+\d{6,}|jesuis\.pro|\bcabrel-levis\b/i)
+    expect(VITRINE_GOOGLE_DEMO.pied.email).toMatch(/@exemple\./)
+    expect(source).toContain('TEMOIGNAGES_DEMO')
+    expect(TEMOIGNAGES_DEMO.length).toBeGreaterThan(0)
+    expect(SERVICES_DEMO.length).toBeGreaterThan(0)
+    expect(REALISATION_DEMO.total).toBeGreaterThan(0)
+  })
+
+  it('should pace the single scroll of the scene for the taller page', () => {
+    const trouve = lire('Trouve.vue')
+
+    expect(trouve).toMatch(/animation: derive 26s ease-in-out 600ms 1 forwards/)
+    expect(trouve).toContain('prefers-reduced-motion: reduce')
   })
 })

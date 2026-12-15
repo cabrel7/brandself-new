@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Dernier appel : le même champ d'adresse que le hero (valeur partagée). C'est la cible de « Créer ma vitrine » (#adresse-fin).
+// Dernier appel : le même champ d'adresse que le hero (valeur partagée). « Créer ma vitrine » de la barre du haut vise le
+// champ du hero (#adresse) ; cette section garde son ancre (#adresse-fin) pour d'éventuels liens directs.
 const TEXTE_TITRE = 'Votre adresse vous attend.'
 </script>
 

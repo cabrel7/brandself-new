@@ -1,6 +1,7 @@
 import type { DeviseOffreDTO, PlanTarifDTO, PrixPeriodeDTO, TarifsDTO } from '#shared/dto'
 import { PERIODE_MISE_EN_AVANT } from '#shared/plans'
 import type { PeriodeMois } from '#shared/plans'
+import { libellesMoyensDistincts } from '~/utils/tarifs'
 
 /**
  * Page publique /tarifs : `GET /api/public/tarifs` (rendu serveur). Les plans, les limites et les prix viennent de
@@ -38,7 +39,7 @@ export async function useTarifs() {
     const essai = tarifs.value?.essai
     return essai?.actif ? mentionEssaiPublic(essai.dureeJours) : null
   })
-  const moyensLibelles = computed(() => tarifs.value?.offre.moyens.map((m) => m.libelle) ?? [])
+  const moyensLibelles = computed(() => libellesMoyensDistincts(tarifs.value?.offre.moyens ?? []))
 
   return {
     tarifs, erreur: error, refresh,
