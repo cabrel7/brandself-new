@@ -79,6 +79,9 @@ function correspond(loc: Location, chemin: string): boolean {
 }
 
 const metEnCache = (loc: Location): boolean => loc.corps.includes(SNIPPET) || /^\s*proxy_cache\s+(?!off\b)\S+;/m.test(loc.corps)
+// Microcache de l'accueil (§18, tests/unit/deploy-microcache-accueil.test.ts) : deux adresses exactes, snippet et zone distincts.
+const SNIPPET_PAGES = 'brandself-microcache-accueil-location.conf'
+const estMicrocachePages = (loc: Location): boolean => loc.modificateur === '=' && ['/', '/tarifs'].includes(loc.chemin) && loc.corps.includes(SNIPPET_PAGES)
 
 /** Durée nginx (« 30d », « 10s », « 1h ») en secondes. */
 function secondes(duree: string): number {
@@ -104,7 +107,7 @@ describe('cache nginx des fichiers statiques et des images', () => {
   const snippet = code(lire(CONF_LOCATION))
   const serveurSite = blocServer(site, 'jesuis.pro')
   const locSite = locations(serveurSite)
-  const cachees = locSite.filter(metEnCache)
+  const cachees = locSite.filter(l => metEnCache(l) && !estMicrocachePages(l))
 
   it('met en cache une liste FERMÉE de préfixes, rien d\'autre', () => {
     const attendues = ['^~ /_nuxt/', '^~ /_ipx/', '^~ /brand/', '^~ /landing/', '~ "^/medias/[0-9a-f-]{36}/[a-z0-9._-]+$"']
@@ -116,7 +119,7 @@ describe('cache nginx des fichiers statiques et des images', () => {
 
   it('ne met jamais en cache les routes privées, les pages HTML, le manifeste de version ni la santé', () => {
     const prives = [
-      '/', '/tarifs', '/dr-cabrel', '/dr-cabrel/services', '/api/health', '/api/auth/session', '/api/anything', '/studio', '/studio/profil',
+      '/tarifs/', '/dr-cabrel', '/dr-cabrel/services', '/api/health', '/api/auth/session', '/api/anything', '/studio', '/studio/profil',
       '/admin', '/api/admin/x', '/mcp', '/connexion', '/connexion/code', '/onboarding', '/robots.txt', '/sitemap_index.xml',
       '/_nuxt/builds/latest.json', '/_nuxt/builds/meta/abc.json', '/medias/', '/medias/not-a-uuid/400.webp',
     ]

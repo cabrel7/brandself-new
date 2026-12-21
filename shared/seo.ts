@@ -612,6 +612,55 @@ export function cheminCanonique(path: string): string | null {
 }
 
 // ---------------------------------------------------------------------------
+// Pages d'erreur 404 (app/error.vue) : vitrine introuvable ou page introuvable
+// ---------------------------------------------------------------------------
+
+export type NatureErreur404 = 'vitrine' | 'page'
+
+/** Titres de la 404 (le gabarit `%s | jesuis.pro` ajoute la marque). Les deux restent 404 et noindex. */
+export const TITRES_404: Record<NatureErreur404, string> = {
+  vitrine: 'Cette vitrine est introuvable.',
+  page: 'Cette page est introuvable.',
+}
+
+/**
+ * Une 404 est « vitrine introuvable » seulement si l'adresse a la forme d'une vitrine : UN seul segment, au format d'un
+ * identifiant et qui n'est pas un mot réservé (`/dr-cabrel`). Tout le reste (sous-page d'une vitrine, adresse à plusieurs
+ * segments, mot réservé, fichier) est une page introuvable. Limite : `/mot-quelconque` a la forme d'une vitrine, le serveur
+ * ne peut pas dire autre chose que « aucune vitrine publiée à ce nom ».
+ */
+export function natureErreur404(chemin: string): NatureErreur404 {
+  const segments = segmentsDe(chemin)
+  const [seul] = segments
+  return segments.length === 1 && seul !== undefined && estSegmentVitrine(seul) ? 'vitrine' : 'page'
+}
+
+// ---------------------------------------------------------------------------
+// /sitemap.xml : redirection permanente vers l'index
+// ---------------------------------------------------------------------------
+
+const CHEMIN_SITEMAP_RACINE = '/sitemap.xml'
+const STATUT_REDIRECTION_PERMANENTE = 301
+
+/** Partie d'une règle de route (`routeRules` de Nitro) lue et écrite ici ; les autres réglages sont conservés tels quels. */
+export interface RegleRedirection { redirect?: string | { to: string, statusCode?: number } }
+
+/**
+ * `@nuxtjs/sitemap` (multi-sitemaps) enregistre `routeRules['/sitemap.xml'] = { redirect: '/sitemap_index.xml' }` : sans
+ * statut, Nitro répond 307 (temporaire). Remplace la cible par un 301, en gardant les autres réglages de la règle ; sans règle du module, ne crée rien.
+ * Appelée au hook `nitro:config`, après l'installation des modules (nuxt.config.ts).
+ */
+export function forcerRedirectionSitemap(routeRules: Record<string, RegleRedirection>): void {
+  const existante = routeRules[CHEMIN_SITEMAP_RACINE]
+  // Module désactivé (développement) : aucune règle, rien à corriger.
+  if (existante?.redirect === undefined) return
+  routeRules[CHEMIN_SITEMAP_RACINE] = {
+    ...existante,
+    redirect: { to: ROBOTS_SITEMAP_CHEMIN, statusCode: STATUT_REDIRECTION_PERMANENTE },
+  }
+}
+
+// ---------------------------------------------------------------------------
 // URL absolues (canonique, og:url, og:image, JSON-LD)
 // ---------------------------------------------------------------------------
 

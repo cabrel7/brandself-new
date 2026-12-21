@@ -412,7 +412,7 @@ for i in 1 2; do curl -sI -H 'Accept-Encoding: br' "https://jesuis.pro$F" | grep
 # attendu : MISS puis HIT ; cache-control: public, max-age=31536000, immutable ; content-encoding: br
 
 # --- Ce qui ne doit JAMAIS être en cache : aucune ligne x-cache-status (pages HTML, API, manifeste de version) ---
-for P in / /tarifs /api/health /_nuxt/builds/latest.json /connexion /studio; do
+for P in /api/health /_nuxt/builds/latest.json /connexion /studio; do   # (/ et /tarifs : microcache de 10 s, §18)
   echo "== $P : $(curl -sI "https://jesuis.pro$P" | grep -ic '^x-cache-status')"; done        # attendu : 0 pour chacun
 curl -sI https://jesuis.pro/api/health | grep -iE '^(HTTP|x-cache-status)'                    # pas de HIT
 
@@ -461,3 +461,118 @@ sudo find /var/cache/nginx/jesuis-pro /var/cache/nginx/jesuis-pro-medias -mindep
 - **Dossier de cache absent ou mal possédé** : `nginx -t` peut passer et les requêtes échouer (erreurs `open() ... failed` dans `/var/log/nginx/jesuis.pro.error.log`) : revérifier §17.1.
 - **Panne de Node** : les fichiers déjà en cache restent servis (`error timeout`, `http_500/502/503` sauf `/medias/`) ; les pages HTML non (elles ne sont pas en cache).
 - **Syntaxe** : les fichiers du dépôt ont été relus et testés par `tests/unit/deploy-cache-statique.test.ts`, mais aucun `nginx -t` n'a été exécuté avant ce document : le premier `nginx -t` du VPS (§17.2) fait foi.
+
+## 18. Microcache nginx de l'accueil et des tarifs (10 s)
+
+**Pourquoi** : `/` et `/tarifs` sont rendus côté serveur par Node : 1 à 1,6 s de réponse mesurées depuis le public (0,2 à 0,4 s en local sur le VPS ; le reste est le réseau et la file d'attente de Node). Le contenu est identique pour tous les visiteurs anonymes : nginx en garde une copie 10 secondes.
+
+**Périmètre : deux adresses EXACTES** (`location = /` et `location = /tarifs`, GET et HEAD). Jamais `/studio`, `/connexion`, `/onboarding`, `/api`, `/admin`, `/mcp`, `/tarifs/` (redirigé par l'application), ni les pages de vitrine `/<username>` (restent dans `location /`, sans cache).
+
+| Règle | Réglage | Effet |
+| --- | --- | --- |
+| Cookie quelconque dans la requête | `proxy_cache_bypass` ET `proxy_no_cache` sur `$http_cookie` non vide (`$mc_cookie`) | pas de lecture, pas d'écriture : un visiteur connecté (ou avec un cookie de préférence ou d'audience) ne voit jamais une page en cache et n'en alimente jamais |
+| `Authorization` | idem (`$mc_authorization`) | idem (jeton Bearer du MCP, Basic) |
+| Paramètres d'URL (`?utm_…`, `?ref=`) | idem (`$mc_args`, non vide) | la clé n'a pas de query : on contourne plutôt que de resservir une page pour un autre paramètre ou de créer une entrée par valeur aléatoire |
+| Réponse avec `Set-Cookie` | `proxy_no_cache $mc_set_cookie` (`$upstream_http_set_cookie`) | jamais enregistrée ; le cookie reste transmis à ce visiteur seul |
+| Statut | `proxy_cache_valid 200 10s` | ni 301/302, ni 404, ni 5xx |
+| Clé | `$scheme$host$uri` | sans cookie, sans paramètre |
+| Doublons | `proxy_cache_lock on` (5 s) | une seule requête va vers Node, les identiques attendent |
+| Périmé | `proxy_cache_use_stale updating error timeout`, pas de `background_update` | une copie périmée n'est servie que pendant un rafraîchissement en cours ou une panne de Node |
+| Zone | `jesuis_pro_pages`, 1 Mo de clés, `max_size=50m`, `inactive=1m`, dossier `/var/cache/nginx/jesuis-pro-pages` | distincte de `jesuis_pro_statique` : ne peut pas évincer les fichiers statiques |
+
+**Cohérence avec l'application (lue, non modifiée)** : l'accueil redirige un utilisateur **connecté** vers `/studio` (`app/middleware/accueil-connecte.global.ts`, `useUserSession().loggedIn`). La session Better Auth est un **cookie** : tout visiteur connecté envoie `Cookie` et contourne donc le cache (`X-Cache-Status: BYPASS`), il n'est jamais servi avec une page produite pour un anonyme. Cette redirection est faite côté application ; sans le contournement, un anonyme pourrait aussi bien recevoir la page « connectée » d'un autre. Lecture du code de `/`, de `/tarifs` et des middlewares serveur : aucun nonce, jeton CSRF, géolocalisation ni langue négociée (`Accept-Language`, `User-Agent` : lus seulement dans le navigateur) ; la seule valeur variable est l'année du pied de page (`new Date().getFullYear()`) et, pour `/tarifs`, les tarifs lus en base (périmés au plus 10 s). L'application pose `Cache-Control: no-cache` et `X-Accel-Expires: 10` sur ces pages (`server/plugins/cache-public.ts`) : nginx les **ignore** (`proxy_ignore_headers`) et ne suit que `proxy_cache_valid`, tandis que le navigateur reçoit `no-cache` inchangé (il revalide à chaque visite : aucune page n'est figée côté navigateur).
+
+En-têtes : la redirection `www` vers l'apex, `Content-Type`, `X-Robots-Tag` de l'application (noindex en préproduction), le canonique et les en-têtes de sécurité sont inchangés. Une location qui déclare un `add_header` ne reçoit pas ceux du `server` : le snippet répète donc exactement ceux du snippet des fichiers statiques (HSTS, Alt-Svc, X-Frame-Options, nosniff, Referrer-Policy) et ajoute `X-Cache-Status`.
+
+### 18.1 Prérequis (M)
+
+```bash
+# Utilisateur réel des processus nginx (sur ce VPS : www-data ; avec le dépôt nginx.org : nginx) :
+grep -E '^\s*user\s' /etc/nginx/nginx.conf                # attendu : « user www-data; »
+ps -o user= -C nginx | sort -u                             # « www-data » et « root » (le maître)
+# Dossier de cache DÉDIÉ, propriété de cet utilisateur (remplacer www-data si la commande du dessus répond autre chose) :
+sudo install -d -o www-data -g www-data -m 0700 /var/cache/nginx/jesuis-pro-pages
+ls -ld /var/cache/nginx/jesuis-pro-pages                   # attendu : drwx------ www-data www-data
+df -h /var/cache                                           # max_size = 50 Mo : négligeable
+```
+
+### 18.2 Installation (M)
+
+Le site réel (`/etc/nginx/sites-available/jesuis-pro.conf`) = l'exemple du dépôt + l'`include` du cache statique + le bloc « Cache nginx », sans la ligne `X-Robots-Tag noindex` du `server` : **ne pas le remplacer** par l'exemple, y reporter seulement les deux ajouts ci-dessous.
+
+```bash
+# 1) Les deux fichiers du microcache, hors conf.d/ et sites-enabled/ (jamais inclus automatiquement) :
+sudo cp deploy/nginx/brandself-microcache-accueil.conf          /etc/nginx/brandself-microcache-accueil.conf
+sudo cp deploy/nginx/brandself-microcache-accueil-location.conf /etc/nginx/brandself-microcache-accueil-location.conf
+# 2) Sauvegarde du site avant modification (sert au retour arrière) :
+sudo cp -a /etc/nginx/sites-available/jesuis-pro.conf /etc/nginx/sites-available/jesuis-pro.conf.avant-microcache
+# 3) Reporter dans le site (sudoedit /etc/nginx/sites-available/jesuis-pro.conf) :
+#    a) `include /etc/nginx/brandself-microcache-accueil.conf;` au niveau http (à côté de l'include du cache statique, avant les `server`) ;
+#    b) les deux location `= /` et `= /tarifs` (bloc « Microcache de l'accueil » de l'exemple), juste APRÈS « Fin du cache nginx » et avant `location / {`.
+#    Comparer ensuite à l'exemple du dépôt : seules doivent subsister les différences connues (ligne noindex absente, etc.) :
+sudo diff <(sed 's/[[:space:]]*$//' deploy/nginx/jesuis-pro.conf.example) <(sudo sed 's/[[:space:]]*$//' /etc/nginx/sites-available/jesuis-pro.conf)
+# 3 bis) Si le site réel pose encore `add_header X-Robots-Tag "noindex, nofollow" always;` au niveau `server` (préproduction), les deux location
+#    ne l'héritent pas : ajouter la MÊME ligne dans /etc/nginx/brandself-microcache-accueil-location.conf installé (l'application pose aussi
+#    son propre noindex tant que NUXT_PUBLIC_SITE_ENV=staging). Au lancement (ligne retirée du site) : ne rien ajouter.
+# 4) Syntaxe PUIS rechargement (jamais restart) :
+sudo nginx -t && sudo systemctl reload nginx
+# Vérification : « syntax is ok » / « test is successful », puis :
+systemctl is-active nginx                                  # active
+```
+
+Si `nginx -t` répond `open() "/var/cache/nginx/jesuis-pro-pages" failed` ou `cannot create`, le dossier manque ou n'a pas le bon propriétaire : revenir au §18.1.
+
+### 18.3 Vérification (M)
+
+```bash
+H() { curl -sI "$@" | grep -iE '^(HTTP|x-cache-status|cache-control|x-robots-tag|content-type)'; }
+# --- MISS puis HIT (en moins de 10 s) ---
+for i in 1 2; do H https://jesuis.pro/; done           # attendu : 1er « x-cache-status: MISS », 2e « x-cache-status: HIT »
+for i in 1 2; do H https://jesuis.pro/tarifs; done     # idem
+curl -s -o /dev/null -w 'temps %{time_total}s\n' https://jesuis.pro/     # HIT : le temps restant est le réseau (comparer à AVANT l'installation)
+sleep 11; H https://jesuis.pro/                          # attendu : EXPIRED (ou MISS) puis de nouveau HIT : la page ne reste pas figée
+# --- Contournement : jamais lu, jamais écrit ---
+H -H 'Cookie: better-auth.session_token=essai' https://jesuis.pro/        # attendu : x-cache-status: BYPASS
+H -H 'Cookie: pref=1' https://jesuis.pro/tarifs                            # BYPASS (tout cookie, pas seulement la session)
+H -H 'Authorization: Bearer essai' https://jesuis.pro/                    # BYPASS
+H 'https://jesuis.pro/?utm_source=essai'                                  # BYPASS (paramètres d'URL)
+# Un contournement n'alimente pas le cache : après lui, une requête anonyme est servie comme avant (HIT si l'entrée était fraîche, sinon MISS).
+# --- Ce qui ne doit JAMAIS être en cache : aucune ligne x-cache-status ---
+for P in /studio /connexion /onboarding /api/health /tarifs/ /_nuxt/builds/latest.json; do
+  echo "== $P : $(curl -sI "https://jesuis.pro$P" | grep -ic '^x-cache-status')"; done     # attendu : 0 pour chacun
+# --- Une page de vitrine publiée (remplacer par un nom réel, ex. cabrel-levis) : jamais en cache, 0 ligne ---
+curl -sI https://jesuis.pro/cabrel-levis | grep -ic '^x-cache-status'      # attendu : 0
+# --- Pas de fuite : une requête avec cookie ne reçoit jamais la copie anonyme (BYPASS ci-dessus) et la copie ne porte aucun Set-Cookie ---
+curl -sI https://jesuis.pro/ | grep -ic '^set-cookie'                      # attendu : 0
+# --- Taux de réussite, depuis le journal (champ cs=) ---
+sudo grep -E '"(GET|HEAD) (/|/tarifs) HTTP' /var/log/nginx/jesuis.pro.access.log | grep -o 'cs=[A-Z]*' | sort | uniq -c | sort -rn
+```
+
+Ne rien affirmer sur le gain sans le `rt` moyen de `/` **avant** et **après** (journal, champs `rt=` et `cs=`).
+
+### 18.4 Retour arrière (M)
+
+Sans perte de données (copies seulement) ni coupure : un `reload`.
+
+```bash
+# 1) Revenir au site d'avant (ou retirer à la main l'include du microcache ET les deux location `= /` et `= /tarifs`) :
+sudo cp -a /etc/nginx/sites-available/jesuis-pro.conf.avant-microcache /etc/nginx/sites-available/jesuis-pro.conf
+# 2) Syntaxe PUIS rechargement (jamais restart) :
+sudo nginx -t && sudo systemctl reload nginx
+# Vérification : plus aucun x-cache-status sur / et /tarifs (curl -sI https://jesuis.pro/ | grep -ic x-cache-status : 0) ; le site répond comme avant.
+# 3) Vider le cache (facultatif). Après le reload ci-dessus, l'include est retiré : le dossier n'est plus utilisé par nginx, on peut supprimer le CONTENU :
+sudo grep -rn 'jesuis-pro-pages' /etc/nginx/ | grep -v '^/etc/nginx/brandself-microcache-accueil.conf'   # attendu : aucune ligne dans le site
+sudo find /var/cache/nginx/jesuis-pro-pages -mindepth 1 -delete
+# Retrait d'urgence sans toucher au site : mettre `proxy_cache_bypass 1;` dans /etc/nginx/brandself-microcache-accueil-location.conf, nginx -t, reload.
+```
+
+**Vider le cache sans retour arrière** : `sudo find /var/cache/nginx/jesuis-pro-pages -mindepth 1 -delete` (nginx le traite comme un cache vide).
+
+### 18.5 Risques et garde-fous
+
+- **Page périmée jusqu'à 10 s après un déploiement** : pendant ce délai, `/` et `/tarifs` peuvent encore être l'ancienne version. Le HTML référence des fichiers `/_nuxt/<empreinte>.js` : `/_nuxt/builds/latest.json` n'est pas mis en cache et l'ancien build reste servi par l'application tant que ses fichiers existent. Attention si le déploiement supprime les anciens fichiers du build : pendant au plus 10 s une page en cache peut référencer un fichier disparu (404, rechargement par Nuxt). Après un déploiement, vider si besoin : `sudo find /var/cache/nginx/jesuis-pro-pages -mindepth 1 -delete`. Une panne de Node sert la dernière copie connue ; `inactive=1m` se compte depuis le dernier accès, donc tant que des visiteurs la demandent la copie n'expire pas (pas de limite d'âge pendant une panne soutenue ; une copie jamais redemandée est supprimée après 1 min).
+- **Tarifs modifiés par l'administration** : visibles au plus 10 s plus tard pour les anonymes.
+- **Visiteur avec un cookie d'audience ou de préférence** : toujours `BYPASS`, donc sans gain. Voulu : on ne distingue pas les cookies. Si un jour un cookie anonyme est posé à tous (analytics), le microcache ne sert plus à rien : le taux `cs=HIT` du journal le montrera.
+- **Ruée sur la même page** : `proxy_cache_lock` limite à une requête vers Node ; les autres attendent au plus 5 s.
+- **Les paramètres d'URL contournent le cache** : une campagne `?utm_…` envoyant beaucoup de trafic ne profite pas du microcache (sûr, mais lent). Si cela devient le cas, retirer `$mc_args` d'abord après avoir vérifié que l'application ignore ces paramètres.
+- **Syntaxe** : les fichiers du dépôt ont été relus et testés par `tests/unit/deploy-microcache-accueil.test.ts`, mais aucun `nginx -t` n'a été exécuté avant ce document : le premier `nginx -t` du VPS (§18.2) fait foi.
