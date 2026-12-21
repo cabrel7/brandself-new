@@ -12,6 +12,7 @@ import {
   SITEMAP_CACHE_S,
   SITEMAP_URLS_PAR_CARTE,
   construireGroupesRobots,
+  forcerRedirectionSitemap,
 } from './shared/seo'
 
 // Validation de l'environnement dès le chargement de la configuration :
@@ -113,6 +114,9 @@ export default defineNuxtConfig({
       vitrines: { sources: ['/api/__sitemap__/vitrines'], chunks: SITEMAP_URLS_PAR_CARTE },
     },
     cacheMaxAgeSeconds: SITEMAP_CACHE_S,
+    // Aucun `lastmod` sur `pages.xml` (volontaire) : l'image de production n'a ni `.git` (.dockerignore) ni date de
+    // modification fiable des pages (APP_VERSION n'est pas une date de contenu), et un `lastmod` constant à chaque build
+    // ou égal à la date du jour serait faux pour Google. Les vitrines portent leur vrai `updated_at`.
     autoLastmod: false,
   },
   aiReady: {
@@ -201,6 +205,14 @@ export default defineNuxtConfig({
       headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' },
     },
     '/api/admin/**': { headers: { 'Cache-Control': 'no-store' } },
+  },
+  hooks: {
+    // `/sitemap.xml` : le module sitemap enregistre lui-même une redirection sans statut (307, temporaire) pendant son
+    // installation ; ce hook passe après tous les modules et la remplace par un 301 vers `/sitemap_index.xml`.
+    'nitro:config': (nitroConfig) => {
+      nitroConfig.routeRules ??= {}
+      forcerRedirectionSitemap(nitroConfig.routeRules)
+    },
   },
   // Serveur de dev lié à 127.0.0.1 (boucle locale IPv4) : par défaut Node résout `localhost` en ::1 et
   // n'écoute qu'en IPv6, ce qui fait refuser le WebSocket HMR par Firefox (NS_ERROR_WEBSOCKET_CONNECTION_REFUSED)
