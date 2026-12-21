@@ -14,9 +14,8 @@ const TEXTES = {
 const REDUCTION_ECHELLE = 0.028
 const REDUCTION_LUMINOSITE = 0.07
 const PORTEE_ECRAN = 0.55
-const LARGEUR_PHOTO_PX = 1000
 
-const metiers = METIERS_DEMO.map(metier => ({ ...metier, photo: useImageLanding(metier.image, LARGEUR_PHOTO_PX) }))
+const metiers = METIERS_DEMO.map(metier => ({ ...metier, photo: useImageLanding(metier.image, 'grande') }))
 
 const mouvement = usePreferredReducedMotion()
 const cartes = useTemplateRef<HTMLElement[]>('refCartes')
@@ -118,7 +117,7 @@ onBeforeUnmount(() => {
         :style="{ '--i': i }"
       >
         <!-- Photo d'exemple décorative : le métier et la ville sont écrits dans la carte. `alt=""` écrit tel quel dans le HTML rendu (mode `custom`). -->
-        <NuxtImg v-slot="{ imgAttrs, src }" custom :src="metier.photo.src" :width="metier.photo.width" :height="metier.photo.height" format="webp">
+        <NuxtImg v-slot="{ imgAttrs, src }" custom :src="metier.photo.src" :width="metier.photo.width" :height="metier.photo.height" :sizes="metier.photo.sizes" densities="1" format="webp">
           <img
             class="photo"
             :src="src"
@@ -128,6 +127,7 @@ onBeforeUnmount(() => {
             :width="metier.photo.width"
             :height="metier.photo.height"
             loading="lazy"
+            decoding="async"
           >
         </NuxtImg>
         <span class="voile" aria-hidden="true" />

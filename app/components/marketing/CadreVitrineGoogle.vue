@@ -10,18 +10,14 @@
 import { SERVICE_ACTIONS, SERVICE_TYPE_PASTILLES } from '#shared/services'
 import { REALISATION_DEMO, SERVICES_DEMO, TEMOIGNAGES_DEMO, VITRINE_GOOGLE_DEMO as DEMO } from '~/data/landing'
 
-const LARGEUR_PORTRAIT = 720
-const LARGEUR_SERVICE = 480
-const LARGEUR_REALISATION = 720
-
-const portrait = useImageLanding('medecin', LARGEUR_PORTRAIT)
+const portrait = useImageLanding('medecin', 'grande')
 const services = SERVICES_DEMO.map(service => ({
   ...service,
-  photo: useImageLanding(service.image, LARGEUR_SERVICE),
+  photo: useImageLanding(service.image),
   pastille: SERVICE_TYPE_PASTILLES[service.type],
   action: SERVICE_ACTIONS[service.type].court,
 }))
-const realisation = { ...REALISATION_DEMO, photo: useImageLanding(REALISATION_DEMO.image, LARGEUR_REALISATION) }
+const realisation = { ...REALISATION_DEMO, photo: useImageLanding(REALISATION_DEMO.image) }
 const temoignage = TEMOIGNAGES_DEMO[0]
 const autresAvis = TEMOIGNAGES_DEMO.length - 1
 const lieu = `${DEMO.ville}, ${DEMO.pays}`
@@ -46,7 +42,7 @@ const lieu = `${DEMO.ville}, ${DEMO.pays}`
         <div class="portrait">
           <!-- Image décorative (scène masquée aux lecteurs d'écran) : `alt=""` est écrit tel quel dans le HTML rendu.
                Sur `<NuxtImg>` seul, Vue le rend sans valeur (`alt`), que certains audits comptent comme absent ; d'où le mode `custom`. -->
-          <NuxtImg v-slot="{ imgAttrs, src }" custom :src="portrait.src" :width="portrait.width" :height="portrait.height" format="webp">
+          <NuxtImg v-slot="{ imgAttrs, src }" custom :src="portrait.src" :width="portrait.width" :height="portrait.height" :sizes="portrait.sizes" densities="1" format="webp">
             <img
               class="portrait-image"
               :src="src"
@@ -56,6 +52,7 @@ const lieu = `${DEMO.ville}, ${DEMO.pays}`
               :width="portrait.width"
               :height="portrait.height"
               loading="lazy"
+              decoding="async"
             >
           </NuxtImg>
         </div>
@@ -108,7 +105,7 @@ const lieu = `${DEMO.ville}, ${DEMO.pays}`
             <article class="carte">
               <div class="carte-visuel">
                 <!-- Image décorative du cadre : `alt=""` écrit tel quel dans le HTML rendu (mode `custom`, voir plus haut). -->
-                <NuxtImg v-slot="{ imgAttrs, src }" custom :src="service.photo.src" :width="service.photo.width" :height="service.photo.height" format="webp">
+                <NuxtImg v-slot="{ imgAttrs, src }" custom :src="service.photo.src" :width="service.photo.width" :height="service.photo.height" :sizes="service.photo.sizes" densities="1" format="webp">
                   <img
                     class="carte-image"
                     :src="src"
@@ -118,6 +115,7 @@ const lieu = `${DEMO.ville}, ${DEMO.pays}`
                     :width="service.photo.width"
                     :height="service.photo.height"
                     loading="lazy"
+                    decoding="async"
                   >
                 </NuxtImg>
                 <span class="pastille">{{ service.pastille }}</span>
@@ -159,7 +157,7 @@ const lieu = `${DEMO.ville}, ${DEMO.pays}`
       </div>
       <article class="realisation">
         <div class="realisation-visuel">
-          <NuxtImg v-slot="{ imgAttrs, src }" custom :src="realisation.photo.src" :width="realisation.photo.width" :height="realisation.photo.height" format="webp">
+          <NuxtImg v-slot="{ imgAttrs, src }" custom :src="realisation.photo.src" :width="realisation.photo.width" :height="realisation.photo.height" :sizes="realisation.photo.sizes" densities="1" format="webp">
             <img
               class="carte-image"
               :src="src"
@@ -169,6 +167,7 @@ const lieu = `${DEMO.ville}, ${DEMO.pays}`
               :width="realisation.photo.width"
               :height="realisation.photo.height"
               loading="lazy"
+              decoding="async"
             >
           </NuxtImg>
         </div>

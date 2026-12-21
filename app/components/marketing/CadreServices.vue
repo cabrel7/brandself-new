@@ -12,12 +12,9 @@ const TEXTES = {
   titre: 'Ce que je propose',
 } as const
 
-// Affichée sur 342 px de large : version à 2 fois la densité.
-const LARGEUR_VISUEL_PX = 684
-
 const services = SERVICES_DEMO.map(service => ({
   ...service,
-  photo: useImageLanding(service.image, LARGEUR_VISUEL_PX),
+  photo: useImageLanding(service.image),
   pastille: SERVICE_TYPE_PASTILLES[service.type],
   action: SERVICE_ACTIONS[service.type].court,
 }))
@@ -50,7 +47,7 @@ const libelleTous = `Voir tous les services (${services.length})`
                 <div class="relative">
                   <div class="relative h-52 w-full overflow-hidden bg-accent-doux">
                     <!-- Image décorative du cadre (`role="img"` + libellé) : `alt=""` écrit tel quel dans le HTML rendu (mode `custom`, voir CadreVitrineGoogle). -->
-                    <NuxtImg v-slot="{ imgAttrs, src }" custom :src="service.photo.src" :width="service.photo.width" :height="service.photo.height" format="webp">
+                    <NuxtImg v-slot="{ imgAttrs, src }" custom :src="service.photo.src" :width="service.photo.width" :height="service.photo.height" :sizes="service.photo.sizes" densities="1" format="webp">
                       <img
                         :src="src"
                         :srcset="imgAttrs.srcset"
@@ -59,6 +56,7 @@ const libelleTous = `Voir tous les services (${services.length})`
                         :width="service.photo.width"
                         :height="service.photo.height"
                         loading="lazy"
+                        decoding="async"
                         class="size-full object-cover"
                       >
                     </NuxtImg>

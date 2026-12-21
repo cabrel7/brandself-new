@@ -290,7 +290,7 @@ onBeforeUnmount(arreter)
 
         <div ref="refCorps" class="corps">
           <div class="scene scene-accueil" :class="{ 'scene--visible': scene === 'accueil' }" aria-hidden="true">
-            <img class="logo-grand" :src="logoGoogle.src" :alt="logoGoogle.alt" :width="logoGoogle.width" :height="logoGoogle.height" loading="lazy">
+            <img class="logo-grand" :src="logoGoogle.src" :alt="logoGoogle.alt" :width="logoGoogle.width" :height="logoGoogle.height" loading="lazy" decoding="async">
             <div class="champ-recherche">
               <UIcon name="i-ph-magnifying-glass" class="size-5 icone-champ" />
               <span class="requete">{{ saisie }}</span>
@@ -299,7 +299,7 @@ onBeforeUnmount(arreter)
 
           <div class="scene scene-resultats" :class="{ 'scene--visible': scene === 'resultats' }">
             <div class="haut">
-              <img class="logo-petit" :src="logoGoogle.src" :alt="logoGoogle.alt" :width="logoGoogle.width" :height="logoGoogle.height" loading="lazy">
+              <img class="logo-petit" :src="logoGoogle.src" :alt="logoGoogle.alt" :width="logoGoogle.width" :height="logoGoogle.height" loading="lazy" decoding="async">
               <div class="champ-recherche champ-recherche--compact">
                 <UIcon name="i-ph-magnifying-glass" class="size-5 icone-champ" aria-hidden="true" />
                 <span class="requete-fixe">{{ REQUETE }}</span>

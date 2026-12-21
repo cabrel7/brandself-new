@@ -11,7 +11,7 @@ const TEXTES = { apercu: 'Exemple de vitrine', etiquette: 'Lien en bio · exempl
 
 const ICONE_SERVICES = 'i-ph-briefcase'
 
-const portrait = useImageLanding(LIEN_BIO_DEMO.image, 780)
+const portrait = useImageLanding(LIEN_BIO_DEMO.image)
 
 // Classes écrites en entier : Tailwind ne génère pas de classe construite dynamiquement.
 const COLONNES: Record<number, string> = { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' }
@@ -37,7 +37,7 @@ const colonnes = COLONNES[LIEN_BIO_DEMO.actions.length] ?? COLONNES[4]
 
       <div class="fondu-bas relative aspect-4/3 w-full overflow-hidden bg-accent-doux">
         <!-- Image décorative du cadre (`role="img"` + libellé) : `alt=""` écrit tel quel dans le HTML rendu (mode `custom`, voir CadreVitrineGoogle). -->
-        <NuxtImg v-slot="{ imgAttrs, src }" custom :src="portrait.src" :width="portrait.width" :height="portrait.height" format="webp">
+        <NuxtImg v-slot="{ imgAttrs, src }" custom :src="portrait.src" :width="portrait.width" :height="portrait.height" :sizes="portrait.sizes" densities="1" format="webp">
           <img
             :src="src"
             :srcset="imgAttrs.srcset"
@@ -46,6 +46,7 @@ const colonnes = COLONNES[LIEN_BIO_DEMO.actions.length] ?? COLONNES[4]
             :width="portrait.width"
             :height="portrait.height"
             loading="lazy"
+            decoding="async"
             class="size-full object-cover object-top"
           >
         </NuxtImg>
