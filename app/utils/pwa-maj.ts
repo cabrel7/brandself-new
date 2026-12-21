@@ -13,6 +13,14 @@ export const SELECTEUR_AUTRE_MESSAGE = [
   '[data-pwa-install]',
 ].join(',')
 
+/**
+ * Le message de mise à jour n'existe que dans le studio : c'est la seule partie installable de l'application. La landing,
+ * les tarifs et les vitrines se chargent depuis le réseau (aucune page en cache) : il n'y a rien à « actualiser ».
+ */
+export function cheminAvecMiseAJour(chemin: string): boolean {
+  return chemin === '/studio' || chemin.startsWith('/studio/')
+}
+
 export interface EtatInstallationWorker {
   /**
    * Une page était déjà contrôlée par un service worker AU MOMENT de `updatefound`, avant que le nouveau ne s'active.

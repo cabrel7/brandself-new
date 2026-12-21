@@ -11,7 +11,7 @@ import {
   MOYEN_ID_FORMAT,
 } from '../../shared/paiements'
 import type { FournisseurPaiement, FraisSupporteur, MethodePaiement } from '../../shared/paiements'
-import { PERIODES_MOIS } from '../../shared/plans'
+import { PERIODES_MOIS, PERIODES_MOIS_OBLIGATOIRES } from '../../shared/plans'
 import { PRIX_PLANS, PRIX_STATUT } from './plans'
 import type { GrillePrix, PrixStatut } from './plans'
 
@@ -286,6 +286,8 @@ function verifierPrixDevise(devise: string, prix: GrillePrix, montantMin: number
   for (const periode of PERIODES_MOIS) {
     const montant = parPeriode[periode]
     const cible = `prix ${devise} ${periode} mois`
+    // Une durée facultative (le semestre) sans prix n'est pas offerte : ce n'est pas un défaut de configuration.
+    if (montant === undefined && !(PERIODES_MOIS_OBLIGATOIRES as readonly number[]).includes(periode)) continue
     if (montant === undefined || !Number.isSafeInteger(montant) || montant <= 0) {
       problemes.push(`${cible} : doit être un entier strictement positif`)
       continue

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { PRIX_MAX_MINOR } from '../../shared/devises'
 import { FRAIS_TAUX_PB_MAX } from '../../shared/paiements'
-import { PERIODES_MOIS, PLAN_IDS, RESSOURCES_QUOTA } from '../../shared/plans'
+import { PERIODES_MOIS_OBLIGATOIRES, PLAN_IDS, RESSOURCES_QUOTA } from '../../shared/plans'
 import {
   assertConfigPaiements,
   ConfigPaiementsError,
@@ -127,7 +127,7 @@ describe('plans et grille de prix (#106)', () => {
   it('should price XAF at 5000, 13500 and 48000 and every currency on every period with whole numbers', () => {
     expect(PRIX_PLANS.payant.XAF).toEqual({ 1: 5_000, 3: 13_500, 12: 48_000 })
     for (const grille of Object.values(PRIX_PLANS.payant)) {
-      for (const periode of PERIODES_MOIS) {
+      for (const periode of PERIODES_MOIS_OBLIGATOIRES) {
         const montant = grille[periode]
         expect(Number.isSafeInteger(montant)).toBe(true)
         expect(montant).toBeGreaterThan(0)
@@ -183,6 +183,12 @@ describe('assertConfigPaiements (CA11, CA15)', () => {
 
   it('should refuse a missing period price for a payable currency', () => {
     expect(messageDe(configValide({ prix: avecPrix({ 1: 5_000, 12: 48_000 }) }))).toMatch(/prix XAF 3 mois/)
+  })
+
+  it('should accept a grid without a price for 6 months (optional), and refuse an invalid one when present', () => {
+    expect(() => assertConfigPaiements(DEVELOPPEMENT, configValide({ prix: avecPrix({ 1: 5_000, 3: 13_500, 12: 48_000 }) }))).not.toThrow()
+    expect(() => assertConfigPaiements(DEVELOPPEMENT, configValide({ prix: avecPrix({ 1: 5_000, 3: 13_500, 6: 26_000, 12: 48_000 }) }))).not.toThrow()
+    expect(messageDe(configValide({ prix: avecPrix({ 1: 5_000, 3: 13_500, 6: 25_999.5, 12: 48_000 }) }))).toMatch(/prix XAF 6 mois/)
   })
 
   it('should refuse an active K-PAY wallet in a currency with decimals', () => {

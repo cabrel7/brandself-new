@@ -4,7 +4,7 @@ import { DEVISE_AFFICHAGE } from '#shared/devises'
 import type { PrixPeriodeDTO } from '#shared/dto'
 import { PAIEMENT_STATUTS_OUVERTS } from '#shared/paiements'
 import type { PaiementStatut } from '#shared/paiements'
-import { ABONNEMENT_FUSEAU_REPLI } from '#shared/plans'
+import { ABONNEMENT_FUSEAU_REPLI, libelleChoixDuree, libelleDureeMois } from '#shared/plans'
 import type { PeriodeMois, RessourceQuota } from '#shared/plans'
 
 // S10 : formats et libellés de l'abonnement. Pur (aucune requête) : aucun prix ni limite chiffrée ici,
@@ -103,8 +103,14 @@ export function libelleJoursRestants(jours: number): string {
   return `Il vous reste ${jours} ${jours > 1 ? 'jours' : 'jour'}.`
 }
 
+/** « 6 mois » : durée seule (précision de prix, récapitulatifs). */
 export function libellePeriode(mois: PeriodeMois | number): string {
-  return `${mois} mois`
+  return libelleDureeMois(mois)
+}
+
+/** « 6 mois (semestre) » : libellé d'un choix de durée (sélecteurs de /tarifs et du studio). */
+export function libelleChoixPeriode(mois: PeriodeMois | number): string {
+  return libelleChoixDuree(mois)
 }
 
 /**

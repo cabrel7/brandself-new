@@ -97,6 +97,11 @@ export default defineNuxtConfig({
   ogImage: { enabled: false },
   // La canonique est posée par server/middleware/canonique.ts (#146).
   seo: { redirectToCanonicalSiteUrl: false },
+  // `@nuxtjs/seo` embarque `nuxt-skew-protection`, qui enregistre son propre service worker (`/_nuxt-skew-sw.js`, portée `/`).
+  // Notre `/sw.js` (S15) le REMPLACE à la première visite : l'application y voyait une « nouvelle version » et affichait le
+  // message dès la première ouverture, même sur la landing. Un seul service worker : le nôtre. Les erreurs de fragments
+  // périmés après un déploiement restent gérées par le manifeste d'application de Nuxt (rechargement automatique).
+  skewProtection: { enabled: false },
   robots: {
     // Le groupe `*` (Disallow ROBOTS_DISALLOW, Allow /) vient de construireGroupesRobots : pas de `disallow`
     // de premier niveau, qui créerait un second groupe `*` en double.

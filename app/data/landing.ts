@@ -91,8 +91,7 @@ export const TEMOIGNAGES_DEMO: readonly TemoignageDemo[] = [
 ]
 
 /**
- * Réseaux du Dr Cabrel Nguesso, sous « Suivez-moi » : source unique des deux vitrines d'exemple (navigateur factice de
- * « Être trouvé » et cadre « lien en bio »). Les icônes sont celles de la vraie page (`LienBioReseaux`).
+ * Réseaux du Dr Cabrel Nguesso, sous « Suivez-moi » du cadre « lien en bio ». Les icônes sont celles de la vraie page (`LienBioReseaux`).
  */
 export const RESEAUX_DEMO = [
   { cle: 'linkedin', libelle: 'LinkedIn', icone: 'i-ph-linkedin-logo' },
@@ -179,36 +178,27 @@ export const FAQ: readonly QuestionFaq[] = [
 /** Exemples d'adresses qui défilent dans le champ du hero (placeholder). */
 export const ADRESSES_EXEMPLES: readonly string[] = ['dr-nom', 'maitre-nom', 'prenom-coach', 'studio-photo']
 
-export interface ActionVitrineDemo {
-  libelle: string
-  /** Icône Phosphor. */
-  icone: string
-}
-
-export interface LienVitrineDemo extends ActionVitrineDemo {
-  /** Pastille à la couleur de marque de WhatsApp (comme la vraie vitrine), sinon pastille neutre. */
-  whatsapp: boolean
-}
-
 /**
- * Vitrine d'exemple montrée dans le navigateur factice de « Être trouvé » : elle reprend la page publique « lien en bio »
- * (portrait, nom, métier et ville, réservation, actions rapides, prochain créneau, liens). Tout est fictif.
+ * Page d'accueil de la vitrine d'exemple montrée dans le navigateur factice de « Être trouvé » : celle où mène le résultat Google
+ * « jesuis.pro/nom » (en-tête et navigation, présentation, prochain créneau, services à la une, réalisation, témoignage, pied).
+ * Tout est fictif : le professionnel, le créneau, la réalisation et le témoignage d'exemple. Les services viennent de `SERVICES_DEMO`
+ * et la réalisation de `REALISATION_DEMO`.
  */
 export const VITRINE_GOOGLE_DEMO = {
   nom: 'Dr Cabrel Nguesso',
-  metierVille: 'Cardiologue · Douala',
-  accroche: 'Consultations, bilans et suivi cardiovasculaire à Douala. Réservez votre rendez-vous en ligne.',
+  metier: 'Cardiologue',
+  ville: 'Douala',
+  pays: 'Cameroun',
+  accroche: 'Votre cœur mérite un suivi attentif, près de chez vous.',
+  // Libellés de navigation de la vraie vitrine (Services, Réalisations, Agenda, Contact) et bouton de réservation.
+  navigation: ['Services', 'Réalisations', 'Agenda', 'Contact'],
+  reserverNav: 'Réserver',
   reserver: 'Prendre rendez-vous',
-  partager: 'Partager',
-  actions: [
-    { libelle: 'Douala, Cameroun', icone: 'i-ph-map-pin' },
-    { libelle: 'Site web', icone: 'i-ph-globe' },
-  ] satisfies readonly ActionVitrineDemo[],
+  whatsapp: 'Écrire sur WhatsApp',
   // Espace insécable dans l'heure : « 9 h » ne se coupe jamais entre le chiffre et « h » (comme la vraie page).
-  creneau: { etiquette: 'Prochain créneau', quand: 'Mardi 9 h', action: 'Réserver' },
-  liens: [
-    { libelle: 'Mes services', icone: 'i-ph-briefcase', whatsapp: false },
-    { libelle: 'Écrire sur WhatsApp', icone: 'i-ph-whatsapp-logo', whatsapp: true },
-  ] satisfies readonly LienVitrineDemo[],
-  suivre: { titre: 'Suivez-moi', icones: RESEAUX_DEMO.map(reseau => reseau.icone) },
+  creneau: { etiquette: 'Prochain créneau', quand: 'Mardi, 9\u00a0h', action: 'Réserver' },
+  services: { surtitre: 'Services · à la une', titre: 'Ce que je propose', tous: 'Voir tous les services' },
+  realisation: { surtitre: 'Réalisations', titre: 'À la une', toutes: 'Voir toutes les réalisations' },
+  temoignage: { surtitre: 'Témoignages', titre: 'À la une', autres: 'Lire d’autres avis' },
+  pied: { navigation: 'Navigation', contact: 'Contact', contacter: 'Me contacter', email: 'contact@exemple.pro', annee: '2026' },
 } as const

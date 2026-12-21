@@ -94,7 +94,8 @@ test.describe.serial('abonnement, paiements, tarifs et webhook', () => {
     const invalides: Array<[string, Record<string, unknown>]> = [
       ['a missing displayed price', sansPrix],
       ['a non-integer displayed price', { ...valide, prixAffiche: 5000.5 }],
-      ['an unsupported duration', { ...valide, periodeMois: 6 }],
+      // 6 mois est une durée valide (semestre, prix facultatif) : 5 reste hors de la liste 1, 3, 6, 12.
+      ['an unsupported duration', { ...valide, periodeMois: 5 }],
       ['a mass-assigned amount', { ...valide, montant: 1 }],
       ['a mass-assigned user id', { ...valide, userId: autre.userId }],
       ['letters in the number', { ...valide, telephone: '65345678a' }],

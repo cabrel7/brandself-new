@@ -72,9 +72,14 @@ export type ValeursPlan = z.infer<typeof schemaValeursPlan>
 
 /** Montant TTC d'une durée, en entier de l'unité mineure de la devise (jamais un flottant). */
 const schemaMontantPrix = z.number().int().min(1).max(PRIX_MAX_MINOR)
-/** Une grille par devise : durées de `PERIODES_MOIS` (1, 3 et 12 mois). */
-const schemaGrillePrix = z.strictObject({ 1: schemaMontantPrix, 3: schemaMontantPrix, 12: schemaMontantPrix })
-/** Valeurs d'une version de prix : la grille COMPLÈTE, 3 devises (`DEVISES`) x 3 durées (D-A5-07). */
+/**
+ * Une grille par devise : 1, 3 et 12 mois OBLIGATOIRES (`PERIODES_MOIS_OBLIGATOIRES`), 6 mois (semestre) FACULTATIF.
+ * Facultatif pour deux raisons : une version enregistrée avant l'ajout du semestre doit rester lisible, et le prix du
+ * semestre est une décision commerciale : l'exiger bloquerait toute autre modification de la grille tant qu'il n'est pas fixé.
+ * Une durée sans prix n'est simplement pas offerte.
+ */
+const schemaGrillePrix = z.strictObject({ 1: schemaMontantPrix, 3: schemaMontantPrix, 6: schemaMontantPrix.optional(), 12: schemaMontantPrix })
+/** Valeurs d'une version de prix : 3 devises (`DEVISES`) x les durées obligatoires, plus le semestre si tarifé (D-A5-07). */
 export const schemaValeursPrix = z.strictObject({ XAF: schemaGrillePrix, EUR: schemaGrillePrix, USD: schemaGrillePrix })
 export type ValeursPrix = z.infer<typeof schemaValeursPrix>
 
