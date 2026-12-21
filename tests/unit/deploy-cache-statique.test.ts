@@ -21,7 +21,7 @@ const ZONE_MEDIAS = 'jesuis_pro_medias'
 const CHEMIN_CACHE_MEDIAS = '/var/cache/nginx/jesuis-pro-medias'
 const TITRE_DOC = '## 17. Cache nginx des fichiers statiques et des images'
 const SECONDES_404_MEDIAS_MAX = 10
-const SECONDES_200_MEDIAS_MAX = 3600
+const SECONDES_200_MEDIAS_MAX = 600
 
 /** Directives sans commentaires ni lignes vides. */
 function code(source: string): string {
