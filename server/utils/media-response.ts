@@ -1,4 +1,4 @@
-import { getRequestHeader, sendNoContent, setResponseHeaders } from 'h3'
+import { getRequestHeader, sendNoContent, setResponseHeader, setResponseHeaders } from 'h3'
 import type { H3Event } from 'h3'
 
 const NOT_MODIFIED = 304
@@ -34,5 +34,7 @@ export function sendMediaVariant(
   if (matchesEtag(getRequestHeader(event, 'if-none-match'), etag)) {
     return sendNoContent(event, NOT_MODIFIED)
   }
+  // HEAD réutilise cette réponse : la longueur annoncée est celle du corps d'un GET (le corps lui-même est retiré).
+  setResponseHeader(event, 'Content-Length', data.length)
   return data
 }

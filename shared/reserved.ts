@@ -31,6 +31,9 @@ export const RESERVED_USERNAMES = [
   'mcp',
   // Dossier public/landing/ (photos de la page d'accueil) : servi avant la route [username].
   'landing',
+  // Dossier public/brand/ (logo, icônes, image de partage) : mis en cache par nginx comme des fichiers statiques
+  // (deploy/nginx/jesuis-pro.conf.example). Une vitrine « brand » verrait ses sous-pages HTML figées comme des fichiers.
+  'brand',
 ]
 
 export function isReserved(value: string): boolean {
