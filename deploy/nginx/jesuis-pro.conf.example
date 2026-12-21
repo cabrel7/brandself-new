@@ -7,7 +7,8 @@
 #  - l'ADMINISTRATION garde Basic (nginx) PUIS la connexion superadmin par code e-mail (application) ;
 #  - www.jesuis.pro redirige vers jesuis.pro ; certificat unique `jesuis-pro` pour les trois noms.
 #
-# Fichier AUTONOME : aucune directive globale hors zone limit_req et log_format aux noms propres (jesuis_pro_*). Aucun serveur
+# Fichier presque AUTONOME : aucune directive globale hors zone limit_req, log_format (noms propres jesuis_pro_*) et l'include du cache
+# statique (brandself-cache-statique.conf : zone jesuis_pro_statique, maps $jp_*). Aucun serveur
 # existant (CD Holding : chauvierdelor.com) n'est touché : nginx choisit le bloc d'après l'en-tête Host.
 # Le fichier jesuis-komerce-proxy.conf.example (en-têtes proxy, installé en /etc/nginx/jesuis-komerce-proxy.conf) est réutilisé tel quel.
 #
@@ -26,13 +27,21 @@
 # La session Better Auth est un COOKIE (pas d'en-tête Authorization) ; nginx consomme `Authorization: Basic` et l'efface vers l'amont.
 
 limit_req_zone $binary_remote_addr zone=jesuis_pro_sante:1m rate=1r/s;
+
+# Cache nginx des fichiers statiques et des images (zone, maps, secret des médias) : contexte http, avant les location ci-dessous.
+# Fichiers à installer au préalable (et dossier de cache) : docs/deploiement-test.md « Cache nginx des fichiers statiques et des images ».
+# Retour arrière : retirer cet include ET le bloc « Cache nginx » du site (location marquées ci-dessous), puis `nginx -t` et reload.
+include /etc/nginx/brandself-cache-statique.conf;
+
 # Journal d'accès avec durées (rt = temps total, urt = temps de l'application). `$request` contient la requête COMPLÈTE, paramètres
 # d'URL compris (comme le format par défaut) : ne jamais faire passer un jeton SECRET dans l'URL. Seul le jeton `?t=` du lien d'agenda y figure :
 # portée limitée à un événement (service, horaires, lieu), 24 h, aucune donnée du visiteur.
 # `"$http_user_agent"` (entre guillemets, avant rt/urt) sert à mesurer les visites des robots (Googlebot, GPTBot,
 # OAI-SearchBot, ClaudeBot, Claude-SearchBot, PerplexityBot…). Donnée personnelle minimale : l'agent utilisateur SEUL ; jamais de
 # cookie (`$http_cookie`) ni d'en-tête Authorization, ni de Referer. Comptage par robot : docs/deploiement-test.md (bascule au lancement).
-log_format jesuis_pro '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent "$http_user_agent" rt=$request_time urt=$upstream_response_time';
+# `cs=` : état du cache nginx (HIT, MISS, EXPIRED, STALE, UPDATING, BYPASS ; « - » hors des location mises en cache). Ajouté APRÈS urt :
+# les commandes awk qui découpent par guillemets (`-F'"'`, agent = $4) ne changent pas.
+log_format jesuis_pro '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent "$http_user_agent" rt=$request_time urt=$upstream_response_time cs=$upstream_cache_status';
 
 # ---------------------------------------------------------------------------------------------
 # Port 80 : défi ACME http-01 puis redirection HTTPS (jamais de contenu en clair).
@@ -98,7 +107,8 @@ server {
   client_max_body_size 12m;
 
   # HSTS sans includeSubDomains ni preload : jesuis.pro porte aussi le courrier (mail.jesuis.pro) et la redirection d'e-mails.
-  # `always` : présents aussi sur les 404. Aucune location n'a d'add_header (sinon l'héritage serait coupé).
+  # `always` : présents aussi sur les 404. Aucune location n'a d'add_header (sinon l'héritage serait coupé), SAUF celles du bloc « Cache nginx »
+  # plus bas : elles répètent ces en-têtes (brandself-cache-statique-location.conf), sans X-Robots-Tag (celui de l'application passe tel quel).
   add_header Strict-Transport-Security "max-age=31536000" always;
   add_header Alt-Svc 'h3=":443"; ma=86400' always;
   add_header X-Frame-Options "SAMEORIGIN" always;
@@ -126,6 +136,98 @@ server {
     limit_req_status 429;
     include /etc/nginx/jesuis-komerce-proxy.conf;
   }
+
+  # ===== Cache nginx des fichiers statiques et des images (liste FERMÉE de préfixes) =====
+  # Seuls /_nuxt/ (hors /_nuxt/builds/), /_ipx/, /brand/, /landing/ et /medias/<uuid>/<fichier> sont mis en cache, 200 SEULEMENT.
+  # Jamais : pages HTML, /api/, /studio, /admin, /mcp, /connexion, /onboarding (ils restent dans `location /`, sans cache), ni
+  # l'hôte d'administration (bloc plus bas, aucun cache). Directives communes : brandself-cache-statique-location.conf.
+  # `^~` : le préfixe l'emporte sur les expressions régulières ci-dessus. Mesure : en-tête X-Cache-Status et `cs=` du journal.
+
+  # Manifeste de version de Nuxt : `latest.json` n'est PAS empreinté (max-age=1) et sert à détecter une nouvelle version : jamais en cache.
+  location ^~ /_nuxt/builds/ {
+    include /etc/nginx/jesuis-komerce-proxy.conf;
+  }
+
+  # Fichiers du build, noms empreintés (contenu immuable). Navigateur : Cache-Control de l'application (public, max-age=31536000,
+  # immutable), NON modifié. nginx : 30 jours (les entrées inutilisées 7 jours partent d'elles-mêmes, `inactive`).
+  # Clé = hôte + chemin + codage normalisé (br/gzip/aucun) ; jamais de cookie ni de paramètre d'URL (pas de pollution par `?x=<aléa>`).
+  location ^~ /_nuxt/ {
+    include /etc/nginx/brandself-cache-statique-location.conf;
+    proxy_cache jesuis_pro_statique;
+    proxy_set_header Accept-Encoding $jp_codage;
+    proxy_cache_key "$host$uri|$jp_codage";
+    proxy_cache_bypass $jp_authorization;
+    proxy_cache_valid 200 30d;
+    proxy_cache_use_stale error timeout updating http_500 http_502 http_503;
+    proxy_cache_background_update on;
+  }
+
+  # Images redimensionnées à la volée par IPX (sharp dans Node : 1,5 s en moyenne, 9 s en pointe). Le résultat est déterministe d'après
+  # l'URL (largeur, format et source en font partie). nginx : 7 jours (les sources sont des fichiers non empreintés de /landing/ : une
+  # image remplacée sous le même nom met au plus 7 jours à changer ; purge : docs/deploiement-test.md). Navigateur : 1 jour puis
+  # revalidation en arrière-plan (map $jp_cc_fichiers) à la place du `max-age=60` d'IPX. SI un jour NuxtImg lit des /medias/, REVOIR cette durée.
+  location ^~ /_ipx/ {
+    include /etc/nginx/brandself-cache-statique-location.conf;
+    proxy_cache jesuis_pro_statique;
+    proxy_set_header Accept-Encoding "";
+    proxy_cache_key "$host$uri";
+    proxy_cache_bypass $jp_authorization;
+    proxy_cache_valid 200 7d;
+    proxy_cache_use_stale error timeout updating http_500 http_502 http_503;
+    proxy_cache_background_update on;
+    proxy_hide_header Cache-Control;
+    add_header Cache-Control $jp_cc_fichiers always;
+  }
+
+  # Marque (logo, icônes, image de partage) : noms fixes, non empreintés. 1 jour côté nginx comme côté navigateur.
+  location ^~ /brand/ {
+    include /etc/nginx/brandself-cache-statique-location.conf;
+    proxy_cache jesuis_pro_statique;
+    proxy_set_header Accept-Encoding $jp_codage;
+    proxy_cache_key "$host$uri|$jp_codage";
+    proxy_cache_bypass $jp_authorization;
+    proxy_cache_valid 200 1d;
+    proxy_cache_use_stale error timeout updating http_500 http_502 http_503;
+    proxy_cache_background_update on;
+    proxy_hide_header Cache-Control;
+    add_header Cache-Control $jp_cc_fichiers always;
+  }
+
+  # Images de la landing : mêmes règles que /brand/.
+  location ^~ /landing/ {
+    include /etc/nginx/brandself-cache-statique-location.conf;
+    proxy_cache jesuis_pro_statique;
+    proxy_set_header Accept-Encoding $jp_codage;
+    proxy_cache_key "$host$uri|$jp_codage";
+    proxy_cache_bypass $jp_authorization;
+    proxy_cache_valid 200 1d;
+    proxy_cache_use_stale error timeout updating http_500 http_502 http_503;
+    proxy_cache_background_update on;
+    proxy_hide_header Cache-Control;
+    add_header Cache-Control $jp_cc_fichiers always;
+  }
+
+  # Images publiques des vitrines : /medias/<uuid>/<largeur>.webp ou partage.jpg. Zone de cache PROPRE (jesuis_pro_medias : des 404 inventés
+  # par un client n'évincent pas les fichiers du site) ; expression régulière SENSIBLE À LA CASSE (`~` : les identifiants sont en minuscules,
+  # une variante en majuscules n'a pas à créer d'entrée de cache et passe par `location /`). Un utilisateur peut SUPPRIMER une photo et un compte
+  # peut être suspendu : durée COURTE (1 h) et pas de `proxy_cache_background_update` (une entrée périmée n'est jamais resservie
+  # « en passant » : `updating` ne la sert qu'à ceux qui attendent la requête de mise à jour en cours ; `error timeout` seulement si
+  # l'application est en panne). Le 404 (compte masqué) est gardé 10 s : sa seule raison d'être est de REMPLACER l'ancien 200 quand le
+  # job `rafraichir-cache-medias` redemande l'image avec l'en-tête secret (voir $bs_medias_refresh : bypass de LECTURE, la réponse de
+  # l'application est enregistrée à la place de l'ancienne). Le Cache-Control de l'application (immutable pour un 200, no-store pour
+  # un 404) est transmis tel quel. Le secret n'est jamais transmis à l'application ni journalisé.
+  location ~ "^/medias/[0-9a-f-]{36}/[a-z0-9._-]+$" {
+    include /etc/nginx/brandself-cache-statique-location.conf;
+    proxy_cache jesuis_pro_medias;
+    proxy_set_header Accept-Encoding "";
+    proxy_set_header X-Cache-Refresh "";
+    proxy_cache_key "$host$uri";
+    proxy_cache_bypass $jp_authorization $bs_medias_refresh;
+    proxy_cache_valid 200 1h;
+    proxy_cache_valid 404 10s;
+    proxy_cache_use_stale error timeout updating;
+  }
+  # ===== Fin du cache nginx =====
 
   location / {
     include /etc/nginx/jesuis-komerce-proxy.conf;

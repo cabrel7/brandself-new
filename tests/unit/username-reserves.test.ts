@@ -19,6 +19,11 @@ describe('mots réservés (U1)', () => {
     expect(validateUsername(saisie).success).toBe(false)
   })
 
+  it.each(['brand', 'landing', 'medias', '_nuxt'])('should reserve %s : préfixe de fichiers publics servis ou mis en cache par nginx', (mot) => {
+    expect(isReserved(mot)).toBe(true)
+    expect(validateUsername(mot).success).toBe(false)
+  })
+
   it('should keep the original reserved words', () => {
     for (const mot of ['api', 'studio', 'connexion', 'inscription', 'onboarding', 'tarifs', 'l', 'admin', 'www', 'app', 'aide', 'contact', 'cgu', 'confidentialite', 'sitemap', 'robots', 'assets', '_nuxt']) {
       expect(RESERVED_USERNAMES).toContain(mot)

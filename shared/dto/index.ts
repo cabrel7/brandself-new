@@ -23,6 +23,7 @@ export type {
   StudioResumeDTO,
   VitrinePubliqueDTO,
   ContenusPublicsDTO,
+  ProfilSocialPublicDTO,
   VitrinePubliqueReponse,
 } from './vitrine'
 export type { MoiDTO, AppareilDTO } from './utilisateur'

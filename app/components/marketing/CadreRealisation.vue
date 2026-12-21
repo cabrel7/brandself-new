@@ -11,7 +11,7 @@ const TEXTES = {
   tous: `Voir toutes les réalisations (${REALISATION_DEMO.total})`,
 } as const
 
-const photo = useImageLanding(REALISATION_DEMO.image, 684)
+const photo = useImageLanding(REALISATION_DEMO.image)
 </script>
 
 <template>
@@ -34,7 +34,7 @@ const photo = useImageLanding(REALISATION_DEMO.image, 684)
           <div class="overflow-hidden rounded-(--rayon-carte)">
             <div class="relative aspect-[16/10] w-full overflow-hidden bg-accent-doux">
               <!-- Image décorative du cadre (`role="img"` + libellé) : `alt=""` écrit tel quel dans le HTML rendu (mode `custom`, voir CadreVitrineGoogle). -->
-              <NuxtImg v-slot="{ imgAttrs, src }" custom :src="photo.src" :width="photo.width" :height="photo.height" format="webp">
+              <NuxtImg v-slot="{ imgAttrs, src }" custom :src="photo.src" :width="photo.width" :height="photo.height" :sizes="photo.sizes" densities="1" format="webp">
                 <img
                   :src="src"
                   :srcset="imgAttrs.srcset"
@@ -43,6 +43,7 @@ const photo = useImageLanding(REALISATION_DEMO.image, 684)
                   :width="photo.width"
                   :height="photo.height"
                   loading="lazy"
+                  decoding="async"
                   class="size-full object-cover"
                 >
               </NuxtImg>

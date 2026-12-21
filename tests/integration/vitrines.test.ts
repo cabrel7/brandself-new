@@ -897,6 +897,39 @@ describe('vitrines — compteurs de navigation publique (S4-CA41)', () => {
     expect((await getPublicVitrinePage('dr-test')).contenus.agenda).toBe(false)
   })
 
+  it('should expose as reseaux only the active public social profiles of the vitrine (sameAs), never contact links or hidden ones', async () => {
+    const { getPublicVitrinePage } = await vitrinesService()
+    const { toProfilsSociauxResource } = await ressourceVitrine()
+    const { vitrine } = await vitrinePubliee()
+    const autre = await vitrinePubliee('autre-vitrine')
+    await insertLien(vitrine.id, { type: 'reseau', url: 'https://www.linkedin.com/in/dr-test', ordre: 0 })
+    await insertLien(vitrine.id, { type: 'reseau', url: 'https://instagram.com/dr-test', ordre: 1 })
+    await insertLien(vitrine.id, { type: 'reseau', url: 'https://instagram.com/dr-test/', ordre: 2 })
+    await insertLien(vitrine.id, { type: 'reseau', url: 'https://facebook.com/masque', ordre: 3, actif: false })
+    await insertLien(vitrine.id, { type: 'whatsapp', url: 'https://wa.me/237600000000', ordre: 4 })
+    await insertLien(vitrine.id, { type: 'email', url: 'mailto:a@exemple.com', ordre: 5 })
+    await insertLien(vitrine.id, { type: 'telephone', url: 'tel:+237600000000', ordre: 6 })
+    await insertLien(vitrine.id, { type: 'libre', url: 'https://exemple.com/boutique', ordre: 7 })
+    await insertLien(autre.vitrine.id, { type: 'reseau', url: 'https://x.com/autre' })
+
+    const reseaux = toProfilsSociauxResource((await getPublicVitrinePage('dr-test')).liensReseaux)
+
+    expect(reseaux).toEqual([
+      { plateforme: 'linkedin', url: 'https://www.linkedin.com/in/dr-test' },
+      { plateforme: 'instagram', url: 'https://instagram.com/dr-test' },
+    ])
+    expect(toProfilsSociauxResource((await getPublicVitrinePage('autre-vitrine')).liensReseaux)).toEqual([
+      { plateforme: 'x', url: 'https://x.com/autre' },
+    ])
+  })
+
+  it('should answer no reseaux for a vitrine without social links', async () => {
+    const { getPublicVitrinePage } = await vitrinesService()
+    const { toProfilsSociauxResource } = await ressourceVitrine()
+    await vitrinePubliee()
+    expect(toProfilsSociauxResource((await getPublicVitrinePage('dr-test')).liensReseaux)).toEqual([])
+  })
+
   it('CA41 should normalise the username and answer VITRINE_INTROUVABLE for an unpublished, unknown or invalid one', async () => {
     const { getPublicVitrinePage } = await vitrinesService()
     await vitrinePubliee()

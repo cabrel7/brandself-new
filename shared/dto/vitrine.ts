@@ -80,8 +80,19 @@ export interface ContenusPublicsDTO {
   agenda: boolean
 }
 
+/**
+ * Profil social que le professionnel affiche publiquement (lien visible de sa page de liens) : schema.org `sameAs`.
+ * Jamais whatsapp, e-mail ni téléphone.
+ */
+export interface ProfilSocialPublicDTO {
+  plateforme: string
+  url: string
+}
+
 /** Enveloppe de GET /api/public/:username. `vitrine` reste la liste blanche S2. */
 export interface VitrinePubliqueReponse {
   vitrine: VitrinePubliqueDTO
   contenus: ContenusPublicsDTO
+  /** Profils sociaux visibles publiquement (liste blanche de plateformes, https, dédoublonnés, 10 au plus). */
+  reseaux: ProfilSocialPublicDTO[]
 }

@@ -5,6 +5,7 @@
 
 import type { Devise } from '#shared/compte'
 import { toMajorUnits } from '#shared/devises'
+import { profilsSociauxPublics } from '#shared/plateformes'
 import { SCHEMA_KNOWS_ABOUT_MAX, normaliserChemin, urlAbsolue } from '#shared/seo'
 import type { PageVitrine } from '#shared/seo'
 import { SERVICE_TYPE_LIBELLES } from '#shared/services'
@@ -14,8 +15,6 @@ import type { Titre } from '#shared/vitrine'
 
 /** Devise de l'offre d'un service gratuit sans devise renseignée. */
 const DEVISE_OFFRE_GRATUITE: Devise = 'XAF'
-const TYPE_LIEN_RESEAU = 'reseau'
-const PREFIXE_HTTPS = 'https://'
 const LIBELLE_FIL_ACCUEIL = 'Accueil'
 const LIBELLE_FIL_SERVICES = 'Services'
 const LIBELLE_FIL_REALISATIONS = 'Réalisations'
@@ -214,9 +213,8 @@ export function noeudPersonne(
       addressCountry: vitrine.pays ?? undefined,
     },
     knowsAbout: servicesVisibles.map((service) => service.titre).slice(0, SCHEMA_KNOWS_ABOUT_MAX),
-    sameAs: liens
-      .filter((lien) => lien.type === TYPE_LIEN_RESEAU && lien.url.startsWith(PREFIXE_HTTPS))
-      .map((lien) => lien.url),
+    // Liste blanche de plateformes, https, dédoublonnés, bornés : jamais whatsapp, e-mail ni téléphone.
+    sameAs: profilsSociauxPublics(liens).map((profil) => profil.url),
   })
 }
 

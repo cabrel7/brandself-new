@@ -6,7 +6,7 @@ Rien n'est exécuté automatiquement : chaque commande est lancée à la main, a
 
 Qui : **P** = propriétaire, **M** = moi (l'assistant, sur demande explicite du propriétaire, un pas à la fois), **CI** = GitHub Actions.
 
-Fichiers du dépôt : `Dockerfile`, `.dockerignore`, `.github/workflows/image.yml`, `deploy/docker-compose.test.yml`, `deploy/docker/relais.conf`, `deploy/env.production.example`, `deploy/nginx/jesuis-komerce*.example`, `deploy/{deploy-test,sauvegarde-postgres,restaurer-postgres,verifier-test,verifier-lancement}.sh`, `deploy/nginx/jesuis-pro.conf.example` (préproduction sur `jesuis.pro`, qui remplace `jesuis-komerce*` : voir §16 pour le passage en indexable).
+Fichiers du dépôt : `Dockerfile`, `.dockerignore`, `.github/workflows/image.yml`, `deploy/docker-compose.test.yml`, `deploy/docker/relais.conf`, `deploy/env.production.example`, `deploy/nginx/jesuis-komerce*.example`, `deploy/{deploy-test,sauvegarde-postgres,restaurer-postgres,verifier-test,verifier-lancement}.sh`, `deploy/nginx/jesuis-pro.conf.example` (préproduction sur `jesuis.pro`, qui remplace `jesuis-komerce*` : voir §16 pour le passage en indexable) ; cache nginx statique : §17, `deploy/nginx/brandself-cache-statique*.conf`.
 
 ## 0. Architecture en bref
 
@@ -330,3 +330,134 @@ Limites : l'agent utilisateur est déclaratif (n'importe quel client peut se fai
 2. `.env` : `NUXT_PUBLIC_SITE_ENV=staging`, puis `./deploy-test.sh <étiquette> --oui`.
 3. `deploy/verifier-lancement.sh https://jesuis.pro --attendu noindex --admin https://admin.jesuis.pro` doit passer.
 4. Les URL déjà indexées ne disparaissent pas immédiatement : `Disallow: /` empêche Google de relire la page et donc de voir le `noindex`. Les retirer par l'outil « Suppressions » de Search Console (temporaire, 6 mois), ou, si on préfère laisser Google constater le `noindex`, servir quelques jours un `robots.txt` sans `Disallow` avec les pages en `noindex` (c'est une décision du propriétaire : non automatisée).
+
+## 17. Cache nginx des fichiers statiques et des images
+
+**Pourquoi** (mesures du journal nginx en production, 2026-12-21 ; `rt` ≈ `urt`, donc le temps est passé dans Node et non sur le réseau) : images à la volée `/_ipx/*` 1,47 s en moyenne (p95 5,95 s, max 9,4 s : redimensionnement sharp dans le processus Node), fichiers `/_nuxt/*` 0,35 s (p95 1,12 s) alors qu'ils sont statiques, pages 0,37 s. Le public est au Cameroun (ping ~470 ms) : chaque aller-retour inutile vers Node coûte cher. nginx sert désormais ces fichiers depuis son cache (premier appel vers Node, ensuite quelques millisecondes).
+
+**Périmètre : liste fermée.** Seuls sont mis en cache, pour les réponses **200 seulement** : `/_nuxt/` (sauf `/_nuxt/builds/`, dont `latest.json` n'est pas empreinté et sert à détecter une nouvelle version), `/_ipx/`, `/brand/`, `/landing/` et `/medias/<uuid>/<fichier>`. **Jamais** : pages HTML, `/api/`, `/studio`, `/admin`, `/mcp`, `/connexion`, `/onboarding`, ni l'hôte `admin.jesuis.pro`. Une requête avec `Authorization` ne lit ni n'écrit le cache (`X-Cache-Status: BYPASS`). Pour ces seuls préfixes, nginx n'envoie à l'application ni cookie ni `Authorization` (la réponse ne peut donc pas dépendre d'une session) et retire tout `Set-Cookie` de la réponse. Écart assumé avec une règle « contourner si cookie » : ces fichiers sont publics, et contourner le cache pour tout visiteur connecté le priverait du gain ; la garantie est que le cookie n'arrive jamais à l'application.
+
+| Préfixe | Durée dans nginx (200) | Navigateur (`Cache-Control`) | Pourquoi |
+| --- | --- | --- | --- |
+| `/_nuxt/` | 30 j | celui de l'application, inchangé (`public, max-age=31536000, immutable`) | noms empreintés, contenu immuable ; les entrées inutilisées 7 j sont purgées (`inactive`) |
+| `/_ipx/` | 7 j | `public, max-age=86400, stale-while-revalidate=604800` | résultat déterministe d'après l'URL ; sources non empreintées (`/landing/`) donc 7 j et non 30 j, jamais `immutable` ; remplace le `max-age=60` d'IPX |
+| `/brand/`, `/landing/` | 1 j | idem `/_ipx/` | noms fixes, non empreintés |
+| `/medias/<uuid>/<fichier>` | **1 h** ; 404 : 10 s | celui de l'application, inchangé | un utilisateur peut supprimer une photo, un compte peut être suspendu : durée courte, voir « Risques » |
+
+Réglages communs : `proxy_cache_lock on` (une seule requête identique va vers Node), `proxy_cache_use_stale error timeout updating http_500 http_502 http_503` (`error timeout updating` seulement pour `/medias/`) et `proxy_cache_background_update on` (sauf `/medias/` : une image périmée n'est jamais resservie « en passant »), clé = `hôte + chemin` (+ codage `br`/`gzip`/aucun pour `/_nuxt/`, `/brand/`, `/landing/`), **sans cookie ni paramètres d'URL**, méthodes GET et HEAD. Zone `jesuis_pro_statique` (fichiers du site) : `/var/cache/nginx/jesuis-pro`, `keys_zone` 20 Mo, `max_size` 1 Go, `inactive` 7 j, `use_temp_path=off`. Zone **distincte** `jesuis_pro_medias` (`/medias/` seulement) : `/var/cache/nginx/jesuis-pro-medias`, 10 Mo, `max_size` 512 Mo, `inactive` 2 h : n'importe quel client peut inventer des identifiants (chaque 404 est gardé jusqu'à `inactive`) ; ce remplissage n'évince ainsi jamais `/_nuxt/` ni `/_ipx/`, et une image supprimée ou masquée jamais redemandée quitte le disque après 2 h. L'expression régulière de `/medias/` est sensible à la casse (identifiants en minuscules).
+
+Le journal `jesuis_pro` porte maintenant `cs=<état du cache>` **après** `urt=` : les commandes `awk -F'"'` du §16 (agent = `$4`) ne changent pas. Les anciennes lignes n'ont pas ce champ.
+
+### 17.1 Prérequis (M)
+
+```bash
+# Utilisateur réel des processus nginx (dépôt nginx.org : `nginx` ; paquet Ubuntu : `www-data`) :
+grep -E '^\s*user\s' /etc/nginx/nginx.conf            # attendu : « user nginx; »
+ps -o user= -C nginx | sort -u                         # « nginx » et « root » (le maître)
+# Espace disque : max_size = 1 Go.
+df -h /var/cache                                       # au moins 2 Go libres recommandés
+# Dossier de cache, propriété de l'utilisateur ci-dessus (remplacer `nginx` si la commande du dessus répond autre chose) :
+sudo install -d -o nginx -g nginx -m 0700 /var/cache/nginx/jesuis-pro /var/cache/nginx/jesuis-pro-medias
+ls -ld /var/cache/nginx/jesuis-pro /var/cache/nginx/jesuis-pro-medias   # drwx------ nginx nginx (les deux)
+# Secret de rafraîchissement du cache des médias (même valeur que MEDIAS_CACHE_REFRESH_SECRET du .env de l'application, §4).
+# Fichier hors dépôt ; si /etc/nginx/brandself-medias-secret.conf existe déjà, ne rien refaire.
+sudo test -f /etc/nginx/brandself-medias-secret.conf && echo "présent" || {
+  sudo cp deploy/nginx/brandself-medias-secret.conf.exemple /etc/nginx/brandself-medias-secret.conf
+  sudo chown root:root /etc/nginx/brandself-medias-secret.conf && sudo chmod 640 /etc/nginx/brandself-medias-secret.conf
+  echo "à ÉDITER : sudoedit /etc/nginx/brandself-medias-secret.conf (remplacer CHANGER-MOI, sans jamais afficher le secret)"
+}
+sudo grep -c 'CHANGER-MOI' /etc/nginx/brandself-medias-secret.conf   # attendu : 0
+```
+
+### 17.2 Installation (M)
+
+Le site réel (`/etc/nginx/sites-available/jesuis-pro.conf`) peut différer de l'exemple du dépôt (par exemple la ligne `X-Robots-Tag noindex` retirée au lancement) : **ne pas le remplacer** par l'exemple, y reporter seulement les deux ajouts (l'`include` en tête, le bloc « Cache nginx » du site) et le champ `cs=` du journal.
+
+```bash
+# 1) Les deux fichiers du cache, hors conf.d/ et sites-enabled/ (jamais inclus automatiquement) :
+sudo cp deploy/nginx/brandself-cache-statique.conf          /etc/nginx/brandself-cache-statique.conf
+sudo cp deploy/nginx/brandself-cache-statique-location.conf /etc/nginx/brandself-cache-statique-location.conf
+# 2) Sauvegarde du site avant modification (sert au retour arrière) :
+sudo cp -a /etc/nginx/sites-available/jesuis-pro.conf /etc/nginx/sites-available/jesuis-pro.conf.avant-cache
+# 3) Reporter dans le site : l'`include /etc/nginx/brandself-cache-statique.conf;` (contexte http, avant les `server`), le bloc
+#    « Cache nginx » (de `/_nuxt/builds/` à `/medias/`, juste avant `location / {` du bloc jesuis.pro) et `cs=$upstream_cache_status`
+#    en fin de `log_format`. Comparer ensuite à l'exemple du dépôt :
+sudo diff <(sed 's/[[:space:]]*$//' deploy/nginx/jesuis-pro.conf.example) <(sudo sed 's/[[:space:]]*$//' /etc/nginx/sites-available/jesuis-pro.conf)
+# 3 bis) Garde-fou : le secret des médias ne doit JAMAIS être la valeur d'exemple (n'importe qui pourrait alors forcer le contournement du cache).
+if sudo grep -q 'CHANGER-MOI' /etc/nginx/brandself-medias-secret.conf; then echo "ARRÊT : secret d'exemple (CHANGER-MOI) : voir §17.1"; false; fi
+# 3 ter) Si le site réel pose `add_header X-Robots-Tag "noindex, nofollow" always;` au niveau `server` (préproduction), les location du cache
+#    ne l'héritent pas (elles déclarent leurs propres add_header) : ajouter la MÊME ligne dans brandself-cache-statique-location.conf installé,
+#    sinon les images et fichiers statiques n'auraient plus le noindex. Au lancement (ligne retirée du site), ne rien ajouter.
+# 4) Syntaxe PUIS rechargement (jamais restart) :
+sudo nginx -t && sudo systemctl reload nginx
+# Vérification : « syntax is ok » / « test is successful », puis :
+systemctl is-active nginx                                  # active
+ls /var/cache/nginx/jesuis-pro /var/cache/nginx/jesuis-pro-medias   # se remplissent au fil des requêtes
+```
+
+Si `nginx -t` répond `"map_hash_bucket_size" directive is duplicate`, cette directive existe déjà dans la configuration : retirer sa ligne de `brandself-cache-statique.conf` (en gardant une valeur >= 128 là où elle existe). Si `nginx -t` ne trouve pas `/etc/nginx/brandself-medias-secret.conf`, retourner au §17.1 (échec voulu : sans lui, `/medias/` référencerait une variable inconnue). Le fichier `brandself-cache.conf` (microcache HTML, non actif) ne doit pas être installé en même temps.
+
+### 17.3 Vérification (M)
+
+```bash
+# --- Image à la volée : MISS puis HIT (le premier appel passe par Node, le second sort du cache) ---
+U='https://jesuis.pro/_ipx/f_webp&s_1000x1049/landing/med.jpg'
+for i in 1 2; do curl -sI "$U" | grep -iE '^(HTTP|x-cache-status|cache-control)'; done
+# attendu : 1er appel « x-cache-status: MISS », 2e « x-cache-status: HIT » ; cache-control: public, max-age=86400, stale-while-revalidate=604800
+curl -s -o /dev/null -w 'temps %{time_total}s\n' "$U"       # quelques ms de traitement serveur (le reste est le réseau)
+
+# --- Fichier du build : MISS puis HIT, Cache-Control de l'application conservé ---
+F="$(curl -s https://jesuis.pro/ | grep -oE '/_nuxt/[^"]+\.js' | head -1)"; echo "$F"
+for i in 1 2; do curl -sI -H 'Accept-Encoding: br' "https://jesuis.pro$F" | grep -iE '^(HTTP|x-cache-status|cache-control|content-encoding)'; done
+# attendu : MISS puis HIT ; cache-control: public, max-age=31536000, immutable ; content-encoding: br
+
+# --- Ce qui ne doit JAMAIS être en cache : aucune ligne x-cache-status (pages HTML, API, manifeste de version) ---
+for P in / /tarifs /api/health /_nuxt/builds/latest.json /connexion /studio; do
+  echo "== $P : $(curl -sI "https://jesuis.pro$P" | grep -ic '^x-cache-status')"; done        # attendu : 0 pour chacun
+curl -sI https://jesuis.pro/api/health | grep -iE '^(HTTP|x-cache-status)'                    # pas de HIT
+
+# --- Authorization : jamais servie depuis le cache, jamais enregistrée ---
+curl -sI -H 'Authorization: Bearer essai' "$U" | grep -i '^x-cache-status'                    # attendu : BYPASS
+# --- Cookie de session : le fichier est public et le cookie n'est JAMAIS transmis à l'application ; la réponse est la même, sans Set-Cookie ---
+curl -sI -H 'Cookie: better-auth.session_token=essai' "$U" | grep -iE '^(x-cache-status|set-cookie)'   # HIT attendu, aucun set-cookie
+
+# --- Image publique d'une vitrine : MISS puis HIT, 404 jamais figé ---
+M="$(curl -s https://jesuis.pro/<nom-vitrine-publiée> | grep -oE '/medias/[0-9a-f-]{36}/[a-z0-9._-]+' | head -1)"; echo "$M"
+for i in 1 2; do curl -sI "https://jesuis.pro$M" | grep -iE '^(HTTP|x-cache-status|cache-control)'; done   # MISS puis HIT ; immutable (application)
+curl -sI https://jesuis.pro/medias/00000000-0000-0000-0000-000000000000/400.webp | grep -iE '^(HTTP|cache-control)'   # 404, no-store
+# Éviction d'un compte masqué : deploy/verifier-cache-medias.sh (secret lu hors ligne de commande) avec un compte de test.
+
+# --- Taux de réussite et durées, depuis le journal (champ cs=) ---
+sudo awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^cs=/) n[$i]++ } END { for (k in n) print n[k], k }' /var/log/nginx/jesuis.pro.access.log | sort -rn
+sudo grep -E ' /_ipx/' /var/log/nginx/jesuis.pro.access.log | grep 'cs=HIT' | awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^rt=/) { sub("rt=", "", $i); s += $i; k++ } } END { if (k) print k, "HIT, rt moyen", s / k }'
+# Comparer au rt moyen de /_ipx/ AVANT l'installation (1,47 s) : ne rien affirmer sans ces chiffres.
+```
+
+### 17.4 Retour arrière (M)
+
+Sans perte de données (le cache ne contient que des copies) et sans coupure : un `reload`.
+
+```bash
+# 1) Revenir au site d'avant (ou retirer à la main l'`include /etc/nginx/brandself-cache-statique.conf;` ET le bloc « Cache nginx » des location) :
+sudo cp -a /etc/nginx/sites-available/jesuis-pro.conf.avant-cache /etc/nginx/sites-available/jesuis-pro.conf
+# 2) Syntaxe PUIS rechargement (jamais restart) :
+sudo nginx -t && sudo systemctl reload nginx
+# Vérification : plus aucun x-cache-status (curl du §17.3) ; le site répond comme avant.
+# 3) Vider le cache (facultatif, libère l'espace). Vérifier d'abord le chemin réel, puis supprimer le CONTENU (le dossier reste, avec son propriétaire) :
+sudo grep -rn 'proxy_cache_path' /etc/nginx/        # si l'include est retiré, les chemins restent ces dossiers : /var/cache/nginx/jesuis-pro et jesuis-pro-medias
+sudo find /var/cache/nginx/jesuis-pro /var/cache/nginx/jesuis-pro-medias -mindepth 1 -delete
+# `rm -rf /var/cache/nginx/jesuis-pro*` (dossiers compris) n'est sûr QUE si l'include est déjà retiré et nginx rechargé : sinon nginx perd son dossier de cache.
+```
+
+**Vider le cache sans retour arrière** (après avoir remplacé une image de `/landing/` ou de `/brand/` : le cache de `/_ipx/` garde l'ancienne jusqu'à 7 jours) : `sudo find /var/cache/nginx/jesuis-pro -mindepth 1 -delete` suffit (le dossier `jesuis-pro-medias` n'a pas à être vidé pour cela), nginx le traite comme un cache vide (les premières requêtes repassent par Node). Il n'existe pas de purge par URL dans nginx libre.
+
+### 17.5 Risques et garde-fous
+
+- **Photo supprimée par un utilisateur** : `/medias/` ne vide pas le cache à la suppression (le job `rafraichir-cache-medias` ne couvre que la suspension, la réactivation et le blocage d'une vitrine). Une photo supprimée peut donc rester servie **au plus 1 h** (puis nginx redemande à Node, qui répond 404). Le navigateur d'un visiteur qui l'a déjà chargée la garde bien plus longtemps : l'application répond `immutable` d'un an (`server/utils/media-response.ts`, choix de l'application, hors périmètre de ce fichier). Si une suppression doit être immédiate, il faut que l'application demande le rafraîchissement (même mécanisme que la suspension). Jugement (revue) : ce sont des photos publiées volontairement, à identifiant non devinable, et la fenêtre propre à nginx est bornée (1 h) ; elle reste très inférieure à celle du navigateur (1 an, `immutable`) et des moteurs de recherche d'images. Acceptable pour le lancement, mais **à traiter** avant de promettre un effacement immédiat : (1) à la suppression d'une photo ou au dépublication d'une vitrine par son titulaire, enfiler le même job de rafraîchissement avec les chemins des variantes (le job actuel relit les médias du compte en base : une photo supprimée n'y figure plus) ; ou (2) ramener `proxy_cache_valid 200` de `/medias/` de 1 h à 10 min (le gain principal du cache porte sur `/_ipx/` et `/_nuxt/`).
+- **Compte suspendu / vitrine bloquée** : le job redemande chaque image avec l'en-tête secret ; nginx contourne la lecture, l'application répond 404 `no-store`, et nginx enregistre ce 404 (10 s) à la place de l'ancien 200. `deploy/verifier-cache-medias.sh` le prouve. Le secret n'est jamais transmis à l'application ni journalisé.
+- **Image de `/landing/` remplacée sous le même nom** : visible au plus 24 h côté navigateur ; `/_ipx/` (dérivés redimensionnés) jusqu'à 7 j : vider le cache (§17.4). Si NuxtImg lit un jour des `/medias/`, revoir la durée de `/_ipx/` (une suppression y serait servie 7 j).
+- **Espace disque** : plafond dur `max_size=1g` (les entrées les moins utilisées sont évincées) ; surveiller `du -sh /var/cache/nginx/jesuis-pro` et `df -h /var/cache`. Un attaquant peut remplir la zone des fichiers avec des tailles d'image variées, sans dépasser 1 Go, mais en évinçant des entrées utiles : effet = retour au comportement d'avant (Node), pas une panne. Les identifiants de médias inventés (404 gardés 10 s de validité) ne remplissent que la zone `jesuis_pro_medias` (512 Mo, `inactive` 2 h).
+- **Nom de vitrine = préfixe en cache** : un utilisateur dont le nom serait `brand` ou `landing` verrait ses sous-pages HTML (`/brand/services`) figées comme des fichiers statiques : ces noms sont réservés (`shared/reserved.ts`). Avant l'installation, vérifier qu'aucune vitrine existante ne porte ce nom : `SELECT username FROM vitrines WHERE username IN ('brand', 'landing');` (attendu : 0 ligne).
+- **Dossier de cache absent ou mal possédé** : `nginx -t` peut passer et les requêtes échouer (erreurs `open() ... failed` dans `/var/log/nginx/jesuis.pro.error.log`) : revérifier §17.1.
+- **Panne de Node** : les fichiers déjà en cache restent servis (`error timeout`, `http_500/502/503` sauf `/medias/`) ; les pages HTML non (elles ne sont pas en cache).
+- **Syntaxe** : les fichiers du dépôt ont été relus et testés par `tests/unit/deploy-cache-statique.test.ts`, mais aucun `nginx -t` n'a été exécuté avant ce document : le premier `nginx -t` du VPS (§17.2) fait foi.
