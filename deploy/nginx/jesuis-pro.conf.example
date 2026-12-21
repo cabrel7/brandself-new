@@ -210,7 +210,7 @@ server {
   # Images publiques des vitrines : /medias/<uuid>/<largeur>.webp ou partage.jpg. Zone de cache PROPRE (jesuis_pro_medias : des 404 inventés
   # par un client n'évincent pas les fichiers du site) ; expression régulière SENSIBLE À LA CASSE (`~` : les identifiants sont en minuscules,
   # une variante en majuscules n'a pas à créer d'entrée de cache et passe par `location /`). Un utilisateur peut SUPPRIMER une photo et un compte
-  # peut être suspendu : durée COURTE (1 h) et pas de `proxy_cache_background_update` (une entrée périmée n'est jamais resservie
+  # peut être suspendu : durée COURTE (10 min) et pas de `proxy_cache_background_update` (une entrée périmée n'est jamais resservie
   # « en passant » : `updating` ne la sert qu'à ceux qui attendent la requête de mise à jour en cours ; `error timeout` seulement si
   # l'application est en panne). Le 404 (compte masqué) est gardé 10 s : sa seule raison d'être est de REMPLACER l'ancien 200 quand le
   # job `rafraichir-cache-medias` redemande l'image avec l'en-tête secret (voir $bs_medias_refresh : bypass de LECTURE, la réponse de
@@ -223,7 +223,7 @@ server {
     proxy_set_header X-Cache-Refresh "";
     proxy_cache_key "$host$uri";
     proxy_cache_bypass $jp_authorization $bs_medias_refresh;
-    proxy_cache_valid 200 1h;
+    proxy_cache_valid 200 10m;
     proxy_cache_valid 404 10s;
     proxy_cache_use_stale error timeout updating;
   }
