@@ -96,6 +96,7 @@ interface ReponsePublicDetail {
 interface ReponseVitrinePublique {
   vitrine: Record<string, unknown>
   contenus: { services: number, realisations: number, agenda: boolean }
+  reseaux: unknown[]
 }
 
 test.describe.serial('réalisations — API studio et publique (S4-CA44 à CA46)', () => {
@@ -632,7 +633,8 @@ test.describe.serial('réalisations — API studio et publique (S4-CA44 à CA46)
 
         expect(reponse.status()).toBe(200)
         const corps = (await reponse.json()) as ReponseVitrinePublique
-        expect(Object.keys(corps).sort()).toEqual(['contenus', 'vitrine'])
+        expect(Object.keys(corps).sort()).toEqual(['contenus', 'reseaux', 'vitrine'])
+        expect(corps.reseaux).toEqual([])
         expect(Object.keys(corps.vitrine).sort()).toEqual(CLES_VITRINE_PUBLIQUE)
         expect(corps.contenus.realisations).toBe(1)
         expect(corps.contenus.services).toBeGreaterThanOrEqual(1)
