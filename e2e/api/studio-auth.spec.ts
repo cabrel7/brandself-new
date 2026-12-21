@@ -130,6 +130,14 @@ const ROUTES_S10: Route[] = [
   { methode: 'GET', chemin: '/api/studio/abonnement/paiements/pas-un-uuid' },
 ]
 
+// Assistants connectés (MCP, S16) : liste, journal et révocation. Audit d'accès entre comptes du 2026-12-21 : seules routes
+// du studio absentes de cette table, donc sans preuve e2e d'un vrai 401 sans session.
+const ROUTES_ASSISTANTS: Route[] = [
+  { methode: 'GET', chemin: '/api/studio/assistants' },
+  { methode: 'GET', chemin: '/api/studio/assistants/journal' },
+  { methode: 'DELETE', chemin: `/api/studio/assistants/${ID}` },
+]
+
 const TOUTES_LES_ROUTES: Route[] = [
   ...ROUTES_S2,
   ...ROUTES_S3,
@@ -139,6 +147,7 @@ const TOUTES_LES_ROUTES: Route[] = [
   ...ROUTES_S8,
   ...ROUTES_S9,
   ...ROUTES_S10,
+  ...ROUTES_ASSISTANTS,
 ]
 
 test.describe('CA32 /api/studio/** sans session', () => {
