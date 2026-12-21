@@ -374,6 +374,8 @@ export type ContenusPublics = { services: number, realisations: number, agenda: 
 export interface VitrinePage {
   vitrine: VitrineAvecPhoto
   contenus: ContenusPublics
+  /** Liens visibles (`actif`) susceptibles d'être des profils sociaux ; la liste blanche est appliquée par la ressource. */
+  liensReseaux: { type: string, url: string }[]
   /** S10 : badge « Créé avec jesuis.pro » (plan gratuit). Jamais le statut d'abonnement lui-même. */
   badgeBrandself: boolean
 }
@@ -391,7 +393,8 @@ export async function getPublicVitrinePage(rawUsername: string, now: Date = new 
   const { limites, badge } = await getPlanPublic(vitrine.vitrine, now)
   const servicesVisibles = sqlIdsVisibles(services, vitrineId, limites.services)
   const realisationsVisibles = sqlIdsVisibles(realisations, vitrineId, limites.realisations)
-  const { rows } = await db.execute<ContenusPublics>(sql`
+  // Les liens (`actif`, même ordre que la page de liens publique) sont lus dans le même SELECT : aucune requête de plus.
+  const { rows } = await db.execute<ContenusPublics & { liensReseaux: VitrinePage['liensReseaux'] }>(sql`
     SELECT
       (SELECT count(*) FROM ${services} WHERE ${services.vitrineId} = ${vitrineId} AND ${services.actif} AND ${servicesVisibles})::int AS services,
       (SELECT count(*) FROM ${realisations} WHERE ${realisations.vitrineId} = ${vitrineId} AND ${realisations.actif} AND ${realisationsVisibles})::int AS realisations,
@@ -405,9 +408,15 @@ export async function getPublicVitrinePage(rawUsername: string, now: Date = new 
             AND ${services.type} IN ('rdv', 'accompagnement')
             AND ${servicesVisibles}
         )
-      ) AS agenda
+      ) AS agenda,
+      COALESCE((
+        SELECT json_agg(json_build_object('type', l.type, 'url', l.url) ORDER BY l.ordre, l.created_at, l.id)
+        FROM ${liens} AS l
+        WHERE l.vitrine_id = ${vitrineId} AND l.actif AND l.type IN ('reseau', 'libre')
+      ), '[]'::json) AS "liensReseaux"
   `)
-  return { vitrine, contenus: rows[0] ?? { services: 0, realisations: 0, agenda: false }, badgeBrandself: badge }
+  const { liensReseaux, ...contenus } = rows[0] ?? { services: 0, realisations: 0, agenda: false, liensReseaux: [] }
+  return { vitrine, contenus, liensReseaux, badgeBrandself: badge }
 }
 
 export async function checkUsernameAvailability(userId: string, rawUsername: string): Promise<UsernameAvailability> {

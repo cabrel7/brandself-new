@@ -1,4 +1,4 @@
-import type { ContenusPublicsDTO, VitrinePubliqueDTO, VitrinePubliqueReponse } from '#shared/dto'
+import type { ContenusPublicsDTO, ProfilSocialPublicDTO, VitrinePubliqueDTO, VitrinePubliqueReponse } from '#shared/dto'
 
 const HTTP_NOT_FOUND = 404
 const HTTP_SERVER_ERROR = 500
@@ -46,4 +46,13 @@ export async function usePublicVitrine(username: string): Promise<Ref<VitrinePub
 export function usePublicContenus(username: string): ComputedRef<ContenusPublicsDTO> {
   const donnees = useNuxtData<VitrinePubliqueReponse>(cleVitrine(username))
   return computed(() => donnees.data.value?.contenus ?? CONTENUS_VIDES)
+}
+
+/**
+ * Profils sociaux que la vitrine affiche publiquement (`sameAs` du schema.org). Lit la réponse déjà chargée
+ * par `usePublicVitrine` : aucune requête supplémentaire. Liste vide si la réponse n'en porte pas.
+ */
+export function usePublicReseaux(username: string): ComputedRef<ProfilSocialPublicDTO[]> {
+  const donnees = useNuxtData<VitrinePubliqueReponse>(cleVitrine(username))
+  return computed(() => donnees.data.value?.reseaux ?? [])
 }

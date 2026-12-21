@@ -5,10 +5,13 @@ import { useHead, useResponseHeader, useRoute, useSchemaOrg, useSeoMeta, useSite
 import type { ImagePartageDTO } from '#shared/dto/media'
 import { ogLocale, sansBarreFinale } from '#shared/seo'
 import type { PageVitrine } from '#shared/seo'
+import { usePublicReseaux } from '~/composables/usePublicVitrine'
 import { construireMetasPage } from '~/utils/seo-page'
 import type { VitrineSeoSource } from '~/utils/seo-page'
 import { construireGrapheVitrine, dateModifieePage } from '~/utils/seo-schema'
 import type { SchemaLienSource, SchemaRealisationSource, SchemaServiceSource } from '~/utils/seo-schema'
+
+const TYPE_LIEN_RESEAU = 'reseau'
 
 export interface UseSeoVitrineOptions {
   /** `vitrine.value` de `usePublicVitrine` (le DTO public convient tel quel). */
@@ -23,6 +26,7 @@ export interface UseSeoVitrineOptions {
   /** Seulement si la page les a déjà chargés : aucune requête n'est faite pour le SEO. */
   servicesVisibles?: readonly { titre: string }[]
   titresRealisations?: readonly string[]
+  /** Sinon : profils sociaux publics de la réponse déjà chargée par `usePublicVitrine` (toutes les pages de la vitrine). */
   liens?: readonly SchemaLienSource[]
   /** @deprecated Ignoré : l'URL du site vient de `site.url` (nuxt-site-config). */
   siteUrl?: string
@@ -32,6 +36,7 @@ export function useSeoVitrine(options: UseSeoVitrineOptions): void {
   const { vitrine, page } = options
   // `site.url` : même source que le module (canonique, sitemap, robots). Sans barre finale.
   const siteUrl = sansBarreFinale(useSiteConfig().url ?? '')
+  const reseaux = usePublicReseaux(vitrine.username)
   const metas = construireMetasPage({
     siteUrl,
     chemin: useRoute().path,
@@ -71,7 +76,7 @@ export function useSeoVitrine(options: UseSeoVitrineOptions): void {
     urlPage: metas.canonique,
     vitrine,
     servicesVisibles: options.servicesVisibles,
-    liens: options.liens,
+    liens: options.liens ?? reseaux.value.map(profil => ({ type: TYPE_LIEN_RESEAU, url: profil.url })),
     service: options.service,
     realisation: options.realisation,
     imagePartage: imageReelle ? { url: metas.image.url, largeur: metas.image.largeur, hauteur: metas.image.hauteur, alt: metas.image.alt } : null,

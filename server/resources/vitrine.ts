@@ -1,5 +1,6 @@
-import type { ContenusPublicsDTO, StudioResumeDTO, VitrinePubliqueDTO, VitrineStudioDTO } from '../../shared/dto'
+import type { ContenusPublicsDTO, ProfilSocialPublicDTO, StudioResumeDTO, VitrinePubliqueDTO, VitrineStudioDTO } from '../../shared/dto'
 import { asPalette } from '../../shared/palettes'
+import { profilsSociauxPublics } from '../../shared/plateformes'
 import { PAYS, TITRES, displayName } from '../../shared/vitrine'
 import type { Titre } from '../../shared/vitrine'
 import type { ContenusPublics, StudioSummary, VitrineAvecPhoto } from '../services/vitrines'
@@ -78,6 +79,11 @@ export function toStudioResumeResource(resume: StudioSummary): StudioResumeDTO {
 /** Compteurs de navigation publique : deux entiers, un drapeau agenda, rien d'autre. */
 export function toContenusPublicsResource(contenus: ContenusPublics): ContenusPublicsDTO {
   return { services: contenus.services, realisations: contenus.realisations, agenda: contenus.agenda }
+}
+
+/** Profils sociaux publics : liste blanche de plateformes, https, dédoublonnés, bornés (`profilsSociauxPublics`). */
+export function toProfilsSociauxResource(liensReseaux: readonly { type: string, url: string }[]): ProfilSocialPublicDTO[] {
+  return profilsSociauxPublics(liensReseaux).map(({ plateforme, url }) => ({ plateforme, url }))
 }
 
 /**

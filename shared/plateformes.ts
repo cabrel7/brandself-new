@@ -71,3 +71,67 @@ export function plateformeDuLien({ type, plateforme, url }: LienPlateformeSource
       return plateformeDepuisHote(url)
   }
 }
+
+// ---------------------------------------------------------------------------
+// Profils sociaux publics (schema.org `sameAs`)
+// ---------------------------------------------------------------------------
+
+/** Plateformes dont un profil public peut être déclaré en `sameAs` (jamais whatsapp, e-mail, téléphone). */
+export const PLATEFORMES_PROFIL_PUBLIC = ['linkedin', 'instagram', 'facebook', 'youtube', 'tiktok', 'x', 'telegram'] as const
+export type PlateformeProfilPublic = (typeof PLATEFORMES_PROFIL_PUBLIC)[number]
+
+/** Borne du nombre de profils déclarés (`sameAs`). */
+export const PROFILS_SOCIAUX_MAX = 10
+
+/** Raccourcisseurs et domaines institutionnels : ne désignent pas un profil. */
+const HOTES_NON_PROFIL: readonly string[] = ['lnkd.in', 'instagr.am', 'fb.me', 'fb.com', 'youtu.be', 'telegram.org']
+
+export interface ProfilSocialPublic {
+  plateforme: PlateformeProfilPublic
+  url: string
+}
+
+export interface ProfilSocialSource {
+  type: string
+  url: string
+}
+
+function estPlateformeProfil(valeur: PlateformeCle | null): valeur is PlateformeProfilPublic {
+  return valeur !== null && (PLATEFORMES_PROFIL_PUBLIC as readonly string[]).includes(valeur)
+}
+
+/** URL https valide d'un profil (chemin non vide, sans identifiants), ou null. */
+function urlProfilHttps(brute: string): URL | null {
+  try {
+    const url = new URL(brute.trim())
+    if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') return null
+    if (url.pathname.replace(/\/+$/, '') === '') return null
+    return url
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Profils sociaux qu'un professionnel affiche publiquement : liens de type `reseau` ou `libre` (déjà filtrés
+ * sur `actif` par l'appelant) dont l'URL est https, d'une plateforme de la liste blanche, dédoublonnés,
+ * dans l'ordre d'affichage, bornés à `PROFILS_SOCIAUX_MAX`.
+ */
+export function profilsSociauxPublics(liens: readonly ProfilSocialSource[]): ProfilSocialPublic[] {
+  const vus = new Set<string>()
+  const profils: ProfilSocialPublic[] = []
+  for (const lien of liens) {
+    if (profils.length >= PROFILS_SOCIAUX_MAX) break
+    if (lien.type !== 'reseau' && lien.type !== 'libre') continue
+    const url = urlProfilHttps(lien.url)
+    if (!url) continue
+    if (HOTES_NON_PROFIL.includes(url.hostname.replace(/^www\./, ''))) continue
+    const plateforme = plateformeDuLien({ type: lien.type === 'reseau' ? 'reseau' : 'libre', plateforme: null, url: url.href })
+    if (!estPlateformeProfil(plateforme)) continue
+    const cle = `${url.hostname.replace(/^www\./, '')}${url.pathname.replace(/\/+$/, '')}`.toLowerCase()
+    if (vus.has(cle)) continue
+    vus.add(cle)
+    profils.push({ plateforme, url: lien.url.trim() })
+  }
+  return profils
+}
