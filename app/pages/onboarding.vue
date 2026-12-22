@@ -6,7 +6,7 @@ const {
   etape, sousTitre, chargement, erreurChargement, enregistrement, erreurs, erreurGenerale, enLigne,
   identite, photo, televersement, erreurTeleversement, televerserPhoto,
   proposition, etatProposition, messageErreurProposition, attenteLongue,
-  accrocheIndex, presentation, servicesActifs, reessayerProposition,
+  accroche, presentation, services, reessayerProposition,
   username, palette, etatUsername, erreurUsername, peutPublier,
   charger, continuer, retour,
 } = useOnboarding()
@@ -141,14 +141,14 @@ const { ready: squeletteVisible } = useTimeout(200, { controls: true })
         <OnboardingEtapeProposition
           v-else-if="etape === 3"
           ref="etapeCourante"
-          v-model:accroche-index="accrocheIndex"
+          v-model:accroche="accroche"
           v-model:presentation="presentation"
-          v-model:services-actifs="servicesActifs"
+          v-model:services="services"
           :etat="etatProposition"
           :proposition="proposition"
           :attente-longue="attenteLongue"
           :message-erreur="erreurEtape ?? ''"
-          :erreur-presentation="erreurs.presentation"
+          :erreurs="erreurs"
           :desactive="enregistrement"
           @reessayer="reessayerProposition"
         />

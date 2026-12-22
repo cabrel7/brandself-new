@@ -18,7 +18,7 @@ import { schemaOnboardingEtape, schemaOnboardingTerminer } from '../../shared/sc
 import { schemaAmeliorerInput, schemaPropositionRepli } from '../../shared/schemas/ia'
 import { SERVICE_SLUG_REGEX } from '../../shared/services'
 import { ENTREE_ONBOARDING_DEMO, IDENTITE_DEMO, propositionValide } from '../unit/support/ia-fixtures'
-import { mediasService, vitrinesService } from './support/modules'
+import { mediasService, servicesService, vitrinesService } from './support/modules'
 import { rejet } from './support/erreurs'
 import { fichiersDuMedia } from './support/disque'
 import { createUser, insertGeneration, insertMediaRow, insertProgression, insertVitrineRow } from './support/fabriques'
@@ -37,6 +37,8 @@ import {
   ressourceGeneration,
 } from './support/ia'
 import { makePng } from '../support/images'
+import { corpsEtape3 } from './support/proposition-etape3'
+import type { OptionsEtape3 } from './support/proposition-etape3'
 
 // S8 §0 #68, §6 / CA05 à CA14, CA15 à CA19, CA26, CA29 à CA32, CA37 à CA50 : la progression de l'inscription,
 // la génération et la création atomique de la vitrine, contre le VRAI PostgreSQL, le VRAI Redis et la VRAIE file.
@@ -61,11 +63,10 @@ async function etape2(userId: string, photoMediaId: string) {
   return saveEtape(userId, schemaOnboardingEtape.parse({ etape: 2, photoMediaId }))
 }
 
-async function etape3(userId: string, surcharges: Record<string, unknown> = {}) {
+/** Étape 3 : par défaut, la personne valide la génération telle quelle (accroche n°2, services actifs/inactif/actif), `options` la modifie. */
+async function etape3(userId: string, options: OptionsEtape3 = {}, surcharges: Record<string, unknown> = {}) {
   const { saveEtape } = await onboardingService()
-  return saveEtape(userId, schemaOnboardingEtape.parse({
-    etape: 3, accrocheIndex: 1, presentation: 'Texte modifié par le professionnel.', servicesActifs: [true, false, true], ...surcharges,
-  }))
+  return saveEtape(userId, schemaOnboardingEtape.parse({ ...(await corpsEtape3(userId, options)), ...surcharges }))
 }
 
 async function genererEtTerminer(userId: string, etapes: Parameters<typeof creerProviderScripte>[0] = ['valide']) {
@@ -85,7 +86,7 @@ async function preparer(servicesActifs: boolean[] = [true, false, true], userSur
   await etape1(user.id)
   await etape2(user.id, media.id)
   const generation = await genererEtTerminer(user.id)
-  await etape3(user.id, { servicesActifs })
+  await etape3(user.id, { actifs: servicesActifs })
   return { user, media, generation }
 }
 
@@ -393,6 +394,121 @@ describe('saveEtape 3 : proposition (CA12, CA13)', () => {
     await db.update(generationsIa).set({ sortie: null }).where(eq(generationsIa.id, generation.id))
 
     expect(await getOnboarding(user.id)).toMatchObject({ etapeReprise: 3, generationId: null })
+  })
+})
+
+describe('saveEtape 3 : contenu modifié par la personne', () => {
+  const lireBrouillon = async (userId: string) => (await lireProgression(userId))!.servicesProposes as Array<Record<string, unknown>>
+  const sortieDe = async (generationId: string) => (await lireGeneration(generationId))!.sortie as ReturnType<typeof propositionValide>
+
+  it('should store a rewritten accroche cleaned (single line, trimmed), not one of the proposals', async () => {
+    const { user, generation } = await preparer()
+    const sortie = await sortieDe(generation.id)
+
+    await etape3(user.id, { accroche: '  Votre cœur,\n  entre de bonnes mains  ' })
+
+    const ligne = (await lireProgression(user.id))!
+    expect(ligne.accroche).toBe('Votre cœur, entre de bonnes mains')
+    expect(sortie.accroches).not.toContain(ligne.accroche)
+  })
+
+  it('should store the modified titles, descriptions, durations and switches, with type and nbSeances from the generation', async () => {
+    const { user, generation } = await preparer()
+    const sortie = await sortieDe(generation.id)
+
+    await etape3(user.id, {
+      actifs: [true, true, false],
+      modifs: [{ titre: '  Mon bilan\nsur mesure ', description: 'Ma propre description.\nSur deux lignes.', dureeMin: 90 }, { description: '' }, { titre: 'Ignoré mais conservé' }],
+    })
+
+    expect(await lireBrouillon(user.id)).toEqual([
+      { titre: 'Mon bilan sur mesure', description: 'Ma propre description.\nSur deux lignes.', type: sortie.services[0]!.type, dureeMin: 90, nbSeances: sortie.services[0]!.nbSeances, actif: true },
+      { titre: sortie.services[1]!.titre, description: null, type: sortie.services[1]!.type, dureeMin: sortie.services[1]!.dureeMin, nbSeances: sortie.services[1]!.nbSeances, actif: true },
+      { titre: 'Ignoré mais conservé', description: sortie.services[2]!.description, type: sortie.services[2]!.type, dureeMin: sortie.services[2]!.dureeMin, nbSeances: sortie.services[2]!.nbSeances, actif: false },
+    ])
+  })
+
+  it('should refuse a type, a nbSeances or the old fields sent by the client (400 at the schema)', async () => {
+    const { user } = await preparer()
+    const corps = await corpsEtape3(user.id)
+    const services = corps.services as Array<Record<string, unknown>>
+
+    for (const mauvais of [
+      { ...corps, services: [{ ...services[0], type: 'devis' }, services[1], services[2]] },
+      { ...corps, services: [{ ...services[0], nbSeances: 3 }, services[1], services[2]] },
+      { ...corps, accrocheIndex: 0 },
+      { ...corps, servicesActifs: [true, true, true] },
+    ]) {
+      expect(schemaOnboardingEtape.safeParse(mauvais).success).toBe(false)
+    }
+  })
+
+  it('should answer 422 on services.i.dureeMin when an ACTIVE « devis » service has a duration', async () => {
+    const { user, generation } = await preparer()
+    const sortie = await sortieDe(generation.id)
+    const i = sortie.services.findIndex((service) => service.type === 'devis')
+
+    const modifs = sortie.services.map((_, j) => (j === i ? { dureeMin: 60 } : undefined))
+    const erreur = await rejet(etape3(user.id, { actifs: [true, true, true], modifs }))
+
+    expect(erreur).toMatchObject({ estDomainError: true, code: 'VALIDATION', data: { champs: { [`services.${i}.dureeMin`]: ["Une prestation sur devis n'a pas de durée."] } } })
+  })
+
+  it('should answer a validation error on services.i.dureeMin when an ACTIVE service that needs a duration has none, and accept it when INACTIVE', async () => {
+    const { user, generation } = await preparer()
+    const sortie = await sortieDe(generation.id)
+    const i = sortie.services.findIndex((service) => service.type !== 'devis')
+    const modifs = sortie.services.map((_, j) => (j === i ? { dureeMin: null } : undefined))
+    const tous = sortie.services.map(() => true)
+
+    const erreur = await rejet(etape3(user.id, { actifs: tous, modifs }))
+
+    expect(erreur).toMatchObject({ code: 'VALIDATION', data: { champs: { [`services.${i}.dureeMin`]: ['La durée est requise.'] } } })
+    await expect(etape3(user.id, { actifs: tous.map((_, j) => j !== i), modifs })).resolves.toMatchObject({ etapeReprise: 4 })
+  })
+
+  it('should not validate an inactive service and keep the proposed title when its title is empty', async () => {
+    const { user, generation } = await preparer()
+    const sortie = await sortieDe(generation.id)
+
+    await etape3(user.id, { actifs: [true, false, true], modifs: [undefined, { titre: '', dureeMin: 60 }] })
+
+    expect((await lireBrouillon(user.id))[1]).toMatchObject({ titre: sortie.services[1]!.titre, actif: false })
+  })
+
+  it('should answer a validation error on services.i.titre when an active title is only made of characters the cleaning removes', async () => {
+    const { user } = await preparer()
+
+    const erreur = await rejet(etape3(user.id, { actifs: [true, true, true], modifs: [undefined, { titre: '​‮' }] }))
+
+    expect(erreur).toMatchObject({ code: 'VALIDATION', data: { champs: { 'services.1.titre': expect.any(Array) } } })
+  })
+
+  it('should answer a validation error on accroche when it is only made of characters the cleaning removes', async () => {
+    const { user } = await preparer()
+
+    const erreur = await rejet(etape3(user.id, { accroche: '​‮' }))
+
+    expect(erreur).toMatchObject({ code: 'VALIDATION', data: { champs: { accroche: expect.any(Array) } } })
+  })
+
+  it('should answer 409 PROPOSITION_INDISPONIBLE when the generation content was purged', async () => {
+    const { user, generation } = await preparer()
+    const corps = await corpsEtape3(user.id)
+    await db.update(generationsIa).set({ sortie: null }).where(eq(generationsIa.id, generation.id))
+    const { saveEtape } = await onboardingService()
+
+    expect(await rejet(saveEtape(user.id, schemaOnboardingEtape.parse(corps)))).toMatchObject({ code: 'PROPOSITION_INDISPONIBLE', status: 409 })
+  })
+
+  it('should clean the descriptions (invisible characters) and null an empty one', async () => {
+    const { user } = await preparer()
+
+    await etape3(user.id, { modifs: [{ description: 'Bon​jour‮ à vous' }, { description: '' }] })
+
+    const brouillon = await lireBrouillon(user.id)
+    expect(brouillon[0]!.description).toBe('Bonjour à vous')
+    expect(brouillon[1]!.description).toBeNull()
   })
 })
 
@@ -1284,6 +1400,74 @@ async function fixerLimiteServicesGratuit(valeur: number): Promise<void> {
   }
   viderCacheConfiguration()
 }
+
+describe('terminer : contenu modifié à l\'étape 3', () => {
+  const finir = async (userId: string, username = 'dr-cabrel-test') => {
+    const { terminer } = await onboardingService()
+    return terminer(userId, schemaOnboardingTerminer.parse({ username, palette: 'sauge' }))
+  }
+
+  it('should publish the modified accroche and titles, derive the slug from the MODIFIED title, keep « Sur devis » and the generation type', async () => {
+    const { user, generation } = await preparer([true, true, true])
+    const sortie = (await lireGeneration(generation.id))!.sortie as ReturnType<typeof propositionValide>
+    await etape3(user.id, {
+      actifs: [true, true, true],
+      accroche: 'Une accroche à moi',
+      modifs: [{ titre: 'Bilan cardiaque complet', description: '', dureeMin: 75 }],
+    })
+
+    await finir(user.id)
+
+    const vitrine = (await lireVitrineDe(user.id))!
+    expect(vitrine.accroche).toBe('Une accroche à moi')
+    const lignes = await lireServicesDe(vitrine.id)
+    expect(lignes[0]).toMatchObject({
+      titre: 'Bilan cardiaque complet', slug: 'bilan-cardiaque-complet', description: null, dureeMin: 75, tarif: 'devis', prixMontant: null,
+      type: sortie.services[0]!.type, nbSeances: sortie.services[0]!.nbSeances, enVedette: true,
+    })
+    expect(lignes.slice(1).map((s) => s.titre)).toEqual([sortie.services[1]!.titre, sortie.services[2]!.titre])
+  })
+
+  it('should still truncate the modified services to the quota of the plan', async () => {
+    const { user } = await preparer([true, true, true])
+    await etape3(user.id, { actifs: [true, true, true], modifs: [{ titre: 'Premier modifié' }, { titre: 'Deuxième modifié' }, { titre: 'Troisième modifié' }] })
+    await poserAbonnement(user.id, new Date(Date.now() - 30 * 86_400_000))
+    const avant = await limiteServicesGratuit()
+    await fixerLimiteServicesGratuit(2)
+    try {
+      await finir(user.id)
+
+      expect((await lireServicesDe((await lireVitrineDe(user.id))!.id)).map((s) => s.titre)).toEqual(['Premier modifié', 'Deuxième modifié'])
+    } finally {
+      await fixerLimiteServicesGratuit(avant)
+    }
+  })
+
+  it('should publish without error a draft saved BEFORE the deployment (description stored as a string)', async () => {
+    const user = await createUser()
+    const media = await insertMediaRow(user.id)
+    await insertProgression(user.id, {
+      photoMediaId: media.id, accroche: 'Une accroche.', presentation: 'Une présentation.', propositionValideeLe: new Date(),
+      servicesProposes: [{ titre: 'Ancien service', description: 'Ancienne description.', type: 'rdv', dureeMin: 60, nbSeances: null, actif: true }],
+    })
+
+    await expect(finir(user.id, 'ancien-brouillon')).resolves.toMatchObject({ creee: true })
+
+    expect((await lireServicesDe((await lireVitrineDe(user.id))!.id))[0]).toMatchObject({ titre: 'Ancien service', description: 'Ancienne description.' })
+  })
+
+  it('should expose the modified accroche and service title on the public vitrine', async () => {
+    const { user } = await preparer([true, true, true])
+    await etape3(user.id, { actifs: [true, true, true], accroche: 'Accroche publique réécrite', modifs: [{ titre: 'Titre public réécrit' }] })
+    await finir(user.id, 'dr-cabrel-public')
+
+    const { getPublicVitrine } = await vitrinesService()
+    const { getPublicServices } = await servicesService()
+
+    expect((await getPublicVitrine('dr-cabrel-public')).vitrine.accroche).toBe('Accroche publique réécrite')
+    expect(JSON.stringify(await getPublicServices('dr-cabrel-public'))).toContain('Titre public réécrit')
+  })
+})
 
 describe('terminer : quota de services du plan (S10 CA89)', () => {
   it('should create at most the services the plan still allows and still publish the vitrine, never failing the sign-up', async () => {

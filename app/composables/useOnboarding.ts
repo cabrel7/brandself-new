@@ -7,7 +7,6 @@ import type {
   PropositionOnboardingDTO,
 } from '#shared/dto'
 import type { EssaiDTO } from '#shared/essai'
-import { SERVICES_PROPOSES } from '#shared/ia'
 import { ONBOARDING_ETAPES_TOTAL, PAYS_DEFAUT } from '#shared/onboarding'
 import type { OnboardingEtape } from '#shared/onboarding'
 import { DEFAULT_PALETTE } from '#shared/palettes'
@@ -21,7 +20,8 @@ import type { ErreurApi } from '~/composables/useApiErreur'
 
 export type ChampErreurOnboarding =
   | 'titre' | 'prenom' | 'nom' | 'metier' | 'ville' | 'pays'
-  | 'photo' | 'presentation' | 'username'
+  | 'photo' | 'accroche' | 'presentation' | 'username'
+  | CleErreurService
 
 export type ErreursOnboarding = Partial<Record<ChampErreurOnboarding, string>>
 
@@ -45,9 +45,13 @@ const CHAMP_API: Readonly<Record<string, ChampErreurOnboarding | undefined>> = {
   ville: 'ville',
   pays: 'pays',
   photoMediaId: 'photo',
+  accroche: 'accroche',
   presentation: 'presentation',
   username: 'username',
 }
+
+/** Erreur d'un champ imbriqué d'un service : `services.<i>.titre|description|dureeMin`. */
+const CHAMP_API_SERVICE = /^services\.(\d+)\.(titre|description|dureeMin)$/
 
 const ETATS_ADRESSE_BLOQUANTS: readonly EtatUsername[] = ['vide', 'verification', 'pris', 'reserve', 'format']
 
@@ -72,6 +76,15 @@ const MESSAGE_INCOMPLET_PUBLIER = 'Il manque encore une étape avant de publier.
 const MESSAGE_PHOTO_REQUISE = 'Ajoutez une photo pour continuer : c’est la première chose que vos visiteurs regardent.'
 const MESSAGE_PHOTO_INDISPONIBLE = 'Cette photo n’est plus disponible. Choisissez-en une autre.'
 const MESSAGE_PRESENTATION_REQUISE = 'Écrivez quelques mots de présentation.'
+const MESSAGE_ACCROCHE_REQUISE = 'Écrivez votre accroche.'
+const MESSAGE_TITRE_SERVICE_REQUIS = 'Le titre est requis.'
+
+function champService(champApi: string): CleErreurService | undefined {
+  const trouve = CHAMP_API_SERVICE.exec(champApi)
+  const champ = trouve?.[2]
+  if (!trouve || (champ !== 'titre' && champ !== 'description' && champ !== 'dureeMin')) return undefined
+  return cleErreurService(Number(trouve[1]), champ)
+}
 
 function versEtape(valeur: number): OnboardingEtape {
   return ETAPES.find((etape) => etape === valeur) ?? 1
@@ -100,9 +113,9 @@ export function useOnboarding() {
   })
   const photo = ref<MediaDTO | null>(null)
   const generationId = ref<string | null>(null)
-  const accrocheIndex = ref(0)
+  const accroche = ref('')
   const presentation = ref('')
-  const servicesActifs = ref<boolean[]>(Array.from({ length: SERVICES_PROPOSES }, () => true))
+  const services = ref<ServiceModifiable[]>([])
   const username = ref('')
   const adresseSouhaitee = useAdresseSouhaitee()
   const palette = ref<Palette>(DEFAULT_PALETTE)
@@ -196,7 +209,7 @@ export function useOnboarding() {
   function erreursDepuisChamps(champs: ErreurApi['champs']): ErreursOnboarding {
     const resultat: ErreursOnboarding = {}
     for (const [champApi, messages] of Object.entries(champs)) {
-      const champ = CHAMP_API[champApi]
+      const champ = CHAMP_API[champApi] ?? champService(champApi)
       const message = messages?.[0]
       if (champ && message) resultat[champ] = message
     }
@@ -349,31 +362,40 @@ export function useOnboarding() {
     hydrateePour = courante.id
     const brouillon = onboarding.value?.proposition ?? null
     if (brouillon) {
-      const index = propose.accroches.indexOf(brouillon.accroche)
-      accrocheIndex.value = Math.max(index, 0)
+      // L'accroche enregistrée peut être un texte libre : elle réalimente le champ telle quelle.
+      accroche.value = brouillon.accroche
       presentation.value = brouillon.presentation
-      servicesActifs.value = propose.services.map((_, i) => brouillon.services[i]?.actif ?? true)
+      services.value = servicesDepuisBrouillon(propose, brouillon)
     } else {
-      accrocheIndex.value = 0
+      accroche.value = propose.accroches[0] ?? ''
       presentation.value = propose.presentation
-      servicesActifs.value = propose.services.map(() => true)
+      services.value = servicesDepuisProposition(propose)
     }
   })
 
+  /** Première erreur de saisie de l'étape 3, dans l'ordre de l'écran (un seul message à la fois). */
+  function erreurSaisieProposition(): ErreursOnboarding | null {
+    if (accroche.value.trim() === '') return { accroche: MESSAGE_ACCROCHE_REQUISE }
+    if (presentation.value.trim() === '') return { presentation: MESSAGE_PRESENTATION_REQUISE }
+    const index = services.value.findIndex((service) => service.actif && service.titre.trim() === '')
+    if (index < 0) return null
+    const manque: ErreursOnboarding = {}
+    manque[cleErreurService(index, 'titre')] = MESSAGE_TITRE_SERVICE_REQUIS
+    return manque
+  }
+
   async function validerProposition(): Promise<boolean> {
-    const texte = presentation.value.trim()
     if (!proposition.value) return false
-    if (texte === '') {
+    const manque = erreurSaisieProposition()
+    if (manque) {
       reinitialiserMessages()
-      erreurs.value = { presentation: MESSAGE_PRESENTATION_REQUISE }
+      erreurs.value = manque
       return false
     }
-    const ok = await envoyerEtape({
-      etape: 3,
-      accrocheIndex: accrocheIndex.value,
-      presentation: texte,
-      servicesActifs: servicesActifs.value,
-    })
+    const ok = await envoyerEtape(corpsProposition(
+      { accroche: accroche.value, presentation: presentation.value, services: services.value },
+      proposition.value,
+    ))
     if (ok) await allerA(4)
     return ok
   }
@@ -462,7 +484,7 @@ export function useOnboarding() {
     photo, televersement, erreurTeleversement, televerserPhoto,
     // Étape 3
     proposition, repli, etatProposition, messageErreurProposition, attenteLongue,
-    accrocheIndex, presentation, servicesActifs, reessayerProposition,
+    accroche, presentation, services, reessayerProposition,
     // Étape 4
     username, palette, etatUsername, erreurUsername, peutPublier,
     // Actions

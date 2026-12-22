@@ -25,6 +25,7 @@ import {
   verificationIa,
   viderFileFond,
 } from './support/seo-ia'
+import { corpsEtape3 } from './support/proposition-etape3'
 import type { ModeFaux } from './support/ia'
 import type { IaProvider } from '../../server/services/ia/types'
 
@@ -76,8 +77,8 @@ async function fauxReel() {
   return creer()
 }
 
-async function valider(userId: string, accrocheIndex = 1) {
-  await etape(userId, { etape: 3, accrocheIndex, presentation: 'Texte modifié par le professionnel.', servicesActifs: [true, false, true] })
+async function valider(userId: string, accrocheIndex = 1, accroche?: string) {
+  await etape(userId, await corpsEtape3(userId, accroche === undefined ? { accrocheIndex } : { accroche }))
 }
 
 async function terminer(userId: string) {
@@ -216,6 +217,37 @@ describe('terminer : écrit le SEO IA de la vitrine (D)', () => {
     expect(taches[0]).toMatchObject({ name: NOM_JOB_SEO, id: jobIdSeo(vitrine.id), data: { vitrineId: vitrine.id } })
     expect(taches[0]!.opts.delay).toBe(DELAI_DEBOUNCE_SEO_MS)
     expect(await taches[0]!.getState()).toBe('delayed')
+  })
+
+  it.each([
+    ['another case', (accroche: string) => accroche.toUpperCase()],
+    ['extra spaces', (accroche: string) => `  ${accroche.replace(/ /g, '   ')}  `],
+  ])('should keep the seo and plan NO job when the accroche is a proposal written with %s', async (_nom, ecrire) => {
+    const { user, generationId } = await genererAvec(await fauxReel())
+    const sortie = (await lireGeneration(generationId))!.sortie as { accroches: string[], seo: { titre: string, description: string } }
+    await valider(user.id, 1, ecrire(sortie.accroches[1]!))
+
+    await terminer(user.id)
+
+    const vitrine = await lireVitrineDe(user.id)
+    expect(vitrine.seoIaTitre).toBe(sortie.seo.titre)
+    expect(vitrine.seoIaSignature).not.toBeNull()
+    expect(await compterJobsFond()).toBe(0)
+  })
+
+  it('should leave the seo_ia columns NULL and plan ONE regeneration job for the vitrine when the accroche was rewritten', async () => {
+    const { user } = await genererAvec(await fauxReel())
+    await valider(user.id, 1, 'Une accroche entièrement écrite par la personne')
+
+    await terminer(user.id)
+
+    const vitrine = await lireVitrineDe(user.id)
+    expect(vitrine.accroche).toBe('Une accroche entièrement écrite par la personne')
+    expect([vitrine.seoIaTitre, vitrine.seoIaDescription, vitrine.seoIaSignature, vitrine.seoIaGenereLe]).toEqual([null, null, null, null])
+    const taches = await jobsFond()
+    expect(taches).toHaveLength(1)
+    expect(taches[0]).toMatchObject({ name: NOM_JOB_SEO, id: jobIdSeo(vitrine.id), data: { vitrineId: vitrine.id } })
+    expect(taches[0]!.opts.delay).toBe(DELAI_DEBOUNCE_SEO_MS)
   })
 
   it('should plan no second job when terminer is replayed (double click, second device)', async () => {

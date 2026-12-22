@@ -8,13 +8,20 @@ import {
   schemaOnboardingProposition,
   schemaOnboardingTerminer,
 } from '../../shared/schemas/onboarding'
-import { BIO_MAX, METIER_MAX } from '../../shared/vitrine'
+import { SERVICE_DESCRIPTION_MAX, SERVICE_TITRE_MAX } from '../../shared/services'
+import { ACCROCHE_MAX, BIO_MAX, METIER_MAX } from '../../shared/vitrine'
 
 // S8 §3.3 / CA08 / CA14 / CA41 : une étape = un schéma strict, union discriminée par `etape`.
 
 const identite = { etape: 1, titre: 'dr', prenom: 'Cabrel', nom: 'Nguesso', metier: 'Cardiologue interventionnel', ville: 'Douala', pays: 'CM' }
 const photo = { etape: 2, photoMediaId: randomUUID() }
-const proposition = { etape: 3, accrocheIndex: 1, presentation: 'Texte modifié.', servicesActifs: [true, false, true] }
+const serviceModifie = { titre: 'Consultation', description: 'Un bilan complet.', dureeMin: 45, actif: true }
+const proposition = {
+  etape: 3,
+  accroche: 'Votre cœur entre de bonnes mains',
+  presentation: 'Texte modifié.',
+  services: [serviceModifie, { ...serviceModifie, actif: false }, { ...serviceModifie, dureeMin: null }],
+}
 
 function champsEnErreur(corps: unknown): string[] {
   const resultat = schemaOnboardingEtape.safeParse(corps)
@@ -103,39 +110,69 @@ describe('schemaOnboardingEtape : étape 2', () => {
 })
 
 describe('schemaOnboardingProposition (CA14)', () => {
-  it('should accept the proposition choices', () => {
+  const avecService = (indice: number, surcharge: Record<string, unknown>) => ({
+    ...proposition,
+    services: proposition.services.map((service, i) => (i === indice ? { ...service, ...surcharge } : service)),
+  })
+
+  it('should accept the modified proposition', () => {
     expect(schemaOnboardingProposition.safeParse(proposition).success).toBe(true)
   })
 
   it.each([
-    ['accrocheIndex 3', { accrocheIndex: 3 }],
-    ['accrocheIndex -1', { accrocheIndex: -1 }],
-    ['accrocheIndex 1.5', { accrocheIndex: 1.5 }],
-    ['accrocheIndex as a string', { accrocheIndex: '1' }],
+    ['the old accrocheIndex field', { accrocheIndex: 1 }],
+    ['the old servicesActifs field', { servicesActifs: [true, false, true] }],
+    ['a generationId field', { generationId: randomUUID() }],
+    ['empty accroche', { accroche: '' }],
+    ['blank accroche', { accroche: '   ' }],
+    ['accroche of 161 characters', { accroche: 'a'.repeat(ACCROCHE_MAX + 1) }],
     ['empty presentation', { presentation: '' }],
     ['blank presentation', { presentation: '   \n  ' }],
     ['presentation of 2001 characters', { presentation: 'p'.repeat(BIO_MAX + 1) }],
-    ['two switches', { servicesActifs: [true, false] }],
-    ['four switches', { servicesActifs: [true, false, true, true] }],
-    ['no switch', { servicesActifs: [] }],
-    ['non-boolean switches', { servicesActifs: [1, 0, 1] }],
-    ['a services field (content injection)', { services: [{ titre: 'Pirate', type: 'rdv' }] }],
-    ['an accroche field (content injection)', { accroche: 'Texte imposé par le client' }],
-    ['a generationId field', { generationId: randomUUID() }],
+    ['two services', { services: proposition.services.slice(0, 2) }],
+    ['four services', { services: [...proposition.services, serviceModifie] }],
+    ['no service', { services: [] }],
   ])('should reject %s', (_nom, surcharge) => {
     expect(schemaOnboardingProposition.safeParse({ ...proposition, ...surcharge }).success).toBe(false)
   })
 
-  it('should accept a presentation of exactly 2000 characters', () => {
-    expect(schemaOnboardingProposition.safeParse({ ...proposition, presentation: 'p'.repeat(BIO_MAX) }).success).toBe(true)
+  it.each([
+    ['a type (server-owned)', { type: 'devis' }],
+    ['a nbSeances (server-owned)', { nbSeances: 4 }],
+    ['a tarif (server-owned)', { tarif: 'gratuit' }],
+    ['a non-integer duration', { dureeMin: 30.5 }],
+    ['a negative duration', { dureeMin: -5 }],
+    ['non-boolean switch', { actif: 1 }],
+    ['a description over the limit', { description: 'd'.repeat(SERVICE_DESCRIPTION_MAX + 1) }],
+    ['a title over the limit', { titre: 't'.repeat(SERVICE_TITRE_MAX + 1) }],
+  ])('should reject a service with %s', (_nom, surcharge) => {
+    expect(schemaOnboardingProposition.safeParse(avecService(0, surcharge)).success).toBe(false)
   })
 
-  it('should trim the presentation', () => {
-    expect(schemaOnboardingProposition.parse({ ...proposition, presentation: '  Bonjour  ' }).presentation).toBe('Bonjour')
+  it('should reject an active service with a blank title, on services.0.titre', () => {
+    const resultat = schemaOnboardingProposition.safeParse(avecService(0, { titre: '   ', actif: true }))
+
+    expect(resultat.success).toBe(false)
+    if (!resultat.success) expect(resultat.error.issues.map((issue) => issue.path.join('.'))).toContain('services.0.titre')
   })
 
-  it.each([0, 1, 2])('should accept the accroche index %i', (index) => {
-    expect(schemaOnboardingProposition.safeParse({ ...proposition, accrocheIndex: index }).success).toBe(true)
+  it('should accept an inactive service with an empty title', () => {
+    expect(schemaOnboardingProposition.safeParse(avecService(1, { titre: '', actif: false })).success).toBe(true)
+  })
+
+  it('should turn a blank description into null', () => {
+    expect(schemaOnboardingProposition.parse(avecService(0, { description: '  ' })).services[0]?.description).toBeNull()
+  })
+
+  it('should accept an accroche of exactly 160 characters and a presentation of exactly 2000', () => {
+    expect(schemaOnboardingProposition.safeParse({ ...proposition, accroche: 'a'.repeat(ACCROCHE_MAX), presentation: 'p'.repeat(BIO_MAX) }).success).toBe(true)
+  })
+
+  it('should trim the free texts', () => {
+    const resultat = schemaOnboardingProposition.parse({ ...proposition, accroche: '  Bonjour ', presentation: '  Bonjour  ' })
+
+    expect(resultat.accroche).toBe('Bonjour')
+    expect(resultat.presentation).toBe('Bonjour')
   })
 })
 

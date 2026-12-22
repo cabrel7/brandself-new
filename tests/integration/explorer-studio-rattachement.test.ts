@@ -12,6 +12,7 @@ import { IDENTITE_DEMO } from '../unit/support/ia-fixtures'
 import { installerIdentiteDeTest, retirerIdentiteDeTest } from './support/acces-comptes'
 import { createSession, createUser, insertMediaRow } from './support/fabriques'
 import { definirModeFaux, iaFaux, iaGenerations, onboardingService, reinitialiserIa } from './support/ia'
+import { corpsEtape3 } from './support/proposition-etape3'
 import { fermerFileFond, viderFileFond } from './support/seo-ia'
 import { vitrinesService } from './support/modules'
 import { appelerExplorer, viderCompteurs } from './explorer-api-support'
@@ -215,7 +216,7 @@ describe('rattachement et ouverture à la création de la vitrine', () => {
     const { generation } = await generer(user.id)
     const { creerFauxProvider } = await iaFaux()
     await executeGeneration(generation.id, { provider: creerFauxProvider(), now: Date.now, sleep: async () => undefined })
-    await saveEtape(user.id, schemaOnboardingEtape.parse({ etape: 3, accrocheIndex: 1, presentation: 'Texte modifié par le professionnel.', servicesActifs: [true, false, true] }))
+    await saveEtape(user.id, schemaOnboardingEtape.parse(await corpsEtape3(user.id)))
     const avant = Date.now()
     const resultat = await terminer(user.id, schemaOnboardingTerminer.parse({ username: `pro-${randomUUID().slice(0, 8)}`, palette: 'sauge' }))
     const [ligne] = await db.select().from(vitrines).where(eq(vitrines.userId, user.id))

@@ -1,7 +1,8 @@
 import { z } from 'zod'
-import { ACCROCHES_PROPOSEES, SERVICES_PROPOSES } from '../ia'
+import { SERVICES_PROPOSES } from '../ia'
 import { PALETTES } from '../palettes'
-import { BIO_MAX, PAYS_CODES, VILLE_MAX } from '../vitrine'
+import { DUREE_MIN_MAX, DUREE_MIN_MIN, SERVICE_DESCRIPTION_MAX, SERVICE_TITRE_MAX } from '../services'
+import { ACCROCHE_MAX, BIO_MAX, PAYS_CODES, VILLE_MAX } from '../vitrine'
 import { champMetier, champNom, champPrenom, champTitre } from './vitrine'
 import { schemaUsername } from './username'
 
@@ -22,16 +23,46 @@ export const schemaOnboardingPhoto = z.strictObject({
   photoMediaId: z.uuid('Photo invalide.'),
 })
 
-/** Le client envoie des choix (index, interrupteurs), jamais le contenu des services. */
+/**
+ * Un service proposé par l'IA, tel que la personne l'a modifié. Le client n'envoie QUE ce qu'elle peut changer (titre, description, durée,
+ * interrupteur) : le type et le nombre de séances restent ceux de la génération (relus par le serveur), le tarif, le slug et la vedette sont
+ * calculés à la publication. Un titre vide n'est toléré que sur un service désactivé (le serveur garde alors le titre proposé).
+ */
+export const schemaOnboardingServiceModifie = z
+  .strictObject({
+    titre: z.string().trim().max(SERVICE_TITRE_MAX, `Le titre est limité à ${SERVICE_TITRE_MAX} caractères.`),
+    description: z
+      .string()
+      .trim()
+      .max(SERVICE_DESCRIPTION_MAX, `La description est limitée à ${SERVICE_DESCRIPTION_MAX} caractères.`)
+      .transform((valeur) => (valeur === '' ? null : valeur)),
+    dureeMin: z
+      .int('La durée doit être un nombre entier de minutes.')
+      .min(DUREE_MIN_MIN, `La durée minimale est de ${DUREE_MIN_MIN} minutes.`)
+      .max(DUREE_MIN_MAX, `La durée maximale est de ${DUREE_MIN_MAX} minutes.`)
+      .nullable(),
+    actif: z.boolean(),
+  })
+  .superRefine((service, contexte) => {
+    if (service.actif && service.titre === '') {
+      contexte.addIssue({ code: 'custom', path: ['titre'], message: 'Le titre est requis.' })
+    }
+  })
+
+/** Étape 3 : la personne relit et corrige la proposition (accroche, présentation, services). Les textes sont nettoyés par le serveur. */
 export const schemaOnboardingProposition = z.strictObject({
   etape: z.literal(3),
-  accrocheIndex: z.int().min(0).max(ACCROCHES_PROPOSEES - 1),
+  accroche: z
+    .string()
+    .trim()
+    .min(1, 'Écrivez votre accroche.')
+    .max(ACCROCHE_MAX, `L’accroche est limitée à ${ACCROCHE_MAX} caractères.`),
   presentation: z
     .string()
     .trim()
     .min(1, 'Écrivez quelques mots de présentation.')
     .max(BIO_MAX, `La présentation est limitée à ${BIO_MAX} caractères.`),
-  servicesActifs: z.array(z.boolean()).length(SERVICES_PROPOSES),
+  services: z.array(schemaOnboardingServiceModifie).length(SERVICES_PROPOSES),
 })
 
 export const schemaOnboardingEtape = z.discriminatedUnion('etape', [
