@@ -43,6 +43,9 @@ export const EXPLORER_RECHERCHE_CATEGORIES_MAX = 5
 export const EXPLORER_LIMITE_PAR_MINUTE = 60
 /** Studio : nombre maximal de métiers proposés par la recherche « Métier dans Explorer ». */
 export const EXPLORER_METIERS_MAX = 10
+/** Studio : recherches de métiers par utilisateur et par minute (la saisie se fait au fil de la frappe, avec temporisation côté client). */
+export const EXPLORER_METIERS_LIMITE_PAR_MINUTE = 60
+export const EXPLORER_METIERS_FENETRE_SECONDES = 60
 /** Studio : changements de l'interrupteur « Apparaître dans Explorer » par utilisateur et par fenêtre (évite de remonter en tête des nouveautés). */
 export const EXPLORER_INTERRUPTEUR_LIMITE = 10
 export const EXPLORER_INTERRUPTEUR_FENETRE_SECONDES = 3600

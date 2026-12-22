@@ -41,7 +41,7 @@ const idTitre = useId()
         @change="basculer"
       />
       <p class="m-0 text-base text-texte-secondaire">
-        Votre vitrine est visible par ceux qui explorent jesuis.pro. Vous pouvez vous retirer quand vous voulez.
+        {{ phraseCarteExplorer(etat) }}
       </p>
       <UButton
         v-if="etat === 'en_attente'"

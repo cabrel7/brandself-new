@@ -70,6 +70,22 @@ export function valeurCourteExplorer(etat: EtatStudioExplorer | null): string {
   return etat ? VALEURS_COURTES[etat] : ''
 }
 
+const PHRASES_CARTE: Record<EtatStudioExplorer, string> = {
+  visible: 'Votre vitrine apparaît dans Explorer. Vous pouvez vous retirer quand vous voulez.',
+  prevue: 'Votre vitrine apparaîtra bientôt dans Explorer. Vous pouvez vous retirer quand vous voulez.',
+  en_attente: 'Votre vitrine apparaîtra dans Explorer dès qu’elle sera complète. Vous pouvez vous retirer quand vous voulez.',
+  retiree: 'Vous n’apparaissez pas dans Explorer. Vous pouvez changer d’avis quand vous voulez.',
+  exclue: 'Votre vitrine n’est pas disponible dans Explorer.',
+}
+
+/**
+ * Phrase de la carte de fin d'inscription, selon l'état RÉEL : jamais une promesse de visibilité quand la vitrine n'apparaît pas
+ * (interrupteur sur « non », vitrine incomplète ou retirée par la modération).
+ */
+export function phraseCarteExplorer(etat: EtatStudioExplorer | null): string {
+  return etat ? PHRASES_CARTE[etat] : ''
+}
+
 /** Date d'apparition prévue, dans le fuseau du compte. */
 export function formaterJourExplorer(iso: string, fuseau: string): string {
   return new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: fuseau }).format(new Date(iso))

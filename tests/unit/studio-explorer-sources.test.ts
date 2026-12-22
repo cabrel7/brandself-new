@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { actionsManquesExplorer, valeurCourteExplorer } from '../../app/composables/useStudioExplorer'
+import { actionsManquesExplorer, phraseCarteExplorer, valeurCourteExplorer } from '../../app/composables/useStudioExplorer'
 
 const RACINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const lire = (chemin: string): string => readFileSync(path.join(RACINE, chemin), 'utf8')
@@ -88,10 +88,29 @@ describe('Explorer studio : règles d’interface', () => {
 
   it('la carte de fin d’inscription ne touche ni au schéma ni aux étapes', () => {
     const carte = lire('app/components/onboarding/CarteExplorer.vue')
-    expect(carte).toContain('Votre vitrine est visible par ceux qui explorent jesuis.pro. Vous pouvez vous retirer quand vous voulez.')
+    // La phrase dépend de l'état réel : plus de promesse de visibilité écrite en dur sous un Switch qui peut être sur « non ».
+    expect(carte).toContain('phraseCarteExplorer(etat)')
+    expect(carte).not.toContain('est visible par ceux qui explorent')
     const onboarding = lire('app/pages/onboarding.vue')
     expect(onboarding).toContain('<OnboardingCarteExplorer />')
     expect(onboarding).not.toContain('schemaOnboardingTerminer')
+  })
+})
+
+describe('Explorer studio : phrase de la carte de fin d’inscription', () => {
+  it('ne promet la visibilité que lorsque la vitrine est réellement visible', () => {
+    expect(phraseCarteExplorer('visible')).toBe('Votre vitrine apparaît dans Explorer. Vous pouvez vous retirer quand vous voulez.')
+    expect(phraseCarteExplorer('en_attente')).toBe('Votre vitrine apparaîtra dans Explorer dès qu’elle sera complète. Vous pouvez vous retirer quand vous voulez.')
+    expect(phraseCarteExplorer('prevue')).toBe('Votre vitrine apparaîtra bientôt dans Explorer. Vous pouvez vous retirer quand vous voulez.')
+    expect(phraseCarteExplorer('retiree')).toBe('Vous n’apparaissez pas dans Explorer. Vous pouvez changer d’avis quand vous voulez.')
+    expect(phraseCarteExplorer('exclue')).toBe('Votre vitrine n’est pas disponible dans Explorer.')
+    expect(phraseCarteExplorer(null)).toBe('')
+  })
+
+  it('n’affirme jamais « apparaît » pour une vitrine retirée, exclue ou en attente', () => {
+    for (const etat of ['retiree', 'exclue', 'en_attente', 'prevue'] as const) {
+      expect(phraseCarteExplorer(etat)).not.toMatch(/apparaît dans Explorer\./)
+    }
   })
 })
 

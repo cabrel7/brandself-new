@@ -4,7 +4,7 @@ import { db } from '../../server/utils/db'
 import { redis } from '../../server/utils/redis'
 import { vitrines } from '../../shared/db/schema'
 import type { MetierExplorerDTO, PageListeDTO, StudioExplorerDTO } from '../../shared/dto/explorer'
-import { EXPLORER_COMPTEURS_CLE, EXPLORER_METIERS_MAX } from '../../shared/explorer'
+import { EXPLORER_COMPTEURS_CLE, EXPLORER_METIERS_FENETRE_SECONDES, EXPLORER_METIERS_LIMITE_PAR_MINUTE, EXPLORER_METIERS_MAX } from '../../shared/explorer'
 import { installerIdentiteDeTest, instantane, retirerIdentiteDeTest } from './support/acces-comptes'
 import { appelerExplorer, creerVitrineExplorable, desactiverCategorie, reactiverCategorie, viderCompteurs } from './explorer-api-support'
 import { appelerStudio, creerCompteExplorer, ligneVitrine } from './explorer-studio-support'
@@ -193,5 +193,33 @@ describe('GET /api/studio/explorer/metiers?q= : rechercher un métier', () => {
 
   it('should answer 401 without a session (I12)', async () => {
     expect((await chercher(null, 'avocat')).status).toBe(401)
+  })
+
+  it('should refuse a parameter other than q (the query schema is strict)', async () => {
+    const compte = await creerCompteExplorer()
+
+    const reponse = await appelerStudio(compte, 'GET', 'explorer/metiers', { query: '?q=avocat&vitrineId=autre' })
+
+    expect(reponse).toMatchObject({ status: 400, code: 'VALIDATION' })
+  })
+})
+
+describe('limite des recherches de métiers', () => {
+  it('should answer 429 with Retry-After on the search that follows the per-minute limit, without touching another user', async () => {
+    const saturee = await creerCompteExplorer()
+    const autre = await creerCompteExplorer()
+    for (let i = 0; i < EXPLORER_METIERS_LIMITE_PAR_MINUTE; i++) {
+      expect((await chercher(saturee, 'avocat')).status, `recherche n° ${i + 1}`).toBe(200)
+    }
+
+    const refusee = await chercher(saturee, 'avocat')
+
+    expect(refusee.status).toBe(429)
+    expect(refusee.code).toBe('TROP_DE_REQUETES')
+    const retryAfter = Number(refusee.entetes.retryAfter)
+    expect(Number.isInteger(retryAfter)).toBe(true)
+    expect(retryAfter).toBeGreaterThan(0)
+    expect(retryAfter).toBeLessThanOrEqual(EXPLORER_METIERS_FENETRE_SECONDES)
+    expect((await chercher(autre, 'avocat')).status).toBe(200)
   })
 })
