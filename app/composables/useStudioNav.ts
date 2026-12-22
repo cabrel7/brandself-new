@@ -20,6 +20,8 @@ const ECRANS_ENFANTS: readonly string[] = [
   // S7-bis : disponibilités détaillées (retour « ← Agenda ») et messages (retour « ← Vitrine »).
   '/studio/agenda/disponibilites',
   '/studio/messages',
+  // Explorer : choix d'apparaître dans l'annuaire (retour « ← Vitrine »).
+  '/studio/explorer',
 ]
 
 /** Écrans enfants par préfixe : formulaires de service, réalisation, témoignage et lien (nouveau, modification). */
