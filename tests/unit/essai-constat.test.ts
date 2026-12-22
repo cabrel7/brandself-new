@@ -159,7 +159,8 @@ describe('contenu du constat de fin d\'essai', () => {
 describe('contrats partagés du constat et du désabonnement des e-mails d\'essai', () => {
   it('should declare the constat as a transactional type outside the relational trial types', () => {
     expect(TRANSACTIONAL_EMAIL_TYPES).toContain(ESSAI_CONSTAT_EMAIL_TYPE)
-    expect(TRANSACTIONAL_EMAIL_TYPES).toHaveLength(22)
+    // 22 types jusqu'à R1 + les 3 e-mails d'Explorer (prévenance, exclusion, rétablissement).
+    expect(TRANSACTIONAL_EMAIL_TYPES).toHaveLength(25)
     expect(ESSAI_EMAIL_TYPES as readonly string[]).not.toContain(ESSAI_CONSTAT_EMAIL_TYPE)
     expect(ESSAI_CONSTAT_EMAIL_TYPE.startsWith('abonnement_')).toBe(true)
     expect(`${ESSAI_OCCURRENCE_PREFIXE}${FIN_ESSAI.toISOString()}`.length).toBeLessThanOrEqual(32)

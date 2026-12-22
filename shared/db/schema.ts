@@ -4,6 +4,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -194,11 +195,46 @@ export const vitrines = pgTable(
     // = remettre `blocage_admin` à false. Le motif (5-500) est affiché au professionnel, jamais au visiteur.
     blocageAdmin: boolean('blocage_admin').notNull().default(false),
     blocageMotif: text('blocage_motif'),
+    // Explorer v1 (migration 0039). Quatre dates, quatre événements distincts : `explorer_ouvert_le` = la vitrine apparaît (ou
+    // apparaîtra) dans Explorer, `explorer_choisi_le` = le professionnel l'a choisi lui-même (par opposition à l'ouverture
+    // automatique après prévenance), `explorer_prevenu_le` = date de l'e-mail de prévenance, `explorer_exclu_le` = exclusion
+    // par l'administration, que le propriétaire ne peut jamais lever (motif 5-500, affiché au professionnel seul).
+    // `explorer_metier_id` (métier de NIVEAU 3, garanti par le déclencheur vitrines_explorer_metier_niveau) et
+    // `explorer_ville_id` sont le rattachement normalisé du texte libre `metier` / `ville` (qui restent la saisie affichée).
+    // `explorer_texte` = texte de recherche généré (sans accents, minuscules) : jamais écrit par l'application.
+    explorerOuvertLe: timestamp('explorer_ouvert_le', { withTimezone: true }),
+    explorerChoisiLe: timestamp('explorer_choisi_le', { withTimezone: true }),
+    explorerPrevenuLe: timestamp('explorer_prevenu_le', { withTimezone: true }),
+    explorerExcluLe: timestamp('explorer_exclu_le', { withTimezone: true }),
+    explorerExclusionMotif: text('explorer_exclusion_motif'),
+    explorerMetierId: text('explorer_metier_id').references(() => explorerCategories.id, { onDelete: 'restrict' }),
+    explorerVilleId: text('explorer_ville_id').references(() => explorerVilles.id, { onDelete: 'set null' }),
+    explorerTexte: text('explorer_texte').generatedAlwaysAs(
+      sql`lower(f_unaccent("prenom" || ' ' || "nom" || ' ' || "metier" || ' ' || coalesce("accroche", '') || ' ' || coalesce("ville", '')))`,
+    ),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index('vitrines_photo_media_id_idx').on(table.photoMediaId),
+    // Explorer v1. Requêtes réelles : pages `/explorer/categories/<métier>` et `/explorer/lieux/<pays>/<ville>` (listes de
+    // vitrines ouvertes et non exclues, par métier ou par ville : index PARTIELS, quelques lignes tant qu'Explorer est jeune) ;
+    // recherche `/explorer/recherche` (`explorer_texte` LIKE '%terme%' / similarity : index GIN trigramme).
+    index('vitrines_explorer_metier_idx')
+      .on(table.explorerMetierId)
+      .where(sql`${table.explorerOuvertLe} IS NOT NULL AND ${table.explorerExcluLe} IS NULL`),
+    index('vitrines_explorer_ville_idx')
+      .on(table.explorerVilleId)
+      .where(sql`${table.explorerOuvertLe} IS NOT NULL AND ${table.explorerExcluLe} IS NULL`),
+    index('vitrines_explorer_texte_trgm_idx').using('gin', table.explorerTexte.op('gin_trgm_ops')),
+    // Exclusion Explorer : date et motif (5-500) renseignés ENSEMBLE ou NULL ENSEMBLE (même forme que
+    // vitrines_blocage_check ; `IS NOT NULL` indispensable : un CHECK à NULL est accepté par PostgreSQL).
+    check(
+      'vitrines_explorer_exclusion_check',
+      sql`(${table.explorerExcluLe} IS NULL AND ${table.explorerExclusionMotif} IS NULL)
+        OR (${table.explorerExcluLe} IS NOT NULL AND ${table.explorerExclusionMotif} IS NOT NULL
+          AND char_length(btrim(${table.explorerExclusionMotif})) BETWEEN 5 AND 500)`,
+    ),
     // A2 : liste « vitrines bloquées » de l'administration (index partiel : quelques lignes).
     index('vitrines_blocage_idx').on(table.blocageAdmin).where(sql`${table.blocageAdmin}`),
     // A2 : bornes du motif recopiées de shared/admin.ts (motif 5-500) : garder synchronisées. `IS NOT NULL` est
@@ -627,7 +663,11 @@ export const messages = pgTable(
 // (désabonnables, préférence `email_hebdo`) ; tout le reste est `transactionnel`, dont `abonnement_essai_constat`
 // (constat que l'essai est terminé : e-mail de service, occurrence `ESSAI:<fin ISO>` comme les deux relances). R1
 // (migration 0037) ajoute deux types de service, `transactionnel` : `abonnement_grace_rappel` (occurrence `G{n}:<expire ISO>`)
-// et `abonnement_constat` (occurrence `FIN:<expire ISO>`). Statut `annule` = ligne devenue non pertinente, jamais
+// et `abonnement_constat` (occurrence `FIN:<expire ISO>`). Explorer v1 (migration 0039) ajoute trois e-mails de service,
+// `transactionnel`, à occurrence OBLIGATOIRE (entité `utilisateur`) : `utilisateur_explorer_prevenance` (occurrence
+// `EXPLORER:V1`, une seule fois), `utilisateur_explorer_exclue` et `utilisateur_explorer_retablie` (une occurrence par
+// événement, par exemple la date ISO : une exclusion rétablie puis reposée doit pouvoir être notifiée de nouveau).
+// Statut `annule` = ligne devenue non pertinente, jamais
 // envoyée (`erreur_code` = code d'annulation). Les listes (types, entités, statuts, catégories, types à
 // occurrence obligatoire) sont recopiées depuis shared/jobs.ts (TRANSACTIONAL_EMAIL_TYPES) et
 // shared/notifications.ts (EMAIL_STATUTS, EMAIL_CATEGORIES) : garder synchronisées.
@@ -690,7 +730,10 @@ export const emailsTransactionnels = pgTable(
         'abonnement_essai_statistiques',
         'abonnement_essai_constat',
         'abonnement_grace_rappel',
-        'abonnement_constat'
+        'abonnement_constat',
+        'utilisateur_explorer_prevenance',
+        'utilisateur_explorer_exclue',
+        'utilisateur_explorer_retablie'
       )`,
     ),
     check(
@@ -742,7 +785,7 @@ export const emailsTransactionnels = pgTable(
     // Un e-mail récurrent ou replanifiable sans clé d'occurrence ne serait plus idempotent.
     check(
       'emails_transactionnels_occurrence_requise_check',
-      sql`${table.type} NOT IN ('reservation_visiteur_rappel','utilisateur_resume_hebdo','utilisateur_rappel_journee','abonnement_rappel','abonnement_essai_services','abonnement_essai_statistiques','abonnement_essai_constat','abonnement_grace_rappel','abonnement_constat')
+      sql`${table.type} NOT IN ('reservation_visiteur_rappel','utilisateur_resume_hebdo','utilisateur_rappel_journee','abonnement_rappel','abonnement_essai_services','abonnement_essai_statistiques','abonnement_essai_constat','abonnement_grace_rappel','abonnement_constat','utilisateur_explorer_prevenance','utilisateur_explorer_exclue','utilisateur_explorer_retablie')
         OR ${table.occurrence} <> ''`,
     ),
   ],
@@ -1553,7 +1596,7 @@ export const vues = pgTable(
     ),
     check(
       'vues_source_check',
-      sql`${table.source} IN ('direct','interne','google','bing','duckduckgo','yahoo','facebook','instagram','linkedin','twitter','x','youtube','tiktok','whatsapp','telegram','pinterest','reddit','autre')`,
+      sql`${table.source} IN ('direct','interne','google','bing','duckduckgo','yahoo','facebook','instagram','linkedin','twitter','x','youtube','tiktok','whatsapp','telegram','pinterest','reddit','explorer','autre')`,
     ),
     check(
       'vues_appareil_check',
@@ -1628,7 +1671,7 @@ export const statistiquesJourSources = pgTable(
     primaryKey({ columns: [table.vitrineId, table.jour, table.source] }),
     check(
       'sjs_source_check',
-      sql`${table.source} IN ('direct','interne','google','bing','duckduckgo','yahoo','facebook','instagram','linkedin','twitter','x','youtube','tiktok','whatsapp','telegram','pinterest','reddit','autre')`,
+      sql`${table.source} IN ('direct','interne','google','bing','duckduckgo','yahoo','facebook','instagram','linkedin','twitter','x','youtube','tiktok','whatsapp','telegram','pinterest','reddit','explorer','autre')`,
     ),
   ],
 )
@@ -1753,6 +1796,9 @@ export const pays = pgTable(
     canalSms: boolean('canal_sms').notNull().default(true),
     canalWhatsapp: boolean('canal_whatsapp').notNull().default(false),
     canalEmail: boolean('canal_email').notNull().default(true),
+    // Explorer v1 (migration 0039) : Explorer n'est ouvert que dans les pays où cette valeur est vraie (CM, CI, SN, GA, CG,
+    // BJ à la livraison). Distinct de `actif` (pays choisissable à l'inscription) : un pays peut être actif sans Explorer.
+    explorerOuvert: boolean('explorer_ouvert').notNull().default(false),
     modifieLe: timestamp('modifie_le', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -1764,6 +1810,132 @@ export const pays = pgTable(
       'pays_fuseaux_check',
       sql`cardinality(${table.fuseaux}) >= 1 AND array_position(${table.fuseaux}, NULL) IS NULL AND array_position(${table.fuseaux}, '') IS NULL`,
     ),
+  ],
+)
+
+// ─── Explorer v1 : annuaire (migration 0039) ──────────────────────────────────────────────────────────────────────
+// Catalogues GLOBAUX (aucun tenant, aucune donnée personnelle), créés et peuplés par MIGRATION (comme `pays`) : la
+// taxonomie des métiers, ses synonymes, les villes ouvertes et leurs variantes d'écriture. Les termes normalisés
+// (`terme_normalise`) sont des colonnes GÉNÉRÉES (minuscules, sans accents, espaces réduits : jumeau SQL de
+// `normaliserTerme`, shared/explorer.ts) : l'application n'écrit que `terme`. Les bornes sont recopiées de
+// shared/explorer.ts (EXPLORER_SLUG_FORMAT, EXPLORER_SLUG_LONGUEUR_MAX, niveaux) : garder synchronisées.
+
+// Taxonomie : niveau 1 domaine, 2 catégorie, 3 métier. Une catégorie de niveau 1 n'a pas de parent ; sinon le parent est
+// de niveau immédiatement supérieur, garanti par la clé étrangère COMPOSITE (parent_id, parent_niveau) -> (id, niveau)
+// et par les CHECK ci-dessous (la clé composite ne s'applique pas si une des deux colonnes est NULL : le CHECK de
+// cohérence parent_id / parent_niveau referme ce trou).
+export const explorerCategories = pgTable(
+  'explorer_categories',
+  {
+    id: text('id').primaryKey(),
+    parentId: text('parent_id'),
+    niveau: smallint('niveau').notNull(),
+    parentNiveau: smallint('parent_niveau'),
+    slug: text('slug').notNull(),
+    libelle: text('libelle').notNull(),
+    description: text('description'),
+    ordre: integer('ordre').notNull().default(0),
+    actif: boolean('actif').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    // Le slug est unique sur TOUTE la taxonomie : `/explorer/categories/<slug>` n'identifie qu'une catégorie.
+    unique('explorer_categories_slug_unique').on(table.slug),
+    // Cible de la clé étrangère composite (le niveau du parent fait partie de la clé).
+    unique('explorer_categories_id_niveau_unique').on(table.id, table.niveau),
+    foreignKey({
+      name: 'explorer_categories_parent_fk',
+      columns: [table.parentId, table.parentNiveau],
+      foreignColumns: [table.id, table.niveau],
+    }).onDelete('restrict'),
+    // Requête réelle : enfants d'une catégorie dans l'ordre d'affichage (page `/explorer/categories/<slug>`, accueil).
+    index('explorer_categories_parent_ordre_idx').on(table.parentId, table.ordre),
+    check('explorer_categories_niveau_check', sql`${table.niveau} BETWEEN 1 AND 3`),
+    check('explorer_categories_parent_check', sql`(${table.niveau} = 1) = (${table.parentId} IS NULL)`),
+    check(
+      'explorer_categories_parent_niveau_check',
+      sql`(${table.parentId} IS NULL) = (${table.parentNiveau} IS NULL) AND (${table.parentNiveau} IS NULL OR ${table.parentNiveau} = ${table.niveau} - 1)`,
+    ),
+    check(
+      'explorer_categories_slug_check',
+      sql`char_length(${table.slug}) BETWEEN 1 AND 80 AND ${table.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`,
+    ),
+    check('explorer_categories_libelle_check', sql`char_length(btrim(${table.libelle})) BETWEEN 2 AND 80`),
+    check('explorer_categories_description_check', sql`${table.description} IS NULL OR char_length(${table.description}) <= 600`),
+    check('explorer_categories_ordre_check', sql`${table.ordre} >= 0`),
+  ],
+)
+
+// Synonymes et traductions d'une catégorie (« docteur » -> médecin généraliste, « web developer » -> développeur web).
+// Un terme n'appartient qu'à UNE catégorie (unique sur le terme normalisé) : pas d'ambiguïté à la recherche.
+export const explorerSynonymes = pgTable(
+  'explorer_synonymes',
+  {
+    id: text('id').primaryKey(),
+    categorieId: text('categorie_id')
+      .notNull()
+      .references(() => explorerCategories.id, { onDelete: 'cascade' }),
+    terme: text('terme').notNull(),
+    termeNormalise: text('terme_normalise')
+      .notNull()
+      .generatedAlwaysAs(sql`btrim(regexp_replace(lower(f_unaccent("terme")), '\\s+', ' ', 'g'))`),
+  },
+  (table) => [
+    unique('explorer_synonymes_terme_normalise_unique').on(table.termeNormalise),
+    // Requête réelle : recherche « de quoi avez-vous besoin ? » (terme saisi, tolérant aux fautes) -> catégories proposées.
+    index('explorer_synonymes_terme_trgm_idx').using('gin', table.termeNormalise.op('gin_trgm_ops')),
+    check('explorer_synonymes_terme_check', sql`char_length(btrim(${table.terme})) BETWEEN 2 AND 80`),
+  ],
+)
+
+// Villes proposées par pays (clé étrangère vers `pays.code`, alpha-2 majuscule). Le slug est celui de l'URL
+// `/explorer/lieux/<pays>/<ville>`. Unique (id, pays_code) : cible de la clé composite des variantes.
+export const explorerVilles = pgTable(
+  'explorer_villes',
+  {
+    id: text('id').primaryKey(),
+    paysCode: text('pays_code')
+      .notNull()
+      .references(() => pays.code),
+    slug: text('slug').notNull(),
+    libelle: text('libelle').notNull(),
+    actif: boolean('actif').notNull().default(true),
+  },
+  (table) => [
+    unique('explorer_villes_pays_slug_unique').on(table.paysCode, table.slug),
+    unique('explorer_villes_id_pays_unique').on(table.id, table.paysCode),
+    check(
+      'explorer_villes_slug_check',
+      sql`char_length(${table.slug}) BETWEEN 1 AND 80 AND ${table.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`,
+    ),
+    check('explorer_villes_libelle_check', sql`char_length(btrim(${table.libelle})) BETWEEN 2 AND 80`),
+  ],
+)
+
+// Écritures d'une ville (sans accents, avec ou sans tiret : « Saint Louis », « Port Gentil »), PAR PAYS : le même nom peut
+// désigner deux villes de pays différents. Sert à rattacher le texte libre `vitrines.ville` à une ville (rétro-remplissage de
+// la migration, puis service). La clé composite (ville_id, pays_code) interdit une variante rattachée à une ville d'un autre pays.
+export const explorerVillesVariantes = pgTable(
+  'explorer_villes_variantes',
+  {
+    id: text('id').primaryKey(),
+    villeId: text('ville_id').notNull(),
+    paysCode: text('pays_code').notNull(),
+    terme: text('terme').notNull(),
+    termeNormalise: text('terme_normalise')
+      .notNull()
+      .generatedAlwaysAs(sql`btrim(regexp_replace(lower(f_unaccent("terme")), '\\s+', ' ', 'g'))`),
+  },
+  (table) => [
+    // Requête réelle : « ville + pays saisis -> ville » (égalité sur les deux colonnes : cet index unique la sert).
+    unique('explorer_villes_variantes_pays_terme_unique').on(table.paysCode, table.termeNormalise),
+    foreignKey({
+      name: 'explorer_villes_variantes_ville_fk',
+      columns: [table.villeId, table.paysCode],
+      foreignColumns: [explorerVilles.id, explorerVilles.paysCode],
+    }).onDelete('cascade'),
+    check('explorer_villes_variantes_terme_check', sql`char_length(btrim(${table.terme})) BETWEEN 2 AND 80`),
   ],
 )
 

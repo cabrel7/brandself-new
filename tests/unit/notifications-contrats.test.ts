@@ -149,6 +149,10 @@ describe('shared/jobs.ts : types d’e-mails et jobs (#81, #82)', () => {
       // R1 : rappels pendant la grâce et constat de fin d'abonnement payé.
       'abonnement_grace_rappel',
       'abonnement_constat',
+      // Explorer (migration 0039) : prévenance avant ouverture, exclusion et rétablissement par la modération.
+      'utilisateur_explorer_prevenance',
+      'utilisateur_explorer_exclue',
+      'utilisateur_explorer_retablie',
     ])
     expect(new Set(TRANSACTIONAL_EMAIL_TYPES).size).toBe(TRANSACTIONAL_EMAIL_TYPES.length)
   })
@@ -165,6 +169,10 @@ describe('shared/jobs.ts : types d’e-mails et jobs (#81, #82)', () => {
       'utilisateur_reactive',
       'utilisateur_jours_offerts',
       'utilisateur_depubliee',
+      // Explorer (migration 0039).
+      'utilisateur_explorer_prevenance',
+      'utilisateur_explorer_exclue',
+      'utilisateur_explorer_retablie',
     ])
     expect(TRANSACTIONAL_EMAIL_TYPES.filter((type) => type.startsWith('abonnement_'))).toEqual([
       'abonnement_rappel',

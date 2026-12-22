@@ -392,15 +392,18 @@ describe('migration 0029 : rejouabilité', () => {
     })
   }
 
-  // Rejouer 0029 remet les anciennes CHECK (origine, type, categorie) sur la base COMMUNE : la 0036 (E1) puis la 0037 (R1),
-  // rejouables et DANS CET ORDRE, les redéfinissent ensuite. Sans cela, les tests suivants de la série (migration-0036,
-  // migration-0037) trouveraient une base rétrogradée.
+  // Rejouer 0029 remet les anciennes CHECK (origine, type, categorie) sur la base COMMUNE : la 0036 (E1), la 0037 (R1) puis la 0039
+  // (Explorer : 25 types d'e-mail), rejouables et DANS CET ORDRE, les redéfinissent ensuite. Sans cela, les tests suivants de la série
+  // (migration-0036, migration-0037, …) trouveraient une base rétrogradée.
   async function rejouer(): Promise<void> {
     await rejouerFichier(fichierMigration())
     // 0029 ne touche pas `configuration_versions` : on n'y rejoue pas 0036 (son ancienne liste de catégories refuserait, au VALIDATE,
     // la v1 `rappels` de 0037) ; 0037 la redéfinit ensuite de toute façon (idempotente).
     await rejouerFichier('0036_e1_essai_gratuit.sql', /configuration_versions/)
     await rejouerFichier('0037_r1_rappels_grace.sql')
+    const fichiers0039 = readdirSync(MIGRATIONS_DIR).filter((f) => f.startsWith('0039_') && f.endsWith('.sql'))
+    expect(fichiers0039).toHaveLength(1)
+    await rejouerFichier(fichiers0039[0]!)
   }
 
   it('should replay twice without error and without losing any data (blocked vitrine, offered abonnement, queued e-mail)', async () => {

@@ -176,6 +176,9 @@ const schemaEnv = z
     // Coupée (`false`), les modifications n'enfilent plus aucun job ; la génération faite à l'onboarding, elle,
     // fait partie de l'appel IA existant et n'est pas concernée.
     SEO_IA_REGENERATION_ACTIVE: schemaBooleenVrai,
+    // Explorer v1 (annuaire) : ouvert par défaut, c'est un frein d'urgence. Coupé (`false`), `/explorer/**` et
+    // `/api/explorer/**` répondent 404 et le sitemap d'Explorer est vide ; rien d'autre ne change.
+    EXPLORER_PUBLIC: schemaBooleenVrai,
     // A1 (D-A1-02) : hôte de l'administration. Obligatoire en production, différent de l'hôte public ;
     // absent hors production = `admin.localhost`.
     ADMIN_HOST: schemaAdminHost,
