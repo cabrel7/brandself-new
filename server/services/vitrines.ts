@@ -23,6 +23,7 @@ import { getPlanPublic, sqlIdsVisibles } from './plan-visibilite'
 import { Reglages } from './reglages'
 import { getTotaux7J } from './statistiques'
 import { sqlVitrinePublique } from './visibilite'
+import { invaliderCompteursExplorer } from './explorer/compteurs'
 import { computeMissingForPublication, computeNextStep } from './vitrines-regles'
 
 export { computeMissingForPublication, computeNextStep } from './vitrines-regles'
@@ -185,6 +186,8 @@ export async function updateVitrine(userId: string, patch: VitrineUpdateInput): 
     throw error
   }
   const { previousPhotoId, seoAPlanifier } = resultat
+  // Métier, ville, pays, photo, accroche ou nom changés : la visibilité dans Explorer peut changer.
+  await invaliderCompteursExplorer()
 
   // Après le commit, jamais bloquant (`planifierRegenerationSeo` ne lève pas) : le SEO IA se régénère dans 5 minutes.
   if (seoAPlanifier !== null) await planifierRegenerationSeo(seoAPlanifier)
@@ -246,6 +249,7 @@ export async function publishVitrine(userId: string): Promise<VitrineAvecPhoto> 
     return seoIaARegenerer({ ...current, publieeLe: current.publieeLe ?? new Date() }) ? current.id : null
   })
   if (seoAPlanifier !== null) await planifierRegenerationSeo(seoAPlanifier)
+  await invaliderCompteursExplorer()
   return requireOwn(userId)
 }
 
@@ -256,6 +260,7 @@ export async function unpublishVitrine(userId: string): Promise<VitrineAvecPhoto
     .where(eq(vitrines.userId, userId))
     .returning({ id: vitrines.id })
   if (updated.length === 0) throw new NotFoundError('VITRINE_INTROUVABLE')
+  await invaliderCompteursExplorer()
   return requireOwn(userId)
 }
 

@@ -60,6 +60,7 @@ import type { DepsEcriture, DepsEcritureReauth } from './a2-support'
 import { lireAssistants } from './assistants'
 import type { AssistantVue } from './assistants'
 import { enregistrer } from './audit'
+import { invaliderCompteursExplorer } from '../explorer/compteurs'
 import type { TransactionAdmin } from './audit'
 
 export interface UtilisateurFicheVue extends UtilisateurLigneVue {
@@ -318,6 +319,7 @@ export async function suspendre(
   })
   // Après le COMMIT (jamais dans la transaction) : vide le cache nginx des images du compte. Ne lève jamais.
   await planifierRafraichissementCacheMedias(utilisateurId)
+  await invaliderCompteursExplorer()
 }
 
 /** Motif seul. La vitrine et les écritures visiteur reviennent sans autre action (CA04). */
@@ -350,6 +352,7 @@ export async function reactiver(
   })
   // Après le COMMIT : les images du compte (404 en cache) sont redemandées et reviennent en 200.
   await planifierRafraichissementCacheMedias(utilisateurId)
+  await invaliderCompteursExplorer()
 }
 
 function dateJournal(valeur: unknown): Date {

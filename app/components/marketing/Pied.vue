@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { MARQUE } from '#shared/brand'
+import { EXPLORER_CHEMIN } from '#shared/explorer'
 import { NAV_LIENS, ROUTE_CONNEXION } from '~/data/landing'
 
 // Pied de page : deux colonnes (Produit, Compte). Aucun lien vers une page qui n'existe pas encore.
@@ -9,9 +10,12 @@ const TEXTES = {
   compte: 'Compte',
   creer: 'Créer ma vitrine',
   connexion: 'Connexion',
+  explorer: 'Explorer',
 } as const
 
 const { lienNav, lienCreer, lienLogo } = useLiensMarketing()
+// Le lien vers Explorer disparaît quand l'annuaire est fermé (frein d'urgence) : jamais un lien vers une page en 404.
+const explorerOuvert = useRuntimeConfig().public.explorerPublic !== false
 const compteLiens = computed(() => [
   { libelle: TEXTES.creer, to: lienCreer.value },
   { libelle: TEXTES.connexion, to: ROUTE_CONNEXION },
@@ -43,6 +47,11 @@ const classeTitreColonne = 'm-0 mb-2 text-(length:--fs-14) font-bold tracking-wi
             <li v-for="lien in NAV_LIENS" :key="lien.ancre">
               <NuxtLink :to="lienNav(lien.ancre)" :class="classeLien">
                 {{ lien.libelle }}
+              </NuxtLink>
+            </li>
+            <li v-if="explorerOuvert">
+              <NuxtLink :to="EXPLORER_CHEMIN" :class="classeLien">
+                {{ TEXTES.explorer }}
               </NuxtLink>
             </li>
           </ul>

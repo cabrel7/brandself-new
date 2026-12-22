@@ -462,11 +462,11 @@ sudo find /var/cache/nginx/jesuis-pro /var/cache/nginx/jesuis-pro-medias -mindep
 - **Panne de Node** : les fichiers déjà en cache restent servis (`error timeout`, `http_500/502/503` sauf `/medias/`) ; les pages HTML non (elles ne sont pas en cache).
 - **Syntaxe** : les fichiers du dépôt ont été relus et testés par `tests/unit/deploy-cache-statique.test.ts`, mais aucun `nginx -t` n'a été exécuté avant ce document : le premier `nginx -t` du VPS (§17.2) fait foi.
 
-## 18. Microcache nginx de l'accueil et des tarifs (10 s)
+## 18. Microcache nginx de l'accueil, des tarifs et d'Explorer (10 s)
 
 **Pourquoi** : `/` et `/tarifs` sont rendus côté serveur par Node : 1 à 1,6 s de réponse mesurées depuis le public (0,2 à 0,4 s en local sur le VPS ; le reste est le réseau et la file d'attente de Node). Le contenu est identique pour tous les visiteurs anonymes : nginx en garde une copie 10 secondes.
 
-**Périmètre : deux adresses EXACTES** (`location = /` et `location = /tarifs`, GET et HEAD). Jamais `/studio`, `/connexion`, `/onboarding`, `/api`, `/admin`, `/mcp`, `/tarifs/` (redirigé par l'application), ni les pages de vitrine `/<username>` (restent dans `location /`, sans cache).
+**Périmètre : trois adresses EXACTES** (`location = /`, `location = /tarifs` et `location = /explorer`, l'accueil d'Explorer ; GET et HEAD). Les pages de catégorie et de lieu d'Explorer, la recherche et toute adresse avec paramètres ne passent PAS par ce cache. Jamais `/studio`, `/connexion`, `/onboarding`, `/api`, `/admin`, `/mcp`, `/tarifs/` (redirigé par l'application), ni les pages de vitrine `/<username>` (restent dans `location /`, sans cache).
 
 | Règle | Réglage | Effet |
 | --- | --- | --- |
@@ -576,3 +576,16 @@ sudo find /var/cache/nginx/jesuis-pro-pages -mindepth 1 -delete
 - **Ruée sur la même page** : `proxy_cache_lock` limite à une requête vers Node ; les autres attendent au plus 5 s.
 - **Les paramètres d'URL contournent le cache** : une campagne `?utm_…` envoyant beaucoup de trafic ne profite pas du microcache (sûr, mais lent). Si cela devient le cas, retirer `$mc_args` d'abord après avoir vérifié que l'application ignore ces paramètres.
 - **Syntaxe** : les fichiers du dépôt ont été relus et testés par `tests/unit/deploy-microcache-accueil.test.ts`, mais aucun `nginx -t` n'a été exécuté avant ce document : le premier `nginx -t` du VPS (§18.2) fait foi.
+
+## 19. Explorer (annuaire) : frein d'urgence
+
+Explorer est **ouvert par défaut**. Le fermer sans toucher au reste du site se fait avec deux variables, à poser ensemble :
+
+| Variable | Où | Effet |
+|---|---|---|
+| `EXPLORER_PUBLIC=false` | environnement du serveur (`/opt/brandself/.env`) | `/explorer/**` et `/api/explorer/**` répondent 404 (même corps pour une page et pour l'API) ; le sitemap d'Explorer devient vide. |
+| `NUXT_PUBLIC_EXPLORER_PUBLIC=false` | même fichier | masque le lien « Explorer » du pied de page (sinon il mènerait à un 404). Le pied de page de `/` reste figé jusqu'à 10 s par le microcache (§18). |
+
+Après modification : `docker compose up -d` pour recréer le conteneur de l'application. Rien d'autre ne change : les vitrines, le studio et les réservations ne dépendent pas d'Explorer.
+
+La migration 0039 réécrit la table `vitrines` (colonne calculée `explorer_texte`) sous verrou exclusif : à déployer hors des heures de pointe.

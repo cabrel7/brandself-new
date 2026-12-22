@@ -481,6 +481,15 @@ export function loadDrapeauxPublics(
   }
 }
 
+/**
+ * Explorer ouvert ? Même règle que `EXPLORER_PUBLIC` (ouvert par défaut ; une valeur invalide compte pour « ouvert » ici,
+ * `loadEnv` la refuse au démarrage du serveur). Sert à masquer les liens vers `/explorer` quand le frein d'urgence est
+ * serré. Valeur figée au build : au runtime, la surcharger avec `NUXT_PUBLIC_EXPLORER_PUBLIC` (voir docs/deploiement-test.md).
+ */
+export function explorerPublicDepuis(source: Record<string, string | undefined>): boolean {
+  return schemaBooleenVrai.safeParse(source.EXPLORER_PUBLIC).data ?? true
+}
+
 export interface SiteConfig {
   /** URL publique, sans barre finale (défaut local hors production). */
   url: string

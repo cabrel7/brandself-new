@@ -1,6 +1,6 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 import tailwindcss from '@tailwindcss/vite'
-import { loadDrapeauxPublics, loadSiteConfig } from './shared/env'
+import { explorerPublicDepuis, loadDrapeauxPublics, loadSiteConfig } from './shared/env'
 import { MARQUE } from './shared/brand'
 import {
   LLMS_NOTES,
@@ -19,6 +19,7 @@ import {
 // `pnpm dev` / `pnpm build` échouent immédiatement si une variable manque.
 const { googleActif, boiteOtpDev, paiementEnLigne, adminHost } = loadDrapeauxPublics(process.env, process.argv)
 const siteConfig = loadSiteConfig(process.env, process.argv)
+const explorerPublic = explorerPublicDepuis(process.env)
 
 // S12 (#149) : une directive par route, appliquée en meta et en `X-Robots-Tag` (routeRules.robots).
 const reglesNoindex = Object.fromEntries(
@@ -82,6 +83,9 @@ export default defineNuxtConfig({
       // A1 : hôte de l'administration (nom d'hôte, sans port). Sert au middleware de route et à l'exclusion
       // de l'invite d'installation, du suivi de visites et du service worker sur ce domaine.
       adminHost,
+      // Explorer (annuaire) ouvert : masque les liens vers /explorer quand le frein d'urgence EXPLORER_PUBLIC est serré.
+      // Surcharge au runtime : NUXT_PUBLIC_EXPLORER_PUBLIC.
+      explorerPublic,
     },
   },
   // `indexable` volontairement absent : une valeur explicite l'emporterait sur `env` et sur
@@ -112,6 +116,8 @@ export default defineNuxtConfig({
     sitemaps: {
       pages: { includeAppSources: false, urls: ['/', '/tarifs'] },
       vitrines: { sources: ['/api/__sitemap__/vitrines'], chunks: SITEMAP_URLS_PAR_CARTE },
+      // Explorer v1 : accueil, catégories et lieux qui portent assez de vitrines (EXPLORER_SEUIL_INDEXATION) ; vide si EXPLORER_PUBLIC=false.
+      explorer: { sources: ['/api/__sitemap__/explorer'] },
     },
     cacheMaxAgeSeconds: SITEMAP_CACHE_S,
     // Aucun `lastmod` sur `pages.xml` (volontaire) : l'image de production n'a ni `.git` (.dockerignore) ni date de
