@@ -232,13 +232,15 @@ export async function preparerProgression(
   if (etapeReprise === 3) return { photoId, generationId }
 
   const lecture = await session.api.get(`/api/studio/generations/${generationId}`)
-  const { generation } = (await lecture.json()) as { generation: { resultat: { presentation: string, services: unknown[] } } }
+  const { generation } = (await lecture.json()) as {
+    generation: { resultat: { accroches: string[], presentation: string, services: Array<{ titre: string, description: string, dureeMin: number | null }> } }
+  }
   const etape3 = await session.api.put('/api/studio/onboarding', {
     data: {
       etape: 3,
-      accrocheIndex: 0,
+      accroche: generation.resultat.accroches[0],
       presentation: generation.resultat.presentation,
-      servicesActifs: generation.resultat.services.map(() => true),
+      services: generation.resultat.services.map(({ titre, description, dureeMin }) => ({ titre, description, dureeMin, actif: true })),
     },
   })
   expect(etape3.status(), 'validation de la proposition').toBe(STATUT_OK)

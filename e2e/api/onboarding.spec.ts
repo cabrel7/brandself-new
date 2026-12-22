@@ -59,6 +59,7 @@ test.describe.serial('parcours d’inscription guidée (contrats)', () => {
   let photoId: string
   let generationId: string
   let accroches: string[]
+  let proposes: Array<{ titre: string, description: string, dureeMin: number | null }>
   const username = `s8-${randomUUID().slice(0, 8)}`
 
   test.beforeAll(async ({ playwright }) => {
@@ -143,7 +144,7 @@ test.describe.serial('parcours d’inscription guidée (contrats)', () => {
 
   test('CA13 step 3 without a ready generation answers 409 PROPOSITION_INDISPONIBLE', async () => {
     const reponse = await session.api.put('/api/studio/onboarding', {
-      data: { etape: 3, accrocheIndex: 0, presentation: 'Texte', servicesActifs: [true, true, true] },
+      data: { etape: 3, accroche: 'Une accroche', presentation: 'Texte', services: [0, 1, 2].map((i) => ({ titre: `Service ${i}`, description: '', dureeMin: 30, actif: true })) },
     })
 
     await attendreErreur(reponse, 409, 'PROPOSITION_INDISPONIBLE')
@@ -176,11 +177,12 @@ test.describe.serial('parcours d’inscription guidée (contrats)', () => {
     expect(reponse.headers()['cache-control']).toContain('no-store')
     expect(generation.statut).toBe('terminee')
     expect(generation).toMatchObject({ progression: 100, repli: false })
-    const resultat = generation.resultat as { accroches: string[], presentation: string, services: Array<Record<string, unknown>> }
+    const resultat = generation.resultat as { accroches: string[], presentation: string, services: Array<{ titre: string, description: string, dureeMin: number | null }> }
     expect(resultat.accroches).toHaveLength(3)
     expect(resultat.presentation.length).toBeGreaterThan(0)
     expect(resultat.services).toHaveLength(3)
     accroches = resultat.accroches
+    proposes = resultat.services
     const cles = toutesLesCles(await reponse.json())
     for (const interdite of CLES_INTERDITES) expect(cles.has(interdite), interdite).toBe(false)
     expect(JSON.stringify(await reponse.json())).not.toMatch(/Cabrel|Nguesso/)
@@ -199,24 +201,47 @@ test.describe.serial('parcours d’inscription guidée (contrats)', () => {
     expect(onboarding).toMatchObject({ etapeReprise: 3, generationId, proposition: null })
   })
 
-  test('CA14 step 3 refuses out-of-range choices and injected content (400)', async () => {
-    const base = { etape: 3, accrocheIndex: 1, presentation: 'Ma présentation.', servicesActifs: [true, false, true] }
-    for (const surcharge of [{ accrocheIndex: 3 }, { presentation: '' }, { presentation: 'p'.repeat(2001) }, { servicesActifs: [true, false] }, { services: [{ titre: 'Pirate' }] }]) {
+  const REECRITE = 'Votre cœur,\n entre de bonnes mains'
+  /** Corps de l'étape 3 : la proposition de la génération (services 1 et 3 actifs), accroche réécrite, titre du premier service modifié. */
+  const corpsEtape3 = (surcharge: Record<string, unknown> = {}) => ({
+    etape: 3,
+    accroche: REECRITE,
+    presentation: 'Ma présentation modifiée.',
+    services: proposes.map(({ titre, description, dureeMin }, i) => ({
+      titre: i === 0 ? 'Mon bilan sur mesure' : titre, description, dureeMin, actif: i !== 1,
+    })),
+    ...surcharge,
+  })
+
+  test('CA14 step 3 refuses the old fields, out-of-range values and injected content (400)', async () => {
+    const service = { titre: 'Un titre', description: '', dureeMin: 30, actif: true }
+    const base = corpsEtape3()
+    for (const surcharge of [
+      { accrocheIndex: 1 },
+      { servicesActifs: [true, false, true] },
+      { accroche: '' },
+      { accroche: 'a'.repeat(161) },
+      { presentation: '' },
+      { presentation: 'p'.repeat(2001) },
+      { services: [service, service] },
+      { services: [{ ...service, type: 'devis' }, service, service] },
+      { services: [{ ...service, titre: '   ' }, service, service] },
+      { services: [{ ...service, dureeMin: 0 }, service, service] },
+    ]) {
       await attendreErreur(await session.api.put('/api/studio/onboarding', { data: { ...base, ...surcharge } }), 400, 'VALIDATION')
     }
   })
 
-  test('CA13 step 3 stores the chosen accroche and the switches, resume step 4', async () => {
-    const reponse = await session.api.put('/api/studio/onboarding', {
-      data: { etape: 3, accrocheIndex: 1, presentation: 'Ma présentation modifiée.', servicesActifs: [true, false, true] },
-    })
+  test('CA13 step 3 stores the rewritten accroche (cleaned), the modified titles and the switches, resume step 4', async () => {
+    const reponse = await session.api.put('/api/studio/onboarding', { data: corpsEtape3() })
 
     expect(reponse.status()).toBe(200)
-    const { onboarding } = await corps<{ onboarding: { etapeReprise: number, proposition: { accroche: string, presentation: string, services: Array<{ actif: boolean }> } } }>(reponse)
+    const { onboarding } = await corps<{ onboarding: { etapeReprise: number, proposition: { accroche: string, presentation: string, services: Array<{ actif: boolean, titre: string }> } } }>(reponse)
     expect(onboarding.etapeReprise).toBe(4)
-    expect(onboarding.proposition.accroche).toBe(accroches[1])
+    expect(onboarding.proposition.accroche).toBe('Votre cœur, entre de bonnes mains')
     expect(onboarding.proposition.presentation).toBe('Ma présentation modifiée.')
     expect(onboarding.proposition.services.map((s) => s.actif)).toEqual([true, false, true])
+    expect(onboarding.proposition.services[0]?.titre).toBe('Mon bilan sur mesure')
   })
 
   test('CA41 terminer refuses a reserved or malformed address and an unknown palette (400 on username / palette)', async () => {
@@ -239,10 +264,13 @@ test.describe.serial('parcours d’inscription guidée (contrats)', () => {
 
     expect(reponse.status()).toBe(201)
     const { vitrine, resume } = await corps<{ vitrine: Record<string, unknown>, resume: { compteurs: { services: number }, prochaineEtape: string } }>(reponse)
-    expect(vitrine).toMatchObject({ username, publiee: true, accroche: accroches[1], photo: { id: photoId } })
+    expect(vitrine).toMatchObject({ username, publiee: true, accroche: 'Votre cœur, entre de bonnes mains', photo: { id: photoId } })
+    expect(accroches).not.toContain(vitrine.accroche)
     expect(resume.compteurs.services).toBe(2)
     expect(resume.prochaineEtape).toBe('disponibilites')
     expect((await request.get(`/api/public/${username}`)).status()).toBe(200)
+    expect(JSON.stringify(await (await request.get(`/api/public/${username}`)).json())).toContain('Votre cœur, entre de bonnes mains')
+    expect(JSON.stringify(await (await request.get(`/api/public/${username}/services`)).json())).toContain('Mon bilan sur mesure')
   })
 
   test('CA38 a second terminer replays with 200 and the same vitrine', async () => {
