@@ -6,12 +6,11 @@ import { BASE_URL, fermerConnexions } from './helpers/session'
 // Régression : le rendu serveur d'une page appelle l'API en interne (`$fetch` local, sans socket) ; il ne doit JAMAIS compter dans la limite,
 // sinon quelques robots suffisent à renvoyer des 429 à tout le monde.
 //
-// L'adresse du client est lue dans `X-Forwarded-For` UNIQUEMENT quand le socket est local (server/utils/client-ip.ts) : c'est le chemin de
-// nginx en production. Chaque test utilise une adresse de documentation (RFC 5737) qui lui est propre.
+// Le refus (429 à la 61e requête d'une même adresse) n'est PAS testé ici : le serveur e2e est `pnpm dev`, dont les requêtes arrivent sans
+// adresse de socket (traitées comme internes, donc jamais limitées). Ce refus est couvert par les tests d'intégration
+// (tests/integration/explorer-api-recherche.test.ts et explorer-api-catalogue.test.ts) et se vérifie sur le serveur réel par 80 requêtes
+// rapides sur /api/explorer/accueil (60 en 200, puis 429 avec Retry-After) ; aucun script de déploiement ne le contrôle.
 
-const LIMITE = 60
-const IP_SATUREE = '198.51.100.201'
-const IP_VOISINE = '198.51.100.202'
 const CHARGEMENTS_PAGE = 70
 
 test.beforeAll(async () => {
@@ -23,32 +22,7 @@ test.afterAll(async () => {
   await fermerConnexions()
 })
 
-test.describe('limite par adresse IP de /api/explorer/*', () => {
-  test('60 requêtes d’une même adresse passent, la 61e répond 429 avec Retry-After ; une autre adresse n’est pas touchée', async ({ playwright }) => {
-    test.setTimeout(180_000)
-    const saturee = await playwright.request.newContext({ baseURL: BASE_URL, extraHTTPHeaders: { 'x-forwarded-for': IP_SATUREE } })
-    const voisine = await playwright.request.newContext({ baseURL: BASE_URL, extraHTTPHeaders: { 'x-forwarded-for': IP_VOISINE } })
-    try {
-      const statuts: number[] = []
-      for (let i = 0; i < LIMITE; i++) statuts.push((await saturee.get('/api/explorer/accueil')).status())
-      expect(statuts.filter((s) => s !== 200), 'les 60 premières requêtes doivent passer').toEqual([])
-
-      const refusee = await saturee.get('/api/explorer/accueil')
-      expect(refusee.status()).toBe(429)
-      const retryAfter = Number(refusee.headers()['retry-after'])
-      expect(Number.isInteger(retryAfter)).toBe(true)
-      expect(retryAfter).toBeGreaterThan(0)
-      expect(retryAfter).toBeLessThanOrEqual(60)
-      // La limite est partagée par toutes les routes publiques d'Explorer.
-      expect((await saturee.get('/api/explorer/services')).status()).toBe(429)
-
-      expect((await voisine.get('/api/explorer/accueil')).status()).toBe(200)
-    } finally {
-      await saturee.dispose()
-      await voisine.dispose()
-    }
-  })
-
+test.describe('rendu serveur et limite par adresse IP de /api/explorer/*', () => {
   test('70 chargements consécutifs de la page /explorer (rendu serveur) ne produisent aucun 429 et ne consomment aucune limite', async ({ playwright }) => {
     test.setTimeout(300_000)
     await viderCachesExplorer()

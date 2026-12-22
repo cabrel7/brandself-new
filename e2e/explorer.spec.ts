@@ -132,11 +132,15 @@ test.describe('vitrines explorables et non explorables', () => {
   const attendues = CLES_EXPLORABLES.map(unique)
   const cachees = CLES_CACHEES.map(unique)
 
-  test('l’accueil liste les 6 vitrines explorables avec un vrai lien <a href="/username">, aucune des 3 autres', async ({ page }) => {
+  // L'accueil ne dresse pas la liste des professionnels (c'est le rôle de /explorer/professionnels) : il ne lie que les vitrines de ses
+  // services (« Pour quel budget ? ») et de ses réalisations. On vérifie donc que tout lien vers une vitrine est un vrai <a href="/username">
+  // d'une vitrine explorable, qu'il y en a au moins un, et qu'aucune des 3 autres n'apparaît.
+  test('l’accueil ne lie que des vitrines explorables par de vrais liens <a href="/username">, jamais l’une des 3 autres', async ({ page }) => {
     const explorer = new ExplorerPage(page, T)
     await explorer.goto('/explorer')
     const visibles = await explorer.vitrinesVisibles()
-    expect([...visibles].sort()).toEqual([...attendues].sort())
+    expect(visibles.length).toBeGreaterThan(0)
+    for (const nom of visibles) expect(attendues, `${nom} ne doit pas apparaître : vitrine non explorable`).toContain(nom)
     for (const nom of cachees) await expect(page.locator(`a[href="/${nom}"]`)).toHaveCount(0)
   })
 
