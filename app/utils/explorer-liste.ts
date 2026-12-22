@@ -82,6 +82,17 @@ export function entreesLieux(lieux: readonly LieuExplorerDTO[]): EntreeListeExpl
   }))
 }
 
+export interface EntreeLieuRecherche {
+  /** Valeur envoyée par le formulaire (code pays en minuscules, comme dans l'adresse d'une page de pays). */
+  valeur: string
+  libelle: string
+}
+
+/** Pays proposés par le sélecteur de lieu de la recherche : les pays de l'accueil (pas les villes). */
+export function paysPourRecherche(lieux: readonly LieuExplorerDTO[]): EntreeLieuRecherche[] {
+  return lieux.filter((lieu) => lieu.ville === null).map((lieu) => ({ valeur: lieu.pays.toLowerCase(), libelle: lieu.libelle }))
+}
+
 /** Adresse de la recherche, avec ses paramètres. */
 export function hrefRecherche(params: ParamsExplorer, page = 1): string {
   return hrefPageExplorer(`${EXPLORER_CHEMIN}/recherche`, params, page)

@@ -57,6 +57,32 @@
   --marque-jesuispro: #C1512A;
   --sur-marque: #FFFFFF;
 
+  /* Teintes pastel d'Explorer (cartes de besoin) : fond clair + trait d'icône plus foncé (>= 3:1 sur le fond de la carte,
+     texte en encre >= 12:1). Indépendantes de la palette. Une carte choisit sa teinte par `data-teinte` (règles plus bas). */
+  --teinte-bleu: #E3ECFA;
+  --teinte-bleu-fort: #2F5FA8;
+  --teinte-vert: #E1F0E4;
+  --teinte-vert-fort: #2A7041;
+  --teinte-ambre: #FBEBCF;
+  --teinte-ambre-fort: #8F5A00;
+  --teinte-violet: #E9E4F6;
+  --teinte-violet-fort: #5B47A3;
+  --teinte-rose: #F8E1E5;
+  --teinte-rose-fort: #A8344F;
+  --teinte-peche: #FBE3D6;
+  --teinte-peche-fort: #A24726;
+
+  /* Hero d'Explorer : fils animés (terracotta, bordeaux, ocre : celles des palettes) et rubriques sombres (villes). */
+  --fil-1: #B4532F;
+  --fil-2: #8A2F45;
+  --fil-3: #946409;
+  --fil-opacite: 0.55;
+  --nuit: #231F1C;
+  --sur-nuit: #FBF7F0;
+  --sur-nuit-doux: #CFC4B7;
+  --nuit-bordure: #3D3530;
+  --nuit-carte: #2D2824;
+
   /* Photo de la page /@username : arche 144 x 176 px. */
   --photo-arche-largeur: 9rem;
   --photo-arche-hauteur: 11rem;
@@ -308,3 +334,11 @@ h3 {
   -webkit-mask-composite: source-in;
   mask-composite: intersect;
 }
+
+/* Teinte d'une carte d'Explorer : `data-teinte="bleu"` fixe `--teinte-fond` (fond de la carte) et `--teinte-fort` (icône, initiales). */
+[data-teinte="bleu"] { --teinte-fond: var(--teinte-bleu); --teinte-fort: var(--teinte-bleu-fort); }
+[data-teinte="vert"] { --teinte-fond: var(--teinte-vert); --teinte-fort: var(--teinte-vert-fort); }
+[data-teinte="ambre"] { --teinte-fond: var(--teinte-ambre); --teinte-fort: var(--teinte-ambre-fort); }
+[data-teinte="violet"] { --teinte-fond: var(--teinte-violet); --teinte-fort: var(--teinte-violet-fort); }
+[data-teinte="rose"] { --teinte-fond: var(--teinte-rose); --teinte-fort: var(--teinte-rose-fort); }
+[data-teinte="peche"] { --teinte-fond: var(--teinte-peche); --teinte-fort: var(--teinte-peche-fort); }

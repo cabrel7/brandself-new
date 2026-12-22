@@ -46,11 +46,73 @@ export interface LieuExplorerDTO {
   nombre: number
 }
 
+/** Vitrine qui porte un service ou une réalisation affichés dans Explorer. */
+export interface VitrineLieeExplorerDTO {
+  username: string
+  nomAffiche: string
+  metier: string
+  ville: string | null
+}
+
+/** Réalisation d'une vitrine visible : l'image mène toujours à la vitrine de son auteur. */
+export interface CarteRealisationExplorerDTO {
+  slug: string
+  titre: string
+  image: MediaDTO
+  vitrine: VitrineLieeExplorerDTO
+}
+
+/** Service actif d'une vitrine visible. Le prix est en unité mineure de sa devise (XAF et XOF : francs). */
+export interface CarteServiceExplorerDTO {
+  slug: string
+  titre: string
+  inclus: string[]
+  dureeMin: number | null
+  tarif: 'gratuit' | 'payant' | 'devis'
+  prixMontant: number | null
+  prixDevise: string | null
+  image: MediaDTO
+  vitrine: VitrineLieeExplorerDTO
+}
+
 export interface AccueilExplorerDTO {
   /** Seuls les domaines et les lieux qui ont au moins une vitrine sont listés. */
   domaines: EnfantExplorerDTO[]
   lieux: LieuExplorerDTO[]
   nouveautes: CarteVitrineDTO[]
+  /** Dernières réalisations des vitrines visibles (vide tant qu'il n'y en a pas). */
+  realisations: CarteRealisationExplorerDTO[]
+}
+
+/** Liste des professionnels, ordonnée par `tri` : le client regroupe les lignes consécutives. */
+export interface PageProfessionnelsExplorerDTO {
+  vitrines: CarteVitrineDTO[]
+  /**
+   * Clé de regroupement OPAQUE de chaque ligne de `vitrines` (même longueur, même ordre) : le métier ou la
+   * ville NORMALISÉS (`normaliserTerme` : casse et accents ignorés, comme le tri) ou la lettre du nom de
+   * famille selon `tri` ; null si la ville est inconnue. Deux lignes sont dans le même groupe si et seulement
+   * si leurs clés sont égales, et les groupes restent contigus. Ne JAMAIS l'afficher : le titre d'un groupe
+   * est le `metier`, la `ville` (« Sans ville » si null) ou la lettre de la première ligne du groupe.
+   */
+  groupes: Array<string | null>
+
+  total: number
+  page: number
+  pages: number
+}
+
+/** Tranche de budget (XAF et XOF seulement : même valeur) : nombre de services dont le prix de départ y entre. */
+export interface TrancheBudgetExplorerDTO {
+  cle: 'moins-25000' | '25000-100000' | 'plus-100000'
+  nombre: number
+}
+
+export interface PageServicesExplorerDTO {
+  services: CarteServiceExplorerDTO[]
+  total: number
+  page: number
+  pages: number
+  tranches: TrancheBudgetExplorerDTO[]
 }
 
 export interface RechercheDTO {

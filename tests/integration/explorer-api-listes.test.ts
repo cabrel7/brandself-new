@@ -24,7 +24,7 @@ async function sitemap(): Promise<string[]> {
 describe('API Explorer : accueil', () => {
   it('should list only the domains and places that hold a visible vitrine, plus the latest ones', async () => {
     const vide = (await appelerExplorer('accueil')).corps as AccueilExplorerDTO
-    expect(vide).toEqual({ domaines: [], lieux: [], nouveautes: [] })
+    expect(vide).toEqual({ domaines: [], lieux: [], nouveautes: [], realisations: [] })
 
     const v = await creerVitrineExplorable({ username: 'dr-un' })
     await viderCompteurs()

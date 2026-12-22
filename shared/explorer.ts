@@ -9,10 +9,30 @@ export const EXPLORER_SEUIL_INDEXATION = 3
 export const EXPLORER_PAR_PAGE = 24
 /** Page maximale accessible (au-delà : 422). */
 export const EXPLORER_PAGES_MAX = 20
+/** Nombre de pages d'une liste de `total` éléments, plafonné à la page maximale accessible (`total` reste le nombre réel). */
+export function pagesExplorer(total: number): number {
+  return Math.min(EXPLORER_PAGES_MAX, Math.max(1, Math.ceil(total / EXPLORER_PAR_PAGE)))
+}
 /** Délai entre la prévenance du professionnel et son apparition automatique. */
 export const EXPLORER_PREVENANCE_JOURS = 14
 /** Nombre de nouveautés affichées sur l'accueil d'Explorer. */
 export const EXPLORER_NOUVEAUTES = 8
+/** Nombre de réalisations affichées sur l'accueil d'Explorer. */
+export const EXPLORER_REALISATIONS_ACCUEIL = 8
+/** Tris de la liste des professionnels (défaut : `nom`). */
+export const EXPLORER_TRIS_PROFESSIONNELS = ['nom', 'metier', 'ville'] as const
+export type ExplorerTriProfessionnels = (typeof EXPLORER_TRIS_PROFESSIONNELS)[number]
+/** Tris de la liste des services (défaut : `recents`). */
+export const EXPLORER_TRIS_SERVICES = ['recents', 'prix-asc', 'prix-desc'] as const
+export type ExplorerTriServices = (typeof EXPLORER_TRIS_SERVICES)[number]
+/** Bornes des tranches de budget, en francs (XAF et XOF). Le palier bas est exclu de la 1re tranche, le haut est exclu de la 3e. */
+export const EXPLORER_BUDGET_PALIER_BAS = 25_000
+export const EXPLORER_BUDGET_PALIER_HAUT = 100_000
+/** Tranches de budget : moins de 25 000, de 25 000 à 100 000 (inclus), plus de 100 000. */
+export const EXPLORER_TRANCHES = ['moins-25000', '25000-100000', 'plus-100000'] as const
+export type ExplorerTranche = (typeof EXPLORER_TRANCHES)[number]
+/** Seules ces devises entrent dans une tranche (1 XAF = 1 XOF) : le prix est alors en francs. */
+export const EXPLORER_DEVISES_BUDGET = ['XAF', 'XOF'] as const
 /** Longueur de la recherche, après rognage. */
 export const EXPLORER_RECHERCHE_MIN = 2
 export const EXPLORER_RECHERCHE_MAX = 80
@@ -122,3 +142,6 @@ export function cheminLieu(pays: string, ville?: string): string {
   const base = `${EXPLORER_CHEMIN}/lieux/${pays.toLowerCase()}`
   return ville === undefined ? base : `${base}/${ville}`
 }
+
+export const EXPLORER_CHEMIN_PROFESSIONNELS = `${EXPLORER_CHEMIN}/professionnels`
+export const EXPLORER_CHEMIN_SERVICES = `${EXPLORER_CHEMIN}/services`

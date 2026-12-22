@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { construirePaginationExplorer, entreesCategories, hrefRecherche } from '~/utils/explorer-liste'
+import { entreesCategories, hrefPageExplorer, hrefRecherche } from '~/utils/explorer-liste'
 import { libelleNombreProfessionnels } from '~/utils/explorer-seo'
+import { EXPLORER_CHEMIN } from '#shared/explorer'
 
 // Résultats de recherche : toujours `noindex, follow` (une recherche n'est pas une page à référencer).
 definePageMeta({ key: (route) => route.fullPath })
@@ -11,6 +12,9 @@ const TEXTES = {
   consigne: 'Écrivez au moins deux caractères : un métier, un service, un nom ou une ville.',
   aucun: 'Aucune vitrine ne correspond pour le moment. Essayez d’autres mots ou parcourez les domaines.',
   categories: 'Domaines proches',
+  titreAucun: 'Aucun professionnel trouvé',
+  titreConsigne: 'Que cherchez-vous ?',
+  chapo: 'Un métier, un service, un nom ou une ville : décrivez ce dont vous avez besoin.',
 } as const
 
 const route = useRoute()
@@ -25,13 +29,20 @@ const { resultats, actif, vide, erreur } = await useExplorerRecherche({ q, categ
 const filtres = { q, categorie, pays, ville }
 const liste = computed(() => (vide ? [] : resultats.value?.resultats ?? []))
 const total = computed(() => (vide ? 0 : resultats.value?.total ?? 0))
-const pagination = computed(() =>
-  resultats.value
-    ? construirePaginationExplorer({ chemin: '/explorer/recherche', params: filtres, page: resultats.value.page, pages: resultats.value.pages })
-    : null,
-)
+const defilement = useDefilementInfini({
+  initial: { items: liste.value, page: resultats.value?.page ?? page, pages: resultats.value?.pages ?? 1, total: total.value },
+  cle: (vitrine) => vitrine.username,
+  charger: async (numero, signal) => {
+    const suite = await chargerPageRecherche(filtres, numero, signal)
+    return { items: suite.resultats, page: suite.page, pages: suite.pages, total: suite.total }
+  },
+})
+const hrefSuivant = resultats.value && resultats.value.page < resultats.value.pages
+  ? hrefPageExplorer(`${EXPLORER_CHEMIN}/recherche`, filtres, resultats.value.page + 1)
+  : null
 const suggestions = computed(() => entreesCategories(resultats.value?.categories ?? []))
 const titre = computed(() => (actif ? `${TEXTES.titreResultats} « ${q} »` : TEXTES.titre))
+const titreVide = computed(() => (actif ? TEXTES.titreAucun : TEXTES.titreConsigne))
 const messageVide = computed(() => (actif ? TEXTES.aucun : TEXTES.consigne))
 
 useSeoExplorer({
@@ -47,35 +58,32 @@ useSeoExplorer({
 </script>
 
 <template>
-  <div class="bg-fond text-encre">
-    <MarketingEntete />
-    <main id="haut" class="mx-auto flex w-full max-w-290 flex-col gap-8 px-4 py-8 md:px-6 md:py-12">
-      <div class="flex max-w-2xl flex-col gap-6">
-        <h1 class="m-0 text-balance font-(family-name:--font-titre) text-(length:--fs-32) leading-[1.1] font-medium md:text-(length:--fs-48)">
-          {{ titre }}
-        </h1>
+  <ExplorerCadre libre>
+    <div class="mx-auto w-full max-w-290 px-4 pt-6 pb-10 md:px-6 md:pt-10 md:pb-14">
+      <ExplorerTetePage :titre="titre" :chapo="TEXTES.chapo">
         <ExplorerChampRecherche :valeur="q" :categorie="categorie" :pays="pays" :ville="ville" />
-      </div>
+        <p v-if="actif && !erreur && total > 0" class="m-0 text-(length:--fs-14) font-semibold text-accent-texte">
+          {{ libelleNombreProfessionnels(total) }}
+        </p>
+      </ExplorerTetePage>
 
-      <p v-if="actif && !erreur && total > 0" class="m-0 text-(length:--fs-14) font-semibold text-accent-texte">
-        {{ libelleNombreProfessionnels(total) }}
-      </p>
-
-      <section v-if="suggestions.length > 0" class="flex flex-col gap-3" aria-labelledby="titre-suggestions">
-        <h2 id="titre-suggestions" class="m-0 font-(family-name:--font-titre) text-(length:--fs-24) font-medium">
+      <section v-if="suggestions.length > 0" class="mb-10 border-t border-bordure pt-8" aria-labelledby="titre-suggestions">
+        <h2 id="titre-suggestions" class="m-0 mb-4 font-(family-name:--font-texte) text-(length:--fs-12) font-bold tracking-[0.1em] text-accent-texte uppercase">
           {{ TEXTES.categories }}
         </h2>
         <ExplorerListeCategories :entrees="suggestions" />
       </section>
 
       <ExplorerListeVitrines
-        :vitrines="liste"
-        :pagination="pagination"
+        :vitrines="defilement.items"
+        :defilement="defilement"
+        :href-suivant="hrefSuivant"
         :erreur="erreur"
         :href-reessayer="hrefRecherche({ q, categorie, pays, ville }, page)"
+        :titre-vide="titreVide"
+        :appel="actif"
         :message-vide="messageVide"
       />
-    </main>
-    <MarketingPied />
-  </div>
+    </div>
+  </ExplorerCadre>
 </template>

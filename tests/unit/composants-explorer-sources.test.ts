@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 const RACINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const lire = (chemin: string): string => readFileSync(path.join(RACINE, chemin), 'utf8')
 
-const COMPOSANTS = ['ChampRecherche', 'LigneVitrine', 'ListeVitrines', 'FilAriane', 'ListeCategories', 'ListeLieux', 'PageListe']
+const COMPOSANTS = ['ChampRecherche', 'LigneProfessionnel', 'ListeVitrines', 'FilAriane', 'ListeCategories', 'PageListe', 'Entete', 'BarreBasse', 'Cadre', 'Hero', 'Fils', 'IndexBesoins', 'EtatVide', 'Defilement', 'TetePage', 'TitreRubrique', 'BandeauMetiers', 'MosaiqueRealisations', 'VillesAExplorer', 'BudgetAccueil', 'AppelCreer', 'CommentChoisir']
   .map((nom) => `app/components/explorer/${nom}.vue`)
 const PAGES = [
   'app/pages/explorer/index.vue',
@@ -16,6 +16,8 @@ const PAGES = [
   'app/pages/explorer/categories/[slug].vue',
   'app/pages/explorer/lieux/[pays]/index.vue',
   'app/pages/explorer/lieux/[pays]/[ville].vue',
+  'app/pages/explorer/professionnels.vue',
+  'app/pages/explorer/services.vue',
 ]
 const TOUS = [...COMPOSANTS, ...PAGES]
 
@@ -44,26 +46,74 @@ describe('ExplorerChampRecherche : formulaire sans JavaScript', () => {
   })
 })
 
-describe('ExplorerLigneVitrine : une ligne cliquable', () => {
-  const html = modele(lire('app/components/explorer/LigneVitrine.vue'))
-  it('lien natif <a :href="/username"> de 44 px minimum', () => {
+describe('ExplorerLigneProfessionnel : une ligne cliquable', () => {
+  const source = lire('app/components/explorer/LigneProfessionnel.vue')
+  const html = modele(source)
+  it('lien natif <a :href="/username">, ligne de 44 px minimum, photo modérée de 56 px avec initiales de repli', () => {
     expect(html).toMatch(/<a\s[^>]*:href="href"/)
     expect(html).toContain('min-h-(--cible-tactile)')
-    expect(lire('app/components/explorer/LigneVitrine.vue')).toContain('`/${props.vitrine.username}`')
-    expect(lire('app/assets/css/main.css')).toMatch(/--cible-tactile:\s*2\.75rem/)
-  })
-  it('photo de 56 px, nom en Fraunces, accroche limitée à 2 lignes', () => {
+    expect(source).toContain('`/${props.vitrine.username}`')
     expect(html).toMatch(/width="56"/)
-    expect(html).toMatch(/height="56"/)
-    expect(html).toContain('size-14')
-    expect(html).toContain('--font-titre')
-    expect(html).toContain('line-clamp-2')
+    expect(html).toContain('loading="lazy"')
+    expect(html).toContain('initialesDe')
+  })
+  it('aucune note, aucun badge « vérifié »', () => {
+    expect(html).not.toMatch(/avis|vérifi|star|i-ph-seal-check|i-ph-check-circle/i)
   })
 })
 
-describe('ExplorerListeVitrines : états et grille', () => {
-  const source = lire('app/components/explorer/ListeVitrines.vue')
-  const html = modele(source)
+describe('Index des besoins et table des besoins', () => {
+  it('chaque ligne est un lien, la teinte vient de variables, le compteur seulement au-dessus de zéro', () => {
+    const html = modele(lire('app/components/explorer/IndexBesoins.vue'))
+    expect(html).toContain('<NuxtLink')
+    expect(html).toContain('bg-(--teinte-fond)')
+    expect(html).toContain('v-if="carte.nombre"')
+    const table = lire('app/utils/explorer-besoins.ts')
+    expect((table.match(/teinte: '/g) ?? []).length).toBeGreaterThanOrEqual(13)
+  })
+})
+
+describe('ExplorerHero et fils : client seulement, mouvement réduit respecté', () => {
+  it('un seul h1 ; le canvas n’existe qu’après le montage', () => {
+    expect(modele(lire('app/components/explorer/Hero.vue')).match(/<h1[\s>]/g) ?? []).toHaveLength(1)
+    expect(modele(lire('app/components/explorer/Fils.vue'))).toContain('v-if="monte"')
+  })
+  it('densité plafonnée, pause hors écran et onglet caché, image fixe si mouvement réduit', () => {
+    const source = lire('app/composables/useFilsHero.ts')
+    expect(source).toContain('FILS_HERO.densiteMax')
+    expect(source).toContain('IntersectionObserver')
+    expect(source).toContain('visibilitychange')
+    expect(source).toContain('prefers-reduced-motion')
+  })
+})
+
+describe('Barre du haut : l’état connecté se lit après l’hydratation', () => {
+  it('jamais de session lue au rendu serveur', () => {
+    const source = lire('app/composables/useExplorerConnecte.ts')
+    expect(source).toContain('onMounted')
+    expect(modele(lire('app/components/explorer/Entete.vue'))).toContain('v-if="connecte"')
+  })
+})
+
+describe('Défilement infini : un composable, jamais de pagination à numéros', () => {
+  it('sentinelle observée, dédoublonnage, annulation, lien rel="next" dans le HTML rendu serveur', () => {
+    const composable = lire('app/composables/useDefilementInfini.ts')
+    expect(composable).toContain('IntersectionObserver')
+    expect(composable).toContain('AbortController')
+    expect(composable).toContain('vues.has(cle)')
+    const html = modele(lire('app/components/explorer/Defilement.vue'))
+    expect(html).not.toContain('<noscript>')
+    expect(html).toContain('rel="next"')
+    expect(html).toContain('v-if="hrefSuivant"')
+    expect(lire('app/components/explorer/Defilement.vue')).toContain("rel: 'next'")
+  })
+  it.each(PAGES)('%s ne contient aucune pagination à numéros', (chemin) => {
+    expect(lire(chemin)).not.toContain('construirePaginationExplorer')
+  })
+})
+
+describe('ExplorerListeVitrines : états', () => {
+  const html = modele(lire('app/components/explorer/ListeVitrines.vue'))
   it('erreur, vide, puis liste, dans cet ordre exclusif', () => {
     const iErreur = html.indexOf('v-if="erreur"')
     const iVide = html.indexOf('v-else-if="vitrines.length === 0"')
@@ -73,17 +123,8 @@ describe('ExplorerListeVitrines : états et grille', () => {
     expect(iListe).toBeGreaterThan(iVide)
     expect(html).toContain('role="alert"')
   })
-  it('grille 1 colonne à 390, 2 à 768, 3 à 1280', () => {
-    expect(html).toContain('grid-cols-1')
-    expect(html).toContain('md:grid-cols-2')
-    expect(html).toContain('min-[1280px]:grid-cols-3')
-  })
-  it('pagination par liens (NuxtLink vers ?page=), page courante signalée', () => {
-    expect(html).toContain(':to="lien.href"')
-    expect(html).toContain('aria-current')
-    expect(html).toContain('rel="prev"')
-    expect(html).toContain('rel="next"')
-    expect(html).not.toMatch(/<button/)
+  it('ni bouton « page suivante » ni numéros de page', () => {
+    expect(html).not.toMatch(/<button|aria-current/)
   })
 })
 
@@ -91,9 +132,11 @@ describe('pages : un seul h1, aucun store, rendu serveur', () => {
   it.each(PAGES)('%s', (chemin) => {
     const source = lire(chemin)
     const html = modele(source)
-    const titres = chemin.endsWith('index.vue') && chemin.includes('lieux') || chemin.endsWith('[slug].vue') || chemin.endsWith('[ville].vue')
-      ? modele(lire('app/components/explorer/PageListe.vue')).match(/<h1[\s>]/g) ?? []
-      : html.match(/<h1[\s>]/g) ?? []
+    const titres = chemin.endsWith('index.vue') && chemin.includes('lieux') || chemin.endsWith('[slug].vue') || chemin.endsWith('[ville].vue') || /professionnels|services|recherche/.test(chemin)
+      ? modele(lire('app/components/explorer/TetePage.vue')).match(/<h1[\s>]/g) ?? []
+      : chemin.endsWith('explorer/index.vue')
+        ? modele(lire('app/components/explorer/Hero.vue')).match(/<h1[\s>]/g) ?? []
+        : html.match(/<h1[\s>]/g) ?? []
     expect(titres).toHaveLength(1)
     expect(source).not.toMatch(/defineStore|useStore|pinia|ssr:\s*false/)
   })

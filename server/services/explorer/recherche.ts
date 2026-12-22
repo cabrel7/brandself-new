@@ -4,7 +4,7 @@
 import { and, or, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import {
-  EXPLORER_PAR_PAGE,
+  pagesExplorer,
   EXPLORER_RECHERCHE_CATEGORIES_MAX,
   EXPLORER_RECHERCHE_MIN,
   normaliserTerme,
@@ -94,5 +94,5 @@ export async function rechercher(requete: RechercheExplorerQuery, now: Date): Pr
     .filter((c) => compteurDe(compteurs.categories, c.id).nombre > 0)
     .slice(0, EXPLORER_RECHERCHE_CATEGORIES_MAX)
     .map((c) => ({ slug: c.slug, libelle: c.libelle }))
-  return { resultats: cartes, total, page: requete.page, pages: Math.max(1, Math.ceil(total / EXPLORER_PAR_PAGE)), categories }
+  return { resultats: cartes, total, page: requete.page, pages: pagesExplorer(total), categories }
 }

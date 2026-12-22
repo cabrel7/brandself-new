@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { cheminLieu } from '#shared/explorer'
-import { construirePaginationExplorer, entreesVilles } from '~/utils/explorer-liste'
+import { entreesVilles, hrefPageExplorer } from '~/utils/explorer-liste'
 import { construireFilExplorer } from '~/utils/explorer-seo'
 
 // Page d'un pays : les professionnels présents et les villes. Rendu serveur, lecture seule.
@@ -16,7 +16,8 @@ if (page === null) throw createError({ statusCode: 404, statusMessage: 'Not Foun
 
 const donnees = await useExplorerListe(`explorer-lieu-${pays}`, `/api/explorer/lieux/${encodeURIComponent(pays)}`, page)
 const fil = construireFilExplorer({ type: 'pays', fil: donnees.value.fil, titre: donnees.value.titre, chemin })
-const pagination = construirePaginationExplorer({ chemin, page: donnees.value.page, pages: donnees.value.pages })
+const defilement = useDefilementPageListe(`/api/explorer/lieux/${encodeURIComponent(pays)}`, donnees)
+const hrefSuivant = donnees.value.page < donnees.value.pages ? hrefPageExplorer(chemin, {}, donnees.value.page + 1) : null
 
 useSeoExplorer({
   type: 'pays',
@@ -32,17 +33,15 @@ useSeoExplorer({
 </script>
 
 <template>
-  <div class="bg-fond text-encre">
-    <MarketingEntete />
-    <main id="haut" class="mx-auto w-full max-w-290 px-4 py-8 md:px-6 md:py-12">
-      <ExplorerPageListe
-        :donnees="donnees"
-        :fil="fil"
-        :enfants="entreesVilles(pays, donnees.enfants)"
-        :titre-enfants="TEXTES.enfants"
-        :pagination="pagination"
-      />
-    </main>
-    <MarketingPied />
-  </div>
+  <ExplorerCadre libre>
+    <ExplorerPageListe
+      :donnees="donnees"
+      :fil="fil"
+      :enfants="entreesVilles(pays, donnees.enfants)"
+      :titre-enfants="TEXTES.enfants"
+      :vitrines="defilement.items"
+      :defilement="defilement"
+      :href-suivant="hrefSuivant"
+    />
+  </ExplorerCadre>
 </template>

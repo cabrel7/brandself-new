@@ -1,34 +1,48 @@
 <script setup lang="ts">
 import { EXPLORER_CHEMIN, EXPLORER_RECHERCHE_MAX, EXPLORER_RECHERCHE_MIN } from '#shared/explorer'
+import type { EntreeLieuRecherche } from '~/utils/explorer-liste'
 
 // Recherche d'Explorer : un vrai formulaire GET, qui fonctionne sans JavaScript (aucun gestionnaire, aucun état).
-// Les filtres déjà choisis (catégorie, lieu) voyagent en champs cachés pour ne pas être perdus à la recherche suivante.
+// Les filtres déjà choisis (catégorie, ville) voyagent en champs cachés ; le pays est un sélecteur natif « Partout »
+// quand la liste des pays est connue, sinon un champ caché.
 const props = withDefaults(defineProps<{
   valeur?: string
   categorie?: string
   pays?: string
   ville?: string
-}>(), { valeur: '', categorie: undefined, pays: undefined, ville: undefined })
+  /** Pays proposés dans le sélecteur de lieu (vide : pas de sélecteur). */
+  lieux?: readonly EntreeLieuRecherche[]
+}>(), { valeur: '', categorie: undefined, pays: undefined, ville: undefined, lieux: () => [] })
 
 const TEXTES = {
   libelle: 'Décrivez ce dont vous avez besoin',
-  exemple: 'Un métier, un service, un nom, une ville…',
-  action: 'Rechercher',
+  exemple: 'Métier, service, nom…',
+  action: 'Explorer',
+  lieu: 'Lieu',
+  partout: 'Partout',
 } as const
 
 const ACTION = `${EXPLORER_CHEMIN}/recherche`
 const idChamp = useId()
+const idLieu = useId()
+const avecLieux = computed(() => props.lieux.length > 0)
 const filtres = computed(() => [
   { name: 'categorie', value: props.categorie },
-  { name: 'pays', value: props.pays },
   { name: 'ville', value: props.ville },
+  ...(avecLieux.value ? [] : [{ name: 'pays', value: props.pays }]),
 ].filter((filtre) => filtre.value))
 </script>
 
 <template>
-  <form method="get" :action="ACTION" role="search" class="flex w-full flex-col gap-2">
-    <label :for="idChamp" class="text-(length:--fs-14) font-semibold text-texte-secondaire">{{ TEXTES.libelle }}</label>
-    <div class="flex flex-col gap-2 sm:flex-row">
+  <form
+    method="get"
+    :action="ACTION"
+    role="search"
+    class="flex w-full flex-col gap-2 rounded-(--rayon-carte) border border-bordure bg-champ p-2 shadow-md lg:flex-row lg:items-center lg:gap-0 lg:rounded-full lg:p-1.5"
+  >
+    <label :for="idChamp" class="sr-only">{{ TEXTES.libelle }}</label>
+    <div class="flex min-h-(--hauteur-controle) min-w-0 flex-1 items-center gap-3 px-3">
+      <UIcon name="i-ph-magnifying-glass" class="size-6 shrink-0 text-texte-secondaire" aria-hidden="true" />
       <input
         :id="idChamp"
         type="search"
@@ -40,12 +54,35 @@ const filtres = computed(() => [
         autocomplete="off"
         enterkeyhint="search"
         :placeholder="TEXTES.exemple"
-        class="min-h-(--hauteur-controle) min-w-0 flex-1 rounded-(--rayon-interne) border-2 border-encre bg-champ px-4 text-(length:--fs-16) text-encre placeholder:text-texte-secondaire"
+        class="min-h-(--cible-tactile) min-w-0 flex-1 border-0 bg-transparent text-(length:--fs-16) text-encre placeholder:text-texte-secondaire"
       >
-      <input v-for="filtre in filtres" :key="filtre.name" type="hidden" :name="filtre.name" :value="filtre.value">
-      <BsButton type="submit" class="sm:shrink-0">
-        {{ TEXTES.action }}
-      </BsButton>
     </div>
+    <input v-for="filtre in filtres" :key="filtre.name" type="hidden" :name="filtre.name" :value="filtre.value">
+
+    <div
+      v-if="avecLieux"
+      class="relative flex min-h-(--cible-tactile) items-center gap-2 border-t border-bordure px-3 lg:border-t-0 lg:border-l"
+    >
+      <label :for="idLieu" class="sr-only">{{ TEXTES.lieu }}</label>
+      <UIcon name="i-ph-map-pin" class="size-5 shrink-0 text-accent" aria-hidden="true" />
+      <select
+        :id="idLieu"
+        name="pays"
+        class="min-h-(--cible-tactile) w-full min-w-0 cursor-pointer appearance-none border-0 bg-transparent pr-7 text-(length:--fs-16) text-encre lg:w-auto lg:min-w-32"
+      >
+        <option value="">
+          {{ TEXTES.partout }}
+        </option>
+        <option v-for="lieu in lieux" :key="lieu.valeur" :value="lieu.valeur" :selected="lieu.valeur === pays">
+          {{ lieu.libelle }}
+        </option>
+      </select>
+      <UIcon name="i-ph-caret-down" class="pointer-events-none absolute right-3 size-4 text-texte-secondaire" aria-hidden="true" />
+    </div>
+
+    <BsButton type="submit" class="w-full lg:w-auto lg:shrink-0 lg:rounded-full!">
+      {{ TEXTES.action }}
+      <UIcon name="i-ph-arrow-right" class="size-5" aria-hidden="true" />
+    </BsButton>
   </form>
 </template>

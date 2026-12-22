@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import {
   EXPLORER_PAGES_MAX,
+  EXPLORER_TRANCHES,
+  EXPLORER_TRIS_PROFESSIONNELS,
+  EXPLORER_TRIS_SERVICES,
   EXPLORER_RECHERCHE_MAX,
   EXPLORER_RECHERCHE_MIN,
   EXPLORER_SLUG_FORMAT,
@@ -35,6 +38,21 @@ const schemaPage = z.coerce.number().int().min(1).max(EXPLORER_PAGES_MAX)
 export const schemaPageExplorerQuery = z.object({
   page: schemaPage.default(1),
 })
+
+/** Liste des professionnels : `?tri=nom|metier|ville&page=`. */
+export const schemaProfessionnelsExplorerQuery = z.object({
+  tri: z.enum(EXPLORER_TRIS_PROFESSIONNELS).default('nom'),
+  page: schemaPage.default(1),
+})
+export type ProfessionnelsExplorerQuery = z.infer<typeof schemaProfessionnelsExplorerQuery>
+
+/** Liste des services : `?tranche=…&tri=prix-asc|prix-desc|recents&page=`. */
+export const schemaServicesExplorerQuery = z.object({
+  tranche: z.enum(EXPLORER_TRANCHES).optional(),
+  tri: z.enum(EXPLORER_TRIS_SERVICES).default('recents'),
+  page: schemaPage.default(1),
+})
+export type ServicesExplorerQuery = z.infer<typeof schemaServicesExplorerQuery>
 
 export const schemaCategorieParam = z.object({ slug: schemaSlugExplorer })
 export const schemaLieuParam = z.object({ pays: schemaPaysExplorer, ville: schemaSlugExplorer.optional() })
