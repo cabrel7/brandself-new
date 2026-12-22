@@ -134,7 +134,7 @@ export interface StudioExplorerDTO {
   interrupteur: boolean
   /** La vitrine est visible dans Explorer en ce moment. */
   visible: boolean
-  /** Date (ISO 8601) d'apparition prévue ; dans le futur : en attente. */
+  /** Date (ISO 8601) d'ouverture à Explorer ; null si le professionnel s'est retiré ou n'a jamais été ouvert. */
   ouvertLe: string | null
   exclusion: { motif: string } | null
   manques: ManqueExplorer[]
@@ -142,6 +142,9 @@ export interface StudioExplorerDTO {
   /** Ville reconnue dans la liste d'Explorer ; null si la ville saisie n'est pas reconnue. */
   villeReconnue: string | null
   paysOuvert: boolean
-  /** Un avis de prévenance reste à montrer au professionnel dans le studio. */
+  /**
+   * L'avis « votre vitrine apparaît dans Explorer » reste à montrer : vitrine ouverte par défaut, sans décision du professionnel
+   * (`explorer_choisi_le` NULL), avis pas encore vu et vitrine non exclue. Aucun e-mail ni délai.
+   */
   avisAVoir: boolean
 }

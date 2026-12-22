@@ -121,6 +121,9 @@ export const ERROR_CODES = [
   'RECHERCHE_INVALIDE',
   'CATEGORIE_INTROUVABLE',
   'LIEU_INTROUVABLE',
+  // Explorer v1 : côté studio (le professionnel choisit d'apparaître).
+  'EXPLORER_EXCLUE',
+  'METIER_INTROUVABLE',
   'ERREUR_INTERNE',
 ] as const
 
@@ -239,11 +242,15 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   RECHERCHE_INVALIDE: 422,
   CATEGORIE_INTROUVABLE: 404,
   LIEU_INTROUVABLE: 404,
+  EXPLORER_EXCLUE: 409,
+  METIER_INTROUVABLE: 422,
   ERREUR_INTERNE: 500,
 }
 
 export interface ErrorData {
   code: ErrorCode
+  /** EXPLORER_EXCLUE : motif de l'exclusion, montré au seul propriétaire de la vitrine. */
+  motif?: string
   champs?: Record<string, string[] | undefined>
   manquants?: string[]
   retryAfter?: number

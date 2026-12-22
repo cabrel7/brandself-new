@@ -481,10 +481,13 @@ const JOURS_PAYANT_ECOULES = 15
 const JOURS_GRACE_ECOULES = 3
 const JOURS_GRACE_ACTIVATION = 33
 
+const MOTIF_EXCLUSION_DEMO = 'Vitrine de démonstration'
+
 /**
  * Explorer v1 : rattachement normalisé de la démonstration (métier « Cardiologue », ville « Douala », Cameroun). Les catalogues
  * (taxonomie, villes) viennent de la MIGRATION 0039, pas d'ici : le seed ne fait que les lire (un catalogue absent donne NULL et
- * n'échoue pas). La vitrine n'est PAS ouverte à Explorer (`explorer_ouvert_le` reste NULL) : s'ouvrir est un choix du professionnel.
+ * n'échoue pas). Les vitrines de démonstration ne doivent JAMAIS apparaître dans Explorer, même complètes et ouvertes par défaut : elles
+ * portent une exclusion que leur propriétaire ne peut pas lever (`explorer_exclu_le` + motif, posés ensemble : contrainte de la base).
  */
 async function rattachementExplorerDemo(): Promise<{ explorerMetierId: string | null, explorerVilleId: string | null }> {
   const [metier] = await db
@@ -564,6 +567,8 @@ async function assurerVarianteDemo(variante: VarianteDemo, maintenant: Date): Pr
     bio: "J'accompagne mes patients du diagnostic au suivi, en cabinet et à l'hôpital.",
     palette: 'terracotta',
     publieeLe: maintenant,
+    explorerExcluLe: maintenant,
+    explorerExclusionMotif: MOTIF_EXCLUSION_DEMO,
     ...(await rattachementExplorerDemo()),
   } as const
   await db
@@ -830,6 +835,8 @@ async function main(): Promise<void> {
     whatsapp: null,
     palette: 'terracotta',
     publieeLe: new Date(),
+    explorerExcluLe: new Date(),
+    explorerExclusionMotif: MOTIF_EXCLUSION_DEMO,
     ...(await rattachementExplorerDemo()),
   } as const
 

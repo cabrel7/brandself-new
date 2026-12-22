@@ -24,6 +24,7 @@ import { Reglages } from './reglages'
 import { getTotaux7J } from './statistiques'
 import { sqlVitrinePublique } from './visibilite'
 import { invaliderCompteursExplorer } from './explorer/compteurs'
+import { rapprocherMetier, rapprocherVille } from './explorer/rapprochement'
 import { computeMissingForPublication, computeNextStep } from './vitrines-regles'
 
 export { computeMissingForPublication, computeNextStep } from './vitrines-regles'
@@ -115,6 +116,9 @@ export async function createVitrine(userId: string, input: VitrineCreateInput, n
           prenom: input.prenom,
           nom: input.nom,
           metier: input.metier,
+          // Explorer : une vitrine apparaît par défaut dès qu'elle est complète (aucune décision explicite : `explorer_choisi_le` reste NULL).
+          explorerOuvertLe: now,
+          explorerMetierId: await rapprocherMetier(tx, input.metier),
           // Le fuseau du compte devient celui de la vitrine (modifiable ensuite via /moi).
           fuseau: sql<string>`(select ${users.fuseau} from ${users} where ${users.id} = ${userId})`,
         })
@@ -177,7 +181,21 @@ export async function updateVitrine(userId: string, patch: VitrineUpdateInput): 
         if (manquants.length > 0) throw new UnprocessableError('PUBLICATION_INCOMPLETE', { manquants })
       }
 
-      await tx.update(vitrines).set({ ...changes, updatedAt: new Date() }).where(eq(vitrines.id, current.id))
+      // Explorer : le rattachement normalisé suit le texte libre, dans la même transaction. Un métier sans correspondance exacte CONSERVE
+      // l'ancien rattachement ; la ville est purement dérivée (sans correspondance : NULL).
+      const rattachement: Partial<Pick<VitrineRow, 'explorerMetierId' | 'explorerVilleId'>> = {}
+      if (changes.metier !== undefined) {
+        const metierId = await rapprocherMetier(tx, changes.metier)
+        if (metierId !== null) rattachement.explorerMetierId = metierId
+      }
+      if (changes.ville !== undefined || changes.pays !== undefined) {
+        rattachement.explorerVilleId = await rapprocherVille(
+          tx,
+          changes.ville === undefined ? current.ville : changes.ville,
+          changes.pays === undefined ? current.pays : changes.pays,
+        )
+      }
+      await tx.update(vitrines).set({ ...changes, ...rattachement, updatedAt: new Date() }).where(eq(vitrines.id, current.id))
       return { previousPhotoId: current.photoMediaId, seoAPlanifier: seoAReplanifier(current, changes) ? current.id : null }
     })
   } catch (error) {

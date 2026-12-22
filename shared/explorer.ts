@@ -1,7 +1,8 @@
 /**
  * Explorer v1 (annuaire) : constantes et règles pures partagées entre le serveur, la base et l'interface.
- * Aucune dépendance : ce fichier est importé côté serveur ET côté application.
+ * Aucune dépendance d'exécution (imports de types seulement) : ce fichier est importé côté serveur ET côté application.
  */
+import type { StudioExplorerDTO } from './dto/explorer'
 
 /** Une page de catégorie ou de lieu n'est indexable qu'à partir de ce nombre de vitrines visibles. */
 export const EXPLORER_SEUIL_INDEXATION = 3
@@ -40,6 +41,11 @@ export const EXPLORER_RECHERCHE_MAX = 80
 export const EXPLORER_RECHERCHE_CATEGORIES_MAX = 5
 /** Limite de requêtes publiques (par minute et par adresse IP). */
 export const EXPLORER_LIMITE_PAR_MINUTE = 60
+/** Studio : nombre maximal de métiers proposés par la recherche « Métier dans Explorer ». */
+export const EXPLORER_METIERS_MAX = 10
+/** Studio : changements de l'interrupteur « Apparaître dans Explorer » par utilisateur et par fenêtre (évite de remonter en tête des nouveautés). */
+export const EXPLORER_INTERRUPTEUR_LIMITE = 10
+export const EXPLORER_INTERRUPTEUR_FENETRE_SECONDES = 3600
 /** Durée du cache des compteurs (catégories et lieux), en secondes. */
 export const EXPLORER_COMPTEURS_TTL_SECONDES = 120
 /** Clé Redis des compteurs. */
@@ -83,8 +89,11 @@ export function normaliserTerme(terme: string): string {
     .trim()
 }
 
-/** Ce qui manque à une vitrine pour apparaître dans Explorer. */
-export const EXPLORER_MANQUES = ['publication', 'photo', 'nom', 'metier', 'lieu', 'accroche', 'service'] as const
+/**
+ * Ce qui manque à une vitrine pour apparaître dans Explorer. Le métier rattaché à la liste d'Explorer n'en fait PAS partie : il ne sert
+ * qu'à figurer aussi dans les pages par catégorie (une vitrine sans rattachement apparaît quand même partout ailleurs).
+ */
+export const EXPLORER_MANQUES = ['publication', 'photo', 'nom', 'lieu', 'accroche', 'service'] as const
 export type ManqueExplorer = (typeof EXPLORER_MANQUES)[number]
 
 /** Données minimales d'une vitrine pour décider de son éligibilité. */
@@ -94,8 +103,6 @@ export interface SourceExplorable {
   photo: boolean
   prenom: string | null
   nom: string | null
-  /** Métier rattaché à un métier de niveau 3 actif dont les ancêtres sont actifs. */
-  metierRattache: boolean
   ville: string | null
   /** Le pays de la vitrine est ouvert à Explorer. */
   paysOuvert: boolean
@@ -122,11 +129,29 @@ export function evaluerExplorable(source: SourceExplorable): EvaluationExplorabl
   if (!source.publique) manques.push('publication')
   if (!source.photo) manques.push('photo')
   if (!renseigne(`${source.prenom ?? ''}${source.nom ?? ''}`)) manques.push('nom')
-  if (!source.metierRattache) manques.push('metier')
   if (!renseigne(source.ville) || !source.paysOuvert) manques.push('lieu')
   if (!renseigne(source.accroche)) manques.push('accroche')
   if (source.servicesActifs < 1) manques.push('service')
   return { eligible: manques.length === 0, manques }
+}
+
+/** État de la vitrine dans Explorer, tel que le studio l'affiche au professionnel. */
+export type EtatStudioExplorer = 'exclue' | 'visible' | 'prevue' | 'en_attente' | 'retiree'
+
+/**
+ * État affiché, lu sur les seuls champs de `StudioExplorerDTO` (ordre de décision) :
+ * exclue (la modération l'emporte sur tout) > visible > prévue (interrupteur à « oui » et apparition datée dans le futur) >
+ * en attente (interrupteur à « oui » mais pas visible : voir `manques`) > retirée (interrupteur à « non »).
+ */
+export function etatStudioExplorer(
+  dto: Pick<StudioExplorerDTO, 'interrupteur' | 'visible' | 'ouvertLe' | 'exclusion'>,
+  maintenant: Date = new Date(),
+): EtatStudioExplorer {
+  if (dto.exclusion !== null) return 'exclue'
+  if (dto.visible) return 'visible'
+  if (!dto.interrupteur) return 'retiree'
+  if (dto.ouvertLe !== null && new Date(dto.ouvertLe).getTime() > maintenant.getTime()) return 'prevue'
+  return 'en_attente'
 }
 
 /** Une page de liste est indexable si elle porte assez de vitrines et qu'elle n'est pas une page suivante. */

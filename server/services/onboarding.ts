@@ -23,6 +23,8 @@ import { db } from '../utils/db'
 import { PG_FOREIGN_KEY_VIOLATION, PG_UNIQUE_VIOLATION, readPgError } from '../utils/pg-error'
 import { planifierRegenerationSeo } from '../jobs/seo'
 import { enforceLimit } from './limiteur'
+import { invaliderCompteursExplorer } from './explorer/compteurs'
+import { rapprocherMetier, rapprocherVille } from './explorer/rapprochement'
 import { createGeneration } from './ia/generations'
 import { signatureEntreesSeo } from './ia/seo-regles'
 import type { CreationResultat } from './ia/generations'
@@ -600,6 +602,10 @@ async function creerVitrineEtServices(
         }),
     photoMediaId: ligne.photoMediaId,
     palette: input.palette,
+    // Explorer : la vitrine complète apparaît par défaut (aucune décision explicite : `explorer_choisi_le` reste NULL) ; rattachement normalisé.
+    explorerOuvertLe: now,
+    explorerMetierId: await rapprocherMetier(tx, identite.metier),
+    explorerVilleId: await rapprocherVille(tx, identite.ville, identite.pays),
     // Le fuseau du compte devient celui de la vitrine (même sous-requête que createVitrine).
     fuseau: sql<string>`(select ${users.fuseau} from ${users} where ${users.id} = ${userId})`,
     // Photo, accroche, présentation et identité sont validées : la vitrine est publiable, donc publiée.
@@ -682,6 +688,7 @@ export async function terminer(userId: string, input: OnboardingTerminerInput, n
   // Après le commit, jamais bloquant (`planifierRegenerationSeo` ne lève pas) : sans SEO produit par l'onboarding
   // (génération v1, SEO rejeté, repli), la vitrine en reçoit un en tâche de fond.
   if (resultat.aPlanifier !== null) await planifierRegenerationSeo(resultat.aPlanifier)
+  if (resultat.creee) await invaliderCompteursExplorer()
   return { creee: resultat.creee, essai: resultat.essai }
 }
 
