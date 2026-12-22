@@ -112,16 +112,18 @@ async function executer(tx: Tx, instructions: string[]): Promise<void> {
 }
 
 /**
- * Rejeu dans l'ordre des migrations : 0036 puis 0037. La v1 `rappels` de 0037 est retirée d'abord (transaction annulée par le
- * test) : l'ancienne liste de catégories de 0036 la refuserait au VALIDATE (comportement prouvé dans migration-0037) ; 0037 la
- * recrée ensuite (ON CONFLICT DO NOTHING).
+ * Rejeu dans l'ordre des migrations : 0036, 0037 puis 0039 (Explorer, POSTÉRIEURE : elle redéfinit à son tour les CHECK de l'outbox, 25 types).
+ * Sans elle, le rejeu laisserait l'état « à la migration 0037 » (22 types) et non l'état COURANT que les tests comparent à l'origine.
+ * La v1 `rappels` de 0037 est retirée d'abord (transaction annulée par le test) : l'ancienne liste de catégories de 0036 la refuserait au
+ * VALIDATE (comportement prouvé dans migration-0037) ; 0037 la recrée ensuite (ON CONFLICT DO NOTHING).
  */
-async function rejouerJusqua0037(tx: Tx): Promise<void> {
+async function rejouerJusqua0039(tx: Tx): Promise<void> {
   await tx.execute(sql`ALTER TABLE configuration_versions DISABLE TRIGGER configuration_versions_proteger`)
   await tx.execute(sql`DELETE FROM configuration_versions WHERE categorie = 'rappels'`)
   await tx.execute(sql`ALTER TABLE configuration_versions ENABLE TRIGGER configuration_versions_proteger`)
   await executer(tx, instructionsUp('0036'))
   await executer(tx, instructionsUp('0037'))
+  await executer(tx, instructionsUp('0039'))
 }
 
 async function dansTransactionAnnulee(corps: (tx: Tx) => Promise<void>): Promise<void> {
@@ -996,8 +998,8 @@ describe('migration 0036 : rejeu, retour arrière documenté, remontée', () => 
       const structureAvant = await structure(tx)
       const versionsAvant = await versionsEssai(tx)
 
-      await rejouerJusqua0037(tx)
-      await rejouerJusqua0037(tx)
+      await rejouerJusqua0039(tx)
+      await rejouerJusqua0039(tx)
 
       expect(await structure(tx)).toEqual(structureAvant)
       expect(await versionsEssai(tx)).toEqual(versionsAvant)
@@ -1013,7 +1015,7 @@ describe('migration 0036 : rejeu, retour arrière documenté, remontée', () => 
       await tx.execute(insererVersion('a9000000-essai-inscription-2', 'essai', 'inscription', 2, 'active'))
       const avant = await versionsEssai(tx)
 
-      await rejouerJusqua0037(tx)
+      await rejouerJusqua0039(tx)
 
       expect(await versionsEssai(tx)).toEqual(avant)
       expect(avant.map((r) => `${r.id}:${r.statut}`)).toEqual([`${ID_SEED}:remplacee`, 'a9000000-essai-inscription-2:active'])
@@ -1029,7 +1031,7 @@ describe('migration 0036 : rejeu, retour arrière documenté, remontée', () => 
       await tx.execute(sql`ALTER TABLE emails_transactionnels DROP CONSTRAINT emails_transactionnels_type_check`)
       const attendu = await structure(tx)
 
-      await rejouerJusqua0037(tx)
+      await rejouerJusqua0039(tx)
 
       const apres = await structure(tx)
       expect(apres.contraintes.map((c) => c.nom)).toEqual(expect.arrayContaining(['abonnements_origine_check', 'emails_transactionnels_type_check']))
@@ -1046,7 +1048,8 @@ describe('migration 0036 : rejeu, retour arrière documenté, remontée', () => 
       await tx.execute(insererEmail('mail-constat', TYPE_CONSTAT_ESSAI, OCCURRENCE_ESSAI))
       await tx.execute(insererEmail('mail-rappel', 'abonnement_rappel', '2026-12-07'))
 
-      // Ordre inverse des migrations : 0037 (retire ses types et sa catégorie) puis 0036.
+      // Ordre inverse des migrations : 0039 (Explorer, retire ses trois types), 0037 (retire ses types et sa catégorie) puis 0036.
+      await executer(tx, instructionsRollback('0039'))
       await executer(tx, instructionsRollback('0037'))
       await executer(tx, instructionsRollback())
 
@@ -1082,7 +1085,7 @@ describe('migration 0036 : rejeu, retour arrière documenté, remontée', () => 
       expect(erreurPostgres(constat.brute).contrainte).toBe('emails_transactionnels_type_check')
       expect(erreurPostgres(categorie.brute).contrainte).toBe('configuration_versions_categorie_check')
 
-      await rejouerJusqua0037(tx)
+      await rejouerJusqua0039(tx)
 
       const structureRemontee = await structure(tx)
       expect(structureRemontee.contraintes).toEqual(structureOrigine.contraintes)

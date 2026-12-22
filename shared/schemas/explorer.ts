@@ -1,0 +1,101 @@
+import { z } from 'zod'
+import {
+  EXPLORER_PAGES_MAX,
+  EXPLORER_RECHERCHE_MAX,
+  EXPLORER_RECHERCHE_MIN,
+  EXPLORER_SLUG_FORMAT,
+  EXPLORER_SLUG_LONGUEUR_MAX,
+} from '../explorer'
+
+const MOTIF_MIN = 5
+const MOTIF_MAX = 500
+const LIBELLE_MIN = 2
+const LIBELLE_MAX = 80
+const DESCRIPTION_MAX = 600
+const TERME_MAX = 80
+const NIVEAU_DOMAINE = 1
+const NIVEAU_METIER = 3
+
+export const schemaSlugExplorer = z
+  .string()
+  .trim()
+  .min(1)
+  .max(EXPLORER_SLUG_LONGUEUR_MAX)
+  .regex(EXPLORER_SLUG_FORMAT, 'minuscules, chiffres et tirets uniquement')
+
+/** Code pays ISO 3166-1 alpha-2, en minuscules dans les URL. */
+export const schemaPaysExplorer = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z]{2}$/, 'code pays à deux lettres')
+
+const schemaPage = z.coerce.number().int().min(1).max(EXPLORER_PAGES_MAX)
+
+/** Paramètres de page d'une liste (`?page=`). Défaut : 1. */
+export const schemaPageExplorerQuery = z.object({
+  page: schemaPage.default(1),
+})
+
+export const schemaCategorieParam = z.object({ slug: schemaSlugExplorer })
+export const schemaLieuParam = z.object({ pays: schemaPaysExplorer, ville: schemaSlugExplorer.optional() })
+
+/** Recherche : `q` rognée de 2 à 80 caractères ; filtres facultatifs. */
+export const schemaRechercheExplorerQuery = z.object({
+  q: z.string().trim().min(EXPLORER_RECHERCHE_MIN).max(EXPLORER_RECHERCHE_MAX),
+  categorie: schemaSlugExplorer.optional(),
+  pays: schemaPaysExplorer.optional(),
+  ville: schemaSlugExplorer.optional(),
+  page: schemaPage.default(1),
+})
+export type RechercheExplorerQuery = z.infer<typeof schemaRechercheExplorerQuery>
+
+/** Studio : le professionnel choisit d'apparaître ou non. */
+export const schemaStudioExplorerPut = z.object({ actif: z.boolean() }).strict()
+export const schemaStudioMetierPut = z.object({ metierId: z.string().trim().min(1).max(64) }).strict()
+export const schemaStudioMetiersQuery = z.object({ q: z.string().trim().max(TERME_MAX).default('') })
+
+/** Administration : exclure ou rétablir une vitrine, avec un motif. */
+export const schemaAdminExclusion = z.object({ motif: z.string().trim().min(MOTIF_MIN).max(MOTIF_MAX) }).strict()
+
+/** Administration : taxonomie. Le niveau 1 n'a pas de parent ; les autres en ont un. */
+export const schemaAdminCategorie = z
+  .object({
+    slug: schemaSlugExplorer,
+    libelle: z.string().trim().min(LIBELLE_MIN).max(LIBELLE_MAX),
+    description: z.string().trim().max(DESCRIPTION_MAX).nullable().default(null),
+    niveau: z.number().int().min(NIVEAU_DOMAINE).max(NIVEAU_METIER),
+    parentId: z.string().trim().min(1).max(64).nullable(),
+    ordre: z.number().int().min(0).default(0),
+    actif: z.boolean().default(true),
+  })
+  .strict()
+  .refine((valeur) => (valeur.niveau === NIVEAU_DOMAINE) === (valeur.parentId === null), {
+    message: 'un domaine n’a pas de parent, les autres niveaux en ont un',
+    path: ['parentId'],
+  })
+export const schemaAdminCategoriePatch = z
+  .object({
+    libelle: z.string().trim().min(LIBELLE_MIN).max(LIBELLE_MAX),
+    description: z.string().trim().max(DESCRIPTION_MAX).nullable(),
+    ordre: z.number().int().min(0),
+    actif: z.boolean(),
+  })
+  .partial()
+  .strict()
+
+export const schemaAdminSynonyme = z
+  .object({ categorieId: z.string().trim().min(1).max(64), terme: z.string().trim().min(LIBELLE_MIN).max(LIBELLE_MAX) })
+  .strict()
+
+export const schemaAdminVille = z
+  .object({
+    paysCode: schemaPaysExplorer,
+    slug: schemaSlugExplorer,
+    libelle: z.string().trim().min(LIBELLE_MIN).max(LIBELLE_MAX),
+    actif: z.boolean().default(true),
+  })
+  .strict()
+
+/** Administration : lancement de la campagne de prévenance. `aBlanc` ne planifie aucun e-mail. */
+export const schemaAdminPrevenance = z.object({ aBlanc: z.boolean().default(true) }).strict()

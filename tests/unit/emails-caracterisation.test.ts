@@ -3,6 +3,7 @@ import { buildTransactionalEmail } from '../../server/services/emails/contenus'
 import type { TransactionalEmailContent } from '../../server/services/emails/contenus'
 import { buildOtpEmail } from '../../server/services/emails/otp-contenu'
 import type { EmailMessage } from '../../server/services/emails/transport'
+import { EXPLORER_TYPES_EMAIL } from '../../shared/explorer'
 import { TRANSACTIONAL_EMAIL_TYPES } from '../../shared/jobs'
 import type { TransactionalEmailType } from '../../shared/jobs'
 import { RAPPEL_JOURNEE_MAX_LIGNES } from '../../shared/notifications'
@@ -326,7 +327,16 @@ function casConstatAbonnementOffert(fuseau: Fuseau): Cas[] {
   ]
 }
 
-const CAS_PAR_TYPE: Record<TransactionalEmailType, (fuseau: Fuseau) => Cas[]> = {
+// Explorer (migration 0039, PR 1 : contrat et schéma seulement) : les trois types d'e-mail sont déclarés dans l'outbox mais leur CONTENU
+// n'existe pas encore (aucun gabarit dans server/services/emails). Ils sont donc les SEULS types sans cas ; la PR qui écrit leur contenu
+// doit les ajouter à CAS_PAR_TYPE et retirer cette exception (le test « should cover every transactional type » l'impose).
+type TypeExplorer = (typeof EXPLORER_TYPES_EMAIL)[number]
+type TypeAvecContenu = Exclude<TransactionalEmailType, TypeExplorer>
+const TYPES_AVEC_CONTENU: readonly TypeAvecContenu[] = TRANSACTIONAL_EMAIL_TYPES.filter(
+  (type): type is TypeAvecContenu => !(EXPLORER_TYPES_EMAIL as readonly string[]).includes(type),
+)
+
+const CAS_PAR_TYPE: Record<TypeAvecContenu, (fuseau: Fuseau) => Cas[]> = {
   reservation_visiteur_recue: (f) => casReservation('reservation_visiteur_recue', f),
   reservation_visiteur_confirmee: (f) => casReservation('reservation_visiteur_confirmee', f),
   reservation_visiteur_annulee: (f) => casReservation('reservation_visiteur_annulee', f),
@@ -387,7 +397,7 @@ function decrireCas(type: string, cas: readonly Cas[], fuseau: Fuseau): string[]
   ].join('\n'))
 }
 
-function decrireType(type: TransactionalEmailType): string {
+function decrireType(type: TypeAvecContenu): string {
   return FUSEAUX.flatMap((fuseau) => decrireCas(type, CAS_PAR_TYPE[type](fuseau), fuseau)).join('\n')
 }
 
@@ -402,10 +412,11 @@ function decrireHtml(type: string, fabrique: (fuseau: Fuseau) => Cas[]): string 
 
 describe('e-mails : caractérisation du contenu actuel (texte seul)', () => {
   it('should cover every transactional type declared by the outbox', () => {
-    expect(Object.keys(CAS_PAR_TYPE).sort()).toEqual([...TRANSACTIONAL_EMAIL_TYPES].sort())
+    expect(Object.keys(CAS_PAR_TYPE).sort()).toEqual([...TYPES_AVEC_CONTENU].sort())
+    expect([...Object.keys(CAS_PAR_TYPE), ...EXPLORER_TYPES_EMAIL].sort()).toEqual([...TRANSACTIONAL_EMAIL_TYPES].sort())
   })
 
-  it.each(TRANSACTIONAL_EMAIL_TYPES)('should keep the exact current message when building %s', async (type) => {
+  it.each(TYPES_AVEC_CONTENU)('should keep the exact current message when building %s', async (type) => {
     const instantane = decrireType(type)
 
     await expect(instantane).toMatchFileSnapshot(`./__snapshots__/emails/${type}.txt`)
@@ -538,7 +549,7 @@ describe('e-mails : invariants du texte actuel (hors snapshot)', () => {
       'abonnement_essai_services',
       'abonnement_essai_statistiques',
     ]
-    for (const type of TRANSACTIONAL_EMAIL_TYPES) {
+    for (const type of TYPES_AVEC_CONTENU) {
       const [cas] = CAS_PAR_TYPE[type]('Africa/Douala')
       const message = buildTransactionalEmail(cas!.contenu)
       expect(Object.keys(message.headers ?? {}).includes('List-Unsubscribe'), type).toBe(relationnels.includes(type))

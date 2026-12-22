@@ -34,6 +34,8 @@ export const RESERVED_USERNAMES = [
   // Dossier public/brand/ (logo, icônes, image de partage) : mis en cache par nginx comme des fichiers statiques
   // (deploy/nginx/jesuis-pro.conf.example). Une vitrine « brand » verrait ses sous-pages HTML figées comme des fichiers.
   'brand',
+  // Explorer (annuaire) : /explorer est une route de l'application, jamais une vitrine.
+  'explorer',
 ]
 
 export function isReserved(value: string): boolean {

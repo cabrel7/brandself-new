@@ -5,6 +5,7 @@ import { Client } from 'pg'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { ADMIN_A2_EMAIL_TYPES } from '../../shared/admin-a2'
 import { ESSAI_CONSTAT_EMAIL_TYPE, ESSAI_EMAIL_TYPES } from '../../shared/essai'
+import { EXPLORER_TYPES_EMAIL } from '../../shared/explorer'
 import { TRANSACTIONAL_EMAIL_TYPES } from '../../shared/jobs'
 import { EMAIL_CATEGORIES, EMAIL_STATUTS } from '../../shared/notifications'
 import { CONSTAT_ABONNEMENT_EMAIL_TYPE, RAPPEL_GRACE_EMAIL_TYPE } from '../../shared/rappels-abonnement'
@@ -253,7 +254,18 @@ describe('migration 0020 : fichier, journal et synchronisation avec shared/', ()
     // Les types `abonnement_rappel` et `paiement_confirme` sont ajoutés par la migration 0021 (S10) : leur CHECK est prouvée dans migration-0021.test.ts.
     // Les 2 types d'essai gratuit sont ajoutés par la migration 0036 (E1) : prouvés dans migration-0036-essai-gratuit.test.ts.
     // Les 2 types de rappels de grâce et de constat sont ajoutés par la migration 0037 (R1) : prouvés dans migration-0037-rappels-grace.test.ts.
-    expect(valeursContrainte('emails_transactionnels_type_check')).toEqual(TRANSACTIONAL_EMAIL_TYPES.filter((type) => !TYPES_AJOUTES_PAR_0021.includes(type) && !(ADMIN_A2_EMAIL_TYPES as readonly string[]).includes(type) && !(ESSAI_EMAIL_TYPES as readonly string[]).includes(type) && type !== ESSAI_CONSTAT_EMAIL_TYPE && type !== RAPPEL_GRACE_EMAIL_TYPE && type !== CONSTAT_ABONNEMENT_EMAIL_TYPE))
+    expect(valeursContrainte('emails_transactionnels_type_check')).toEqual(TRANSACTIONAL_EMAIL_TYPES.filter((type) => !TYPES_AJOUTES_PAR_0021.includes(type) && !(ADMIN_A2_EMAIL_TYPES as readonly string[]).includes(type) && !(ESSAI_EMAIL_TYPES as readonly string[]).includes(type) && type !== ESSAI_CONSTAT_EMAIL_TYPE && type !== RAPPEL_GRACE_EMAIL_TYPE && type !== CONSTAT_ABONNEMENT_EMAIL_TYPE && !(EXPLORER_TYPES_EMAIL as readonly string[]).includes(type)))
+  })
+
+  it('ne retire du code que des types dont la CHECK est posée par une migration POSTÉRIEURE (0039 : Explorer)', () => {
+    // Garde-fou du filtre ci-dessus : un type du code absent de cette migration doit figurer, entre guillemets, dans la CHECK d'une migration ultérieure.
+    const fichier0039 = migrationFiles().filter((file) => file.startsWith('0039_'))
+    expect(fichier0039).toHaveLength(1)
+    const apres = lireBrut(fichier0039[0]!)
+    for (const type of EXPLORER_TYPES_EMAIL) {
+      expect(valeursContrainte('emails_transactionnels_type_check')).not.toContain(type)
+      expect(apres).toContain(`'${type}'`)
+    }
   })
 
   it('recopie exactement EMAIL_STATUTS et EMAIL_CATEGORIES dans leurs CHECK', () => {

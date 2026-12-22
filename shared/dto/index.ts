@@ -109,3 +109,14 @@ export type {
   OnboardingReponse,
   OnboardingTerminerReponse,
 } from './onboarding'
+export type {
+  CarteVitrineDTO,
+  ElementFilDTO,
+  EnfantExplorerDTO,
+  PageListeDTO,
+  LieuExplorerDTO,
+  AccueilExplorerDTO,
+  RechercheDTO,
+  MetierExplorerDTO,
+  StudioExplorerDTO,
+} from './explorer'

@@ -61,7 +61,8 @@ describe('e-mails transactionnels A2', () => {
     expect(new Set(TRANSACTIONAL_EMAIL_TYPES).size).toBe(TRANSACTIONAL_EMAIL_TYPES.length)
     // 17 types avant E1 + les deux relances de l'essai gratuit (abonnement_essai_services, abonnement_essai_statistiques)
     // + le constat de fin d'essai (abonnement_essai_constat) + R1 : rappel de grâce et constat de fin d'abonnement payé.
-    expect(TRANSACTIONAL_EMAIL_TYPES).toHaveLength(22)
+    // + les 3 e-mails d'Explorer (prévenance, exclusion, rétablissement) : 25.
+    expect(TRANSACTIONAL_EMAIL_TYPES).toHaveLength(25)
   })
 })
 

@@ -4,6 +4,7 @@ import type { IaJobData, SeoJobData } from './schemas/ia'
 import { ADMIN_A2_EMAIL_TYPES } from './admin-a2'
 import { ESSAI_CONSTAT_EMAIL_TYPE, ESSAI_EMAIL_TYPES } from './essai'
 import { CONSTAT_ABONNEMENT_EMAIL_TYPE, RAPPEL_GRACE_EMAIL_TYPE } from './rappels-abonnement'
+import { EXPLORER_TYPES_EMAIL } from './explorer'
 
 // Une file = une nature de travail et un profil de latence. Une opération sensible à la latence n'attend
 // jamais derrière une opération lente ou limitée en débit.
@@ -73,6 +74,8 @@ export const TRANSACTIONAL_EMAIL_TYPES = [
   // R1 : rappels pendant la grâce (J+n) et constat de fin d'abonnement payé (e-mails de service).
   RAPPEL_GRACE_EMAIL_TYPE,
   CONSTAT_ABONNEMENT_EMAIL_TYPE,
+  // Explorer v1 : prévenance (avant apparition automatique), exclusion et rétablissement par l'administration.
+  ...EXPLORER_TYPES_EMAIL,
 ] as const
 
 export type TransactionalEmailType = (typeof TRANSACTIONAL_EMAIL_TYPES)[number]

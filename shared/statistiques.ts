@@ -15,14 +15,14 @@ export const LIBELLES_PAGES: Record<PageStat, string> = {
 
 export const SOURCES_STAT = ['direct', 'interne', 'google', 'bing', 'duckduckgo', 'yahoo', 'facebook',
   'instagram', 'linkedin', 'twitter', 'x', 'youtube', 'tiktok', 'whatsapp', 'telegram',
-  'pinterest', 'reddit', 'autre'] as const
+  'pinterest', 'reddit', 'explorer', 'autre'] as const
 export type SourceStat = (typeof SOURCES_STAT)[number]
 export const LIBELLES_SOURCES: Record<SourceStat, string> = {
   direct: 'Accès direct', interne: 'Depuis votre vitrine', google: 'Google', bing: 'Bing',
   duckduckgo: 'DuckDuckGo', yahoo: 'Yahoo', facebook: 'Facebook', instagram: 'Instagram',
   linkedin: 'LinkedIn', twitter: 'X (Twitter)', x: 'X (Twitter)', youtube: 'YouTube',
   tiktok: 'TikTok', whatsapp: 'WhatsApp', telegram: 'Telegram', pinterest: 'Pinterest',
-  reddit: 'Reddit', autre: 'Autre source',
+  reddit: 'Reddit', explorer: 'Explorer', autre: 'Autre source',
 }
 /** Suffixes d'hôtes appariés (égalité ou fin de chaîne `.{suffixe}`), le plus long d'abord à l'usage. */
 export const SOURCES_HOTES: readonly { suffixe: string, source: SourceStat }[] = [

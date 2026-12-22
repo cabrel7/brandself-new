@@ -7,6 +7,8 @@ import { deleteMediaIfUnreferenced, uploadMedia } from '../services/medias'
 import {
   abonnements,
   disponibilites,
+  explorerCategories,
+  explorerVilles,
   liens,
   medias,
   messages,
@@ -479,6 +481,25 @@ const JOURS_PAYANT_ECOULES = 15
 const JOURS_GRACE_ECOULES = 3
 const JOURS_GRACE_ACTIVATION = 33
 
+/**
+ * Explorer v1 : rattachement normalisé de la démonstration (métier « Cardiologue », ville « Douala », Cameroun). Les catalogues
+ * (taxonomie, villes) viennent de la MIGRATION 0039, pas d'ici : le seed ne fait que les lire (un catalogue absent donne NULL et
+ * n'échoue pas). La vitrine n'est PAS ouverte à Explorer (`explorer_ouvert_le` reste NULL) : s'ouvrir est un choix du professionnel.
+ */
+async function rattachementExplorerDemo(): Promise<{ explorerMetierId: string | null, explorerVilleId: string | null }> {
+  const [metier] = await db
+    .select({ id: explorerCategories.id })
+    .from(explorerCategories)
+    .where(and(eq(explorerCategories.slug, 'cardiologue'), eq(explorerCategories.niveau, 3)))
+    .limit(1)
+  const [ville] = await db
+    .select({ id: explorerVilles.id })
+    .from(explorerVilles)
+    .where(and(eq(explorerVilles.paysCode, 'CM'), eq(explorerVilles.slug, 'douala')))
+    .limit(1)
+  return { explorerMetierId: metier?.id ?? null, explorerVilleId: ville?.id ?? null }
+}
+
 interface VarianteDemo {
   cle: 'payant' | 'grace'
   userId: string
@@ -543,6 +564,7 @@ async function assurerVarianteDemo(variante: VarianteDemo, maintenant: Date): Pr
     bio: "J'accompagne mes patients du diagnostic au suivi, en cabinet et à l'hôpital.",
     palette: 'terracotta',
     publieeLe: maintenant,
+    ...(await rattachementExplorerDemo()),
   } as const
   await db
     .insert(vitrines)
@@ -808,6 +830,7 @@ async function main(): Promise<void> {
     whatsapp: null,
     palette: 'terracotta',
     publieeLe: new Date(),
+    ...(await rattachementExplorerDemo()),
   } as const
 
   if (!vitrineExistante) {

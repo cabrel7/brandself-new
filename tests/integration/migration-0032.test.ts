@@ -126,6 +126,46 @@ async function rejouer(executeur: Executeur): Promise<void> {
   for (const instruction of instructionsMigration()) await executeur.execute(sql.raw(instruction))
 }
 
+// --- Migration 0039 (Explorer) : POSTÉRIEURE à 0032, mais elle dépend de `pays` (colonne `explorer_ouvert`, clé étrangère de
+// `explorer_villes`). Pour éprouver 0032 SEULE (retour arrière documenté, remontée), le test retire d'abord 0039 par son propre
+// bloc ROLLBACK, puis la rejoue à la fin : le tout dans la transaction annulée, la base commune reste telle que migrée. ---
+
+function fichier0039(): string {
+  const fichiers = readdirSync(MIGRATIONS_DIR).filter((f) => f.startsWith('0039_') && f.endsWith('.sql'))
+  if (fichiers.length !== 1) throw new Error(`Une seule migration 0039 est attendue, reçu : ${fichiers.join(', ') || 'aucune'}.`)
+  return readFileSync(path.join(MIGRATIONS_DIR, fichiers[0]!), 'utf-8')
+}
+
+/** Instructions du « up » de 0039 : tout ce qui précède son bloc ROLLBACK, découpé sur les marqueurs de drizzle-kit (comme `migrate`). */
+function instructionsMigration0039(): string[] {
+  const texte = fichier0039()
+  const marque = texte.indexOf('-- ROLLBACK')
+  if (marque === -1) throw new Error('Bloc ROLLBACK introuvable dans 0039.')
+  return texte.slice(0, marque)
+    .split(BREAKPOINT)
+    .map((bloc) => bloc.trim())
+    .filter((bloc) => bloc.split('\n').some((ligne) => ligne.trim() !== '' && !ligne.trimStart().startsWith('--')))
+}
+
+/** Bloc ROLLBACK de 0039 (de « -- BEGIN; » à « -- COMMIT; »), une instruction par ligne, sans la ligne du journal drizzle. */
+function rollbackExecutable0039(): string[] {
+  const lignes = fichier0039().split('\n')
+  const debut = lignes.findIndex((l) => l.trim() === '-- BEGIN;')
+  const fin = lignes.findIndex((l) => l.trim() === '-- COMMIT;')
+  if (debut === -1 || fin <= debut) throw new Error('Bloc ROLLBACK (-- BEGIN; … -- COMMIT;) introuvable dans 0039.')
+  return lignes.slice(debut + 1, fin)
+    .map((l) => l.replace(/^--\s?/, '').replace(/\s+--\s.*$/, '').trim())
+    .filter((l) => l !== '' && !l.startsWith('DELETE FROM drizzle.'))
+}
+
+async function retirer0039(executeur: Executeur): Promise<void> {
+  for (const instruction of rollbackExecutable0039()) await executeur.execute(sql.raw(instruction))
+}
+
+async function rejouer0039(executeur: Executeur): Promise<void> {
+  for (const instruction of instructionsMigration0039()) await executeur.execute(sql.raw(instruction))
+}
+
 interface Colonne {
   type: string
   nullable: boolean
@@ -300,7 +340,8 @@ describe('migration 0032 : fichiers et journal drizzle', () => {
 
   it('should not touch vitrines: no foreign key from vitrines.pays to the catalogue (old values can never fail the migration)', async () => {
     const code = instructionsMigration().map(sansCommentaires).join('\n')
-    const versPays = await db.execute<{ conname: string }>(sql`SELECT conname FROM pg_constraint WHERE contype = 'f' AND confrelid = 'public.pays'::regclass`)
+    // Seules les clés étrangères dont la table SOURCE est `vitrines` comptent : d'autres tables (explorer_villes, migration 0039) ont le droit de viser `pays`.
+    const versPays = await db.execute<{ conname: string }>(sql`SELECT conname FROM pg_constraint WHERE contype = 'f' AND conrelid = 'public.vitrines'::regclass AND confrelid = 'public.pays'::regclass`)
 
     expect(code).not.toMatch(/"vitrines"/)
     expect(versPays.rows).toEqual([])
@@ -348,7 +389,14 @@ describe('migration 0032 : pays', () => {
     const c = await colonnes('pays')
     const cs = await contraintes('pays')
 
-    expect(Object.keys(c).sort()).toEqual(['actif', 'canal_email', 'canal_sms', 'canal_whatsapp', 'code', 'devise_defaut', 'fuseaux', 'indicatif', 'libelle', 'modifie_le'])
+    // État de la migration 0032 : ces dix colonnes, et seulement elles. État COURANT : + celles que des migrations POSTÉRIEURES ont ajoutées
+    // (`explorer_ouvert`, 0039). Chacune est prouvée absente du fichier 0032 et présente dans celui de la migration qui l'ajoute.
+    const colonnes0032 = ['actif', 'canal_email', 'canal_sms', 'canal_whatsapp', 'code', 'devise_defaut', 'fuseaux', 'indicatif', 'libelle', 'modifie_le']
+    const ajouteesApres = ['explorer_ouvert']
+    expect(lireMigration()).not.toMatch(/explorer_ouvert/)
+    expect(fichier0039()).toMatch(/ALTER TABLE "pays" ADD COLUMN "explorer_ouvert" boolean DEFAULT false NOT NULL/)
+    expect(Object.keys(c).sort()).toEqual([...colonnes0032, ...ajouteesApres].sort())
+    expect(c.explorer_ouvert).toMatchObject({ type: 'boolean', nullable: false, defaut: 'false' })
     expect(c.fuseaux).toMatchObject({ type: 'ARRAY', nullable: false })
     for (const [nom, colonne] of Object.entries(c)) expect(colonne.nullable, nom).toBe(false)
     expect(c.canal_sms?.defaut).toBe('true')
@@ -1073,6 +1121,10 @@ describe('migration 0032 : rejouabilité et ROLLBACK documenté (montée, retour
     const avant = (await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM prompts_ia`)).rows[0]!.n
 
     await dansTransactionAnnulee(async (tx) => {
+      // 0039 (Explorer, postérieure) dépend de `pays` : elle est retirée d'abord, par son propre bloc ROLLBACK (ordre inverse des migrations).
+      await retirer0039(tx)
+      expect((await tx.execute<{ p: string | null }>(sql`SELECT to_regclass('public.explorer_villes') AS p`)).rows[0]?.p).toBeNull()
+      expect(Object.keys(await colonnes('pays', tx))).not.toContain('explorer_ouvert')
       // Retour : tout A5 disparaît, les prompts RESTENT (sans leurs deux colonnes), leur déclencheur et ses fonctions sont retirés.
       for (const instruction of instructions) await tx.execute(sql.raw(instruction))
       for (const table of TABLES_A5) expect((await tx.execute<{ p: string | null }>(sql`SELECT to_regclass(${`public.${table}`}) AS p`)).rows[0]?.p, table).toBeNull()
@@ -1103,6 +1155,11 @@ describe('migration 0032 : rejouabilité et ROLLBACK documenté (montée, retour
       expect(historiques.rows.filter((r) => r.motif === MOTIF_HISTORIQUE)).toHaveLength(PROMPTS_HISTORIQUES.length)
       expect(await declencheurs('prompts_ia', tx)).toEqual({ prompts_ia_figer: 'O' })
       expect(await declencheurs('configuration_versions', tx)).toEqual({ configuration_versions_proteger: 'O', configuration_versions_sans_vidage: 'O' })
+      // État de 0032 SEUL (colonne d'Explorer absente), puis 0039 est rejouée : l'état courant est rétabli, avec ses six pays ouverts.
+      expect(Object.keys(await colonnes('pays', tx))).not.toContain('explorer_ouvert')
+      await rejouer0039(tx)
+      expect((await tx.execute<{ code: string }>(sql`SELECT code FROM pays WHERE explorer_ouvert ORDER BY code`)).rows.map((r) => r.code)).toEqual(['BJ', 'CG', 'CI', 'CM', 'GA', 'SN'])
+      expect((await tx.execute<{ p: string | null }>(sql`SELECT to_regclass('public.explorer_villes') AS p`)).rows[0]?.p).not.toBeNull()
       // État neuf des pays et des devises : valeurs de la spec, canaux par défaut.
       const cm = await tx.select().from(pays).where(sql`${pays.code} = 'CM'`)
       expect(cm[0]).toMatchObject({ libelle: 'Cameroun', indicatif: '237', deviseDefaut: 'XAF', fuseaux: ['Africa/Douala'], actif: true, canalSms: true, canalWhatsapp: false, canalEmail: true })
