@@ -196,7 +196,10 @@ describe('vitrines — mise à jour (CA4, CA6 à CA9)', () => {
     expect(apres.ville).toBe('Yaoundé')
     // `explorerTexte` est une colonne calculée par PostgreSQL (nom, métier, accroche, ville) : elle suit la ville.
     expect(apres.explorerTexte).toContain('yaounde')
-    expect({ ...apres, ville: avant.ville, explorerTexte: avant.explorerTexte, updatedAt: avant.updatedAt }).toEqual(avant)
+    // `explorerVilleId` est dérivé de la ville (rapprochement avec les villes d'Explorer, dans le pays de la vitrine) : il suit aussi la ville.
+    expect(avant.explorerVilleId).toBe('ville-cm-douala')
+    expect(apres.explorerVilleId).toBe('ville-cm-yaounde')
+    expect({ ...apres, ville: avant.ville, explorerTexte: avant.explorerTexte, explorerVilleId: avant.explorerVilleId, updatedAt: avant.updatedAt }).toEqual(avant)
   })
 
   it('CA4 should store empty and blank strings as NULL', async () => {
