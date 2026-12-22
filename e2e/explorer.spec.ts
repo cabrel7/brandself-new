@@ -74,7 +74,8 @@ test.describe('rendu serveur de /explorer (sans JavaScript)', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Les bonnes personnes. Pour les bons projets.')
     await expect(page).toHaveTitle(/^Explorer : trouvez le bon professionnel \| /)
     expect(await canoniqueChemin(page)).toBe('/explorer')
-    const besoins = page.locator('#besoins').getByRole('listitem')
+    // La liste numérotée des 13 domaines (<ol>) : le panneau d'aperçu (<aside>) porte sa propre liste de métiers, qui ne doit pas être comptée.
+    const besoins = page.locator('#besoins ol > li')
     await expect(besoins).toHaveCount(13)
     await expect(besoins.first().getByRole('link')).toHaveAttribute('href', '/explorer/categories/technologie-numerique')
     await contexte.close()

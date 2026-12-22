@@ -120,9 +120,15 @@ export async function semerVitrine(options: OptionsVitrine): Promise<VitrineSeme
   return { username, prenom: options.prenom, nom: options.nom, cheminsServices: chemins }
 }
 
-/** Supprime tous les comptes semés par ces specs (cascade). À appeler avant (reste d'une exécution interrompue) et après. */
+/**
+ * Supprime tous les comptes semés par ces specs (cascade) et ISOLE Explorer : à appeler avant (reste d'une exécution interrompue) et après.
+ * Une vitrine créée par l'API (autres specs) apparaît par défaut dans Explorer dès qu'elle est complète : sans fermeture, elle s'ajouterait aux
+ * listes, aux groupes et aux compteurs attendus ici. Fermer l'apparition des autres vitrines n'affecte pas ces specs (aucune ne teste Explorer) ;
+ * les vitrines semées plus loin par celles-ci posent leur propre date d'ouverture.
+ */
 export async function purgerExplorer(): Promise<void> {
   await db().query('DELETE FROM users WHERE email LIKE $1', [`${PREFIXE_EMAIL}%@exemple.com`])
+  await db().query('UPDATE vitrines SET explorer_ouvert_le = NULL WHERE explorer_ouvert_le IS NOT NULL')
   await viderCachesExplorer()
 }
 
