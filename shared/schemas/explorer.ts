@@ -16,9 +16,9 @@ const TERME_MAX = 80
 const NIVEAU_DOMAINE = 1
 const NIVEAU_METIER = 3
 
+// Aucun `.trim()` : un slug mal formé est un 404 net, jamais une seconde URL (`%20cardiologue`) pour la même page.
 export const schemaSlugExplorer = z
   .string()
-  .trim()
   .min(1)
   .max(EXPLORER_SLUG_LONGUEUR_MAX)
   .regex(EXPLORER_SLUG_FORMAT, 'minuscules, chiffres et tirets uniquement')
@@ -26,7 +26,6 @@ export const schemaSlugExplorer = z
 /** Code pays ISO 3166-1 alpha-2, en minuscules dans les URL. */
 export const schemaPaysExplorer = z
   .string()
-  .trim()
   .toLowerCase()
   .regex(/^[a-z]{2}$/, 'code pays à deux lettres')
 

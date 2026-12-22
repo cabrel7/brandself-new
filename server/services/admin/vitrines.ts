@@ -23,6 +23,7 @@ import type { PageAdmin, VitrineLigneVue } from './a2-lignes'
 import { emettreEmailAdmin, horloge } from './a2-support'
 import type { DepsEcritureReauth } from './a2-support'
 import { enregistrer } from './audit'
+import { invaliderCompteursExplorer } from '../explorer/compteurs'
 import type { TransactionAdmin } from './audit'
 
 export interface VitrineFicheVue extends VitrineLigneVue {
@@ -148,6 +149,7 @@ export async function depublier(
   })
   // Après le COMMIT (jamais dans la transaction) : vide le cache nginx des images du titulaire. Ne lève jamais.
   await planifierRafraichissementCacheMedias(userId)
+  await invaliderCompteursExplorer()
 }
 
 /** Motif seul. Lève le blocage : si la vitrine était publiée par le professionnel, elle redevient visible. */
@@ -175,4 +177,5 @@ export async function republier(
   })
   // Après le COMMIT : les images du titulaire (404 en cache) sont redemandées et reviennent en 200.
   await planifierRafraichissementCacheMedias(userId)
+  await invaliderCompteursExplorer()
 }

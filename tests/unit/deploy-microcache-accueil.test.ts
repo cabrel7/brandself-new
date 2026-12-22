@@ -20,8 +20,9 @@ const ZONE = 'jesuis_pro_pages'
 const CHEMIN_CACHE = '/var/cache/nginx/jesuis-pro-pages'
 const SECONDES_VALIDITE = 10
 const SECONDES_INACTIF_MAX = 60
-const TITRE_DOC = '## 18. Microcache nginx de l\'accueil et des tarifs (10 s)'
-const PAGES = ['/', '/tarifs']
+const TITRE_DOC = '## 18. Microcache nginx de l\'accueil, des tarifs et d\'Explorer (10 s)'
+// `/explorer` (accueil d'Explorer, annuaire public) : seule page d'Explorer en cache nginx ; les catégories et les lieux restent servis par l'application.
+const PAGES = ['/', '/explorer', '/tarifs']
 
 /** Directives sans commentaires ni lignes vides. */
 function code(source: string): string {
@@ -110,11 +111,11 @@ describe('microcache nginx de l\'accueil et des tarifs', () => {
   const locSite = locations(blocServer(site, 'jesuis.pro'))
   const pages = locSite.filter(l => l.corps.includes(SNIPPET))
 
-  it('périmètre : exactement `= /` et `= /tarifs`, rien d\'autre ne passe par le snippet', () => {
-    expect(pages.map(l => `${l.modificateur} ${l.chemin}`).sort()).toEqual(['= /', '= /tarifs'])
+  it('périmètre : exactement `= /`, `= /explorer` et `= /tarifs`, rien d\'autre ne passe par le snippet', () => {
+    expect(pages.map(l => `${l.modificateur} ${l.chemin}`).sort()).toEqual(['= /', '= /explorer', '= /tarifs'])
     // Les autres blocs `server` (www, port 80, administration) n'y touchent pas.
     for (const hote of ['www.jesuis.pro', 'admin.jesuis.pro']) expect(blocServer(site, hote)).not.toContain('microcache')
-    expect(siteCode.split('\n').filter(l => l.includes(SNIPPET)).length).toBe(2)
+    expect(siteCode.split('\n').filter(l => l.includes(SNIPPET)).length).toBe(3)
     // Chaque location du snippet ne contient que l'include (aucun réglage local qui affaiblirait les règles).
     for (const loc of pages) expect(code(loc.corps).trim()).toBe(`include /etc/nginx/${SNIPPET};`)
   })
@@ -123,6 +124,7 @@ describe('microcache nginx de l\'accueil et des tarifs', () => {
     const prives = [
       '/studio', '/studio/profil', '/connexion', '/connexion/code', '/onboarding', '/api/health', '/api/auth/session', '/api/anything',
       '/admin', '/api/admin/x', '/mcp', '/dr-cabrel', '/cabrel-levis', '/cabrel-levis/services', '/tarifs/', '/tarifsx', '/desabonnement',
+      '/explorer/', '/explorer/recherche', '/explorer/favoris', '/explorer/categories/cardiologue', '/explorerx', '/api/explorer/accueil',
       '/robots.txt', '/sitemap.xml', '/_nuxt/builds/latest.json', '/medias/', '//',
     ]
     for (const chemin of prives) {

@@ -52,6 +52,11 @@ export const CACHE_HTML_ROUTES = [
   '/:u/realisations',
   '/:u/realisations/:slug',
   '/@:u',
+  // Explorer : accueil, catégories et lieux (jamais la recherche, les favoris, ni une URL à paramètres).
+  '/explorer',
+  '/explorer/categories/:slug',
+  '/explorer/lieux/:pays',
+  '/explorer/lieux/:pays/:ville',
 ] as const
 
 export type DirectiveRobots = 'noindex, follow' | 'noindex, nofollow'
@@ -70,6 +75,10 @@ export const NOINDEX_ROUTES: Readonly<Record<string, DirectiveRobots>> = {
   '/mcp': 'noindex, nofollow',
   '/.well-known/**': 'noindex, nofollow',
   '/api/auth/**': 'noindex, nofollow',
+  // Explorer : la recherche et les favoris ne sont jamais indexés. Les pages de catégorie et de lieu portent leur propre directive,
+  // qui dépend des données (moins de vitrines que le seuil, ou page 2 et suivantes : `noindex, follow`) : posée par la page.
+  '/explorer/recherche': 'noindex, follow',
+  '/explorer/favoris': 'noindex, nofollow',
 }
 /** `/@*` n'est pas exprimable en route rule (radix3 : pas de joker partiel) : la page pose elle-même la directive. */
 export const NOINDEX_LIEN_BIO: DirectiveRobots = 'noindex, follow'
@@ -578,11 +587,31 @@ function estSegmentVitrine(segment: string): boolean {
   return !isReserved(segment.replace(/^@/, '').toLowerCase())
 }
 
+const SEGMENT_EXPLORER = 'explorer'
+const SEGMENT_EXPLORER_CATEGORIES = 'categories'
+const SEGMENT_EXPLORER_LIEUX = 'lieux'
+const EXPLORER_PAYS_SEGMENT = /^[a-z]{2}$/
+const EXPLORER_SLUG_SEGMENT = /^[a-z0-9]+(-[a-z0-9]+)*$/
+
+/** Explorer : accueil, `categories/<slug>`, `lieux/<pays>` et `lieux/<pays>/<ville>`, en minuscules, SANS query ni fragment (une URL à paramètres n'est jamais en cache). */
+function estRouteExplorerCacheable(path: string, segments: string[]): boolean {
+  if (/[?#]/.test(path)) return false
+  const [, rubrique, premier, deuxieme, ...reste] = segments
+  if (rubrique === undefined) return true
+  if (reste.length > 0 || premier === undefined) return false
+  if (rubrique === SEGMENT_EXPLORER_CATEGORIES) return deuxieme === undefined && EXPLORER_SLUG_SEGMENT.test(premier)
+  if (rubrique === SEGMENT_EXPLORER_LIEUX) {
+    return EXPLORER_PAYS_SEGMENT.test(premier) && (deuxieme === undefined || EXPLORER_SLUG_SEGMENT.test(deuxieme))
+  }
+  return false
+}
+
 /** Liste blanche #139 : jamais /studio, /api, reserver, agenda, contact, connexion, onboarding, désabonnement, erreurs. */
 export function estRouteCacheable(path: string): boolean {
   const propre = sansQuery(path)
   if (propre === CHEMIN_ACCUEIL) return true
   const segments = segmentsDe(propre)
+  if (segments[0] === SEGMENT_EXPLORER) return estRouteExplorerCacheable(path, segments)
   const [premier, deuxieme, troisieme, ...reste] = segments
   if (premier === undefined || reste.length > 0) return false
   if (segments.length === 1 && `/${premier.toLowerCase()}` === CHEMIN_TARIFS) return true

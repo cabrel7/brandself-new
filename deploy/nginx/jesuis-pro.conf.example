@@ -233,11 +233,17 @@ server {
   }
   # ===== Fin du cache nginx =====
 
-  # ===== Microcache de l'accueil (10 s) : adresses EXACTES `/` et `/tarifs`, rien d'autre =====
+  # ===== Microcache de l'accueil (10 s) : adresses EXACTES `/`, `/explorer` et `/tarifs`, rien d'autre =====
+  # `/explorer` = accueil d'Explorer (annuaire public, même rendu pour tous). Les pages de catégorie et de lieu, la recherche et les favoris n'y
+  # sont PAS : servies par l'application (`location /`). Le TTL est fixé par nginx (`proxy_cache_valid 200 10s`) ; il IGNORE `X-Accel-Expires`
+  # de l'application (proxy_ignore_headers, voir le fichier commun) : poser cet en-tête depuis Nitro ne change donc rien ici.
   # Jamais /studio, /connexion, /onboarding, /api, /admin, /mcp ni /<username> (restent dans `location /`, sans cache). Contournement (ni lecture
   # ni écriture) dès qu'il y a un Cookie, un Authorization ou des paramètres d'URL ; jamais enregistré si la réponse pose Set-Cookie ; 200 seulement.
   # Directives communes (zone, clé, durée, contournements, en-têtes de sécurité répétés) : brandself-microcache-accueil-location.conf.
   location = / {
+    include /etc/nginx/brandself-microcache-accueil-location.conf;
+  }
+  location = /explorer {
     include /etc/nginx/brandself-microcache-accueil-location.conf;
   }
   location = /tarifs {

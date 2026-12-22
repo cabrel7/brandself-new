@@ -1,0 +1,103 @@
+import type { AccueilExplorerDTO, PageListeDTO, RechercheDTO } from '#shared/dto/explorer'
+import { EXPLORER_PAGES_MAX, EXPLORER_RECHERCHE_MAX, EXPLORER_RECHERCHE_MIN, EXPLORER_SLUG_FORMAT, EXPLORER_SLUG_LONGUEUR_MAX } from '#shared/explorer'
+
+// Explorer v1 : lecture seule, rendu serveur. Aucune logique métier : l'API décide de ce qui existe (404 si inconnu
+// ou vide) ; ici on ne fait que charger, convertir les erreurs en erreur de page, et lire les paramètres d'adresse.
+
+const HTTP_NOT_FOUND = 404
+const HTTP_UNPROCESSABLE = 422
+const HTTP_SERVER_ERROR = 500
+const PAGE_PREMIERE = 1
+
+function statusCodeOf(err: unknown): number {
+  if (typeof err === 'object' && err !== null && 'statusCode' in err) {
+    const { statusCode } = err
+    if (typeof statusCode === 'number') return statusCode
+  }
+  return HTTP_SERVER_ERROR
+}
+
+/** Une page d'Explorer inconnue, vide ou mal demandée (422) est une 404 ; le reste est un incident (500). */
+function erreurDePage(err: unknown): Error {
+  const code = statusCodeOf(err)
+  const introuvable = code === HTTP_NOT_FOUND || code === HTTP_UNPROCESSABLE
+  return createError({
+    statusCode: introuvable ? HTTP_NOT_FOUND : HTTP_SERVER_ERROR,
+    statusMessage: introuvable ? 'Not Found' : 'Server Error',
+    fatal: true,
+  })
+}
+
+function premier(valeur: unknown): string | undefined {
+  const brut = Array.isArray(valeur) ? valeur[0] : valeur
+  return typeof brut === 'string' ? brut : undefined
+}
+
+/** `?page=` : entier de 1 à `EXPLORER_PAGES_MAX`. Une valeur absente vaut 1 ; une valeur invalide renvoie `null` (404). */
+export function pageDepuisQuery(valeur: unknown): number | null {
+  const brut = premier(valeur)
+  if (brut === undefined || brut === '') return PAGE_PREMIERE
+  if (!/^\d+$/.test(brut)) return null
+  const page = Number(brut)
+  return page >= PAGE_PREMIERE && page <= EXPLORER_PAGES_MAX ? page : null
+}
+
+// Nom propre à Explorer : `termeRecherche` existe déjà dans app/utils/admin-a2.ts (auto-import Nuxt : le doublon serait ignoré).
+export function termeRechercheExplorer(valeur: unknown): string {
+  return (premier(valeur) ?? '').trim().slice(0, EXPLORER_RECHERCHE_MAX)
+}
+
+/** Filtre d'adresse (catégorie, pays, ville) : un slug valide, sinon ignoré (jamais transmis tel quel à l'API). */
+export function filtreSlug(valeur: unknown): string | undefined {
+  const brut = premier(valeur)?.trim().toLowerCase()
+  return brut !== undefined && brut.length <= EXPLORER_SLUG_LONGUEUR_MAX && EXPLORER_SLUG_FORMAT.test(brut) ? brut : undefined
+}
+
+export function termeAssezLong(terme: string): boolean {
+  return terme.length >= EXPLORER_RECHERCHE_MIN
+}
+
+/** Accueil : une erreur ne casse pas la page (le champ de recherche reste utilisable), les rubriques sont simplement absentes. */
+export async function useExplorerAccueil() {
+  const { data, error, refresh } = await useAsyncData('explorer-accueil', () => $fetch<AccueilExplorerDTO>('/api/explorer/accueil'))
+  return { accueil: data, erreur: computed(() => error.value !== undefined && error.value !== null), refresh }
+}
+
+/** Page de liste (catégorie, pays, ville) : 404 de l'API = page d'erreur 404 de l'application. */
+export async function useExplorerListe(cle: string, url: string, page: number): Promise<Ref<PageListeDTO>> {
+  const { data, error } = await useAsyncData(`${cle}-${page}`, () => $fetch<PageListeDTO>(url, { query: { page } }))
+  if (error.value || !data.value) throw erreurDePage(error.value ?? { statusCode: HTTP_NOT_FOUND })
+  return computed(() => data.value!) as Ref<PageListeDTO>
+}
+
+export interface FiltresRecherche {
+  q: string
+  categorie?: string
+  pays?: string
+  ville?: string
+  page: number
+}
+
+/**
+ * Recherche : aucune requête sous 2 caractères. 404 (aucun résultat) = liste vide ; une autre erreur est montrée sur la
+ * page (état « erreur »), sans casser le rendu.
+ */
+export async function useExplorerRecherche(filtres: FiltresRecherche) {
+  const actif = termeAssezLong(filtres.q)
+  const { data, error, refresh } = await useAsyncData(
+    `explorer-recherche-${filtres.q}-${filtres.categorie ?? ''}-${filtres.pays ?? ''}-${filtres.ville ?? ''}-${filtres.page}`,
+    async () => {
+      if (!actif) return null
+      return $fetch<RechercheDTO>('/api/explorer/recherche', { query: filtres })
+    },
+  )
+  const code = error.value ? statusCodeOf(error.value) : null
+  const vide = code === HTTP_NOT_FOUND || code === HTTP_UNPROCESSABLE
+  return {
+    resultats: computed<RechercheDTO | null>(() => data.value ?? null),
+    actif,
+    vide,
+    erreur: code !== null && !vide,
+    refresh,
+  }
+}

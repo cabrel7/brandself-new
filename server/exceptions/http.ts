@@ -118,6 +118,9 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   ESSAI_LIMITE: 'Vous avez atteint la limite d’essais. Réessayez dans un moment.',
   NOM_BLOQUE: 'Cette adresse n’est pas disponible. Choisissez-en une autre.',
   FUSEAU_INCONNU: 'Ce fuseau horaire est inconnu.',
+  RECHERCHE_INVALIDE: 'Cette recherche n’est pas valide. Précisez votre besoin en quelques mots.',
+  CATEGORIE_INTROUVABLE: 'Cette catégorie n’existe pas ou ne contient pas encore de vitrine.',
+  LIEU_INTROUVABLE: 'Ce lieu n’existe pas ou ne compte pas encore de vitrine.',
   ERREUR_INTERNE: 'Une erreur est survenue de notre côté. Réessayez dans un instant.',
 }
 
