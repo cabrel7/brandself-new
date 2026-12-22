@@ -58,6 +58,17 @@ function instructionsRollback(): string[] {
   return lignes.slice(debut + 1, fin).map((l) => l.replace(/^--\s?/, '').trim()).filter((l) => l !== '')
 }
 
+/** Bloc ROLLBACK de 0040 (POSTÉRIEURE : son retour arrière précède celui de 0039, ordre inverse des migrations ; il retire `explorer_avis_vu_le`). */
+function instructionsRollback0040(): string[] {
+  const fichiers = readdirSync(MIGRATIONS_DIR).filter((f) => f.startsWith('0040_') && f.endsWith('.sql'))
+  if (fichiers.length !== 1) throw new Error(`Une seule migration 0040_ est attendue, reçu : ${fichiers.join(', ') || 'aucune'}.`)
+  const lignes = readFileSync(path.join(MIGRATIONS_DIR, fichiers[0]!), 'utf-8').split('\n')
+  const debut = lignes.findIndex((l) => l.trim() === '-- BEGIN;')
+  const fin = lignes.findIndex((l) => l.trim() === '-- COMMIT;')
+  if (debut === -1 || fin <= debut) throw new Error('Bloc ROLLBACK BEGIN/COMMIT de 0040 introuvable.')
+  return lignes.slice(debut + 1, fin).map((l) => l.replace(/^--\s?/, '').trim()).filter((l) => l !== '')
+}
+
 function whenDuJournal(): number {
   const { entries } = JSON.parse(readFileSync(path.join(MIGRATIONS_DIR, 'meta/_journal.json'), 'utf-8')) as { entries: Array<{ idx: number, when: number }> }
   return entries.find((e) => e.idx === 39)!.when
@@ -222,6 +233,7 @@ describe('migration 0039 : retour arrière documenté puis remontée', () => {
       await tx.execute(sql`INSERT INTO emails_transactionnels (id, type, entite_type, entite_id, occurrence) VALUES ('e-explorer', 'utilisateur_explorer_prevenance', 'utilisateur', 'u-a', 'EXPLORER:V1')`)
       await tx.execute(sql`INSERT INTO emails_transactionnels (id, type, entite_type, entite_id, occurrence) VALUES ('e-ancien', 'utilisateur_suspendu', 'utilisateur', 'u-a', '')`)
 
+      await executer(tx, instructionsRollback0040())
       await executer(tx, instructionsRollback())
 
       const tables = await tx.execute<{ relname: string }>(sql`SELECT relname FROM pg_class WHERE relkind = 'r' AND relname LIKE 'explorer\\_%'`)
@@ -335,6 +347,6 @@ describe('migration 0039 : la base commune n\'en garde aucune trace', () => {
     expect(await compter(db, sql`SELECT count(*)::int AS n FROM vitrines WHERE explorer_ouvert_le IS NOT NULL OR explorer_choisi_le IS NOT NULL OR explorer_exclu_le IS NOT NULL`)).toBe(0)
     expect(await compter(db, sql`SELECT count(*)::int AS n FROM explorer_categories WHERE id LIKE 't-%'`)).toBe(0)
     const colonnes = await db.execute<{ column_name: string }>(sql`SELECT column_name FROM information_schema.columns WHERE table_name = 'vitrines' AND column_name LIKE 'explorer\\_%'`)
-    expect(colonnes.rows.map((c) => c.column_name).sort()).toEqual([...COLONNES_VITRINES].sort())
+    expect(colonnes.rows.map((c) => c.column_name).sort()).toEqual([...COLONNES_VITRINES, 'explorer_avis_vu_le'].sort())
   })
 })
