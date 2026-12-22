@@ -10,7 +10,8 @@ import { asTitre } from './vitrine'
 function toServiceBrouillonResource(service: ServiceBrouillon): ServiceProposeDTO {
   return {
     titre: service.titre,
-    description: service.description,
+    // Une description laissée vide est enregistrée à `null` : le client reçoit une chaîne vide (contrat inchangé).
+    description: service.description ?? '',
     type: service.type,
     dureeMin: service.dureeMin,
     nbSeances: service.nbSeances,

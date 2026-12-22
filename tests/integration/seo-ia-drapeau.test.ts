@@ -8,6 +8,7 @@ import { IDENTITE_DEMO } from '../unit/support/ia-fixtures'
 import { signatureAttendue } from '../unit/support/seo-ia'
 import { createUser, insertMediaRow } from './support/fabriques'
 import { definirModeFaux, iaFaux, reinitialiserIa } from './support/ia'
+import { corpsEtape3 } from './support/proposition-etape3'
 import { compterJobsFond, creerVitrineSeo, fermerFileFond, viderFileFond } from './support/seo-ia'
 
 // Décision #24 : SEO_IA_REGENERATION_ACTIVE=false coupe la régénération en tâche de fond (frein d'urgence : coût IA,
@@ -80,7 +81,7 @@ describe('SEO_IA_REGENERATION_ACTIVE=false', () => {
     await definirModeFaux('normal')
     const { generation } = await modules.onboarding.generer(user.id)
     await modules.generations.executeGeneration(generation.id, { provider: creerFauxProvider(), now: Date.now, sleep: async () => undefined })
-    await modules.onboarding.saveEtape(user.id, schemaOnboardingEtape.parse({ etape: 3, accrocheIndex: 2, presentation: 'Texte du professionnel.', servicesActifs: [true, true, true] }))
+    await modules.onboarding.saveEtape(user.id, schemaOnboardingEtape.parse(await corpsEtape3(user.id, { accrocheIndex: 2, presentation: 'Texte du professionnel.', actifs: [true, true, true] })))
 
     await modules.onboarding.terminer(user.id, schemaOnboardingTerminer.parse({ username: 'dr-cabrel-flag', palette: 'sauge' }))
 
@@ -100,7 +101,7 @@ describe('SEO_IA_REGENERATION_ACTIVE=false', () => {
     await definirModeFaux('panne')
     const { generation } = await modules.onboarding.generer(user.id)
     await modules.generations.executeGeneration(generation.id, { provider: creerFauxProvider(), now: Date.now, sleep: async () => undefined })
-    await modules.onboarding.saveEtape(user.id, schemaOnboardingEtape.parse({ etape: 3, accrocheIndex: 0, presentation: 'Texte du professionnel.', servicesActifs: [true, true, true] }))
+    await modules.onboarding.saveEtape(user.id, schemaOnboardingEtape.parse(await corpsEtape3(user.id, { accrocheIndex: 0, presentation: 'Texte du professionnel.', actifs: [true, true, true] })))
 
     await modules.onboarding.terminer(user.id, schemaOnboardingTerminer.parse({ username: 'dr-cabrel-flag2', palette: 'sauge' }))
 

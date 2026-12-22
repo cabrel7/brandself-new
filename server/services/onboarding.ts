@@ -17,7 +17,8 @@ import type {
   OnboardingTerminerInput,
 } from '../../shared/schemas/onboarding'
 import { VEDETTE_MAX } from '../../shared/listes'
-import { BIO_MAX, METIER_MAX, NOM_MAX, PRENOM_MAX, VILLE_MAX } from '../../shared/vitrine'
+import { SERVICE_DESCRIPTION_MAX, SERVICE_TITRE_MAX } from '../../shared/services'
+import { ACCROCHE_MAX, BIO_MAX, METIER_MAX, NOM_MAX, PRENOM_MAX, VILLE_MAX } from '../../shared/vitrine'
 import { ConflictError, UnprocessableError, ValidationError } from '../exceptions/http'
 import { db } from '../utils/db'
 import { PG_FOREIGN_KEY_VIOLATION, PG_UNIQUE_VIOLATION, readPgError } from '../utils/pg-error'
@@ -90,6 +91,7 @@ const VITRINE_PHOTO_FK = 'vitrines_photo_media_id_medias_id_fk'
 const PROGRESSION_PHOTO_FK = 'progressions_inscription_photo_media_id_medias_id_fk'
 const LOG_CONTEXTE = 'onboarding'
 const TYPE_ONBOARDING = 'onboarding_vitrine'
+const TYPE_DEVIS = 'devis'
 const MSG_PRESENTATION_REQUISE = 'Écrivez quelques mots de présentation.'
 
 const IDENTITE_VIDE: IdentiteProgression = { titre: null, prenom: null, nom: null, metier: null, ville: null, pays: null }
@@ -337,9 +339,21 @@ async function lireSortieValidable(tx: Transaction, userId: string, generationId
   return sortie.data
 }
 
+/** Tous les textes nettoyés passent par `nettoyerTexte` : une ligne pour l'accroche et les titres, plusieurs pour le reste. */
+const MSG_ACCROCHE_REQUISE = 'Écrivez votre accroche.'
+const MSG_TITRE_REQUIS = 'Le titre est requis.'
+const MSG_DEVIS_SANS_DUREE = "Une prestation sur devis n'a pas de durée."
+const MSG_DUREE_REQUISE = 'La durée est requise.'
+
+function cle(index: number, champ: string): string {
+  return `services.${index}.${champ}`
+}
+
 /**
- * Le client envoie des choix (index, interrupteurs, texte de présentation), jamais le contenu des services :
- * ils sont recopiés depuis la sortie de la génération de l'utilisateur.
+ * La personne relit et corrige la proposition. Le serveur relit la génération stockée : la POSITION d'un service en est
+ * l'identité, son type et son nombre de séances viennent d'elle, jamais du client. Du client : accroche, présentation, titre,
+ * description, durée et interrupteur de chaque service, tous nettoyés ici. Un service désactivé n'est pas validé (un titre
+ * vidé y retombe sur le titre proposé).
  */
 async function enregistrerProposition(
   tx: Transaction,
@@ -349,19 +363,34 @@ async function enregistrerProposition(
 ): Promise<null> {
   const actuelle = exiger(await verrouiller(tx, userId), ['identite', 'photo'])
   const sortie = await lireSortieValidable(tx, userId, actuelle.generationId)
-  const accroche = sortie.accroches[input.accrocheIndex]
-  const presentation = nettoyerTexte(input.presentation, { max: BIO_MAX, multiligne: true })
-  if (accroche === undefined) throw new ConflictError('PROPOSITION_INDISPONIBLE')
-  if (presentation === '') throw new ValidationError({ presentation: [MSG_PRESENTATION_REQUISE] })
+  if (input.services.length !== sortie.services.length) throw new ConflictError('PROPOSITION_INDISPONIBLE')
 
-  const brouillon: ServiceBrouillon[] = sortie.services.map((service, index) => ({
-    titre: service.titre,
-    description: service.description,
-    type: service.type,
-    dureeMin: service.dureeMin,
-    nbSeances: service.nbSeances,
-    actif: input.servicesActifs[index] ?? false,
-  }))
+  const erreurs: Record<string, string[]> = {}
+  const accroche = nettoyerTexte(input.accroche, { max: ACCROCHE_MAX, multiligne: false })
+  const presentation = nettoyerTexte(input.presentation, { max: BIO_MAX, multiligne: true })
+  if (accroche === '') erreurs.accroche = [MSG_ACCROCHE_REQUISE]
+  if (presentation === '') erreurs.presentation = [MSG_PRESENTATION_REQUISE]
+
+  const brouillon: ServiceBrouillon[] = sortie.services.map((propose, index) => {
+    const saisi = input.services[index]!
+    const titre = nettoyerTexte(saisi.titre, { max: SERVICE_TITRE_MAX, multiligne: false })
+    const description = nettoyerTexte(saisi.description, { max: SERVICE_DESCRIPTION_MAX, multiligne: true })
+    if (saisi.actif) {
+      if (titre === '') erreurs[cle(index, 'titre')] = [MSG_TITRE_REQUIS]
+      if (propose.type === TYPE_DEVIS && saisi.dureeMin !== null) erreurs[cle(index, 'dureeMin')] = [MSG_DEVIS_SANS_DUREE]
+      if (propose.type !== TYPE_DEVIS && saisi.dureeMin === null) erreurs[cle(index, 'dureeMin')] = [MSG_DUREE_REQUISE]
+    }
+    return {
+      titre: titre === '' && !saisi.actif ? propose.titre : titre,
+      description: description === '' ? null : description,
+      type: propose.type,
+      dureeMin: saisi.dureeMin,
+      nbSeances: propose.nbSeances,
+      actif: saisi.actif,
+    }
+  })
+  if (Object.keys(erreurs).length > 0) throw new ValidationError(erreurs)
+
   await tx
     .update(progressionsInscription)
     .set({ accroche, presentation, servicesProposes: brouillon, propositionValideeLe: now, updatedAt: now })
@@ -497,7 +526,7 @@ function lignesServices(vitrineId: string, brouillon: readonly ServiceBrouillon[
         vitrineId,
         slug,
         titre: service.titre,
-        description: service.description,
+        description: service.description === null || service.description.trim() === '' ? null : service.description,
         type: etat.type,
         nbSeances: etat.nbSeances,
         rythme: etat.rythme,
@@ -523,8 +552,18 @@ function traduireErreurTerminer(error: unknown): never {
   throw error
 }
 
-/** Sortie d'une génération d'onboarding : seul le bloc « seo » nous intéresse ici (les autres clés sont ignorées). */
-const schemaSortieAvecSeo = z.object({ seo: schemaSeoIa })
+/** Sortie d'une génération d'onboarding : le bloc « seo » et les accroches proposées (les autres clés sont ignorées). */
+const schemaSortieAvecSeo = z.object({ seo: schemaSeoIa, accroches: z.array(z.string()) })
+
+/** Casse, espaces multiples et Unicode ne comptent pas : « Votre  accroche » est la proposition « votre accroche ». */
+function normaliserAccroche(texte: string): string {
+  return texte.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr')
+}
+
+function accrocheProposee(proposees: readonly string[], accroche: string): boolean {
+  const cible = normaliserAccroche(accroche)
+  return proposees.some((proposee) => normaliserAccroche(proposee) === cible)
+}
 
 /**
  * SEO IA produit PAR LA MÊME génération que la proposition (prompt v2), relu depuis la base sous la transaction :
@@ -546,7 +585,7 @@ async function lireSeoGenere(tx: Transaction, userId: string, generationId: stri
     )
     .limit(1)
   const lu = schemaSortieAvecSeo.safeParse(generation?.sortie)
-  return lu.success ? lu.data.seo : null
+  return lu.success ? lu.data : null
 }
 
 interface VitrineCreee {
@@ -574,7 +613,10 @@ async function creerVitrineEtServices(
   await verifierNomUtilisateur(input.username, tx)
   const vitrineId = randomUUID()
   // Décision #24 : la signature porte sur l'accroche CHOISIE (celle écrite dans la vitrine), pas sur les trois proposées.
-  const seoIa = await lireSeoGenere(tx, userId, ligne.generationId)
+  // Accroche réécrite (aucune des propositions) : le SEO généré pour une autre accroche ne la décrit pas, la vitrine garde le SEO de
+  // repli et `terminer` met la régénération en file après le commit.
+  const seoGenere = await lireSeoGenere(tx, userId, ligne.generationId)
+  const seoIa = seoGenere !== null && accrocheProposee(seoGenere.accroches, ligne.accroche) ? seoGenere.seo : null
   // A4 (D-A4-14) : défauts d'agenda pilotés, appliqués aux NOUVELLES vitrines seulement.
   const preavisHeures = await Reglages.lire(REGLAGE_CLES.agendaPreavisDefautHeures)
   const horizonJours = await Reglages.lire(REGLAGE_CLES.agendaHorizonDefautJours)

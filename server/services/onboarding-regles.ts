@@ -104,10 +104,13 @@ export function computeUsernameSuggere(identite: IdentiteProgression): string {
   return ''
 }
 
-/** Un service du brouillon validé à l'étape 3 (colonne JSONB `services_proposes`, relue à chaque lecture). */
+/**
+ * Un service du brouillon validé à l'étape 3 (colonne JSONB `services_proposes`, relue à chaque lecture). La description est
+ * nullable depuis que la personne peut la vider ; les brouillons enregistrés avant (chaîne) restent valides.
+ */
 export const schemaServiceBrouillon = z.strictObject({
   titre: z.string(),
-  description: z.string(),
+  description: z.string().nullable(),
   type: z.enum(SERVICE_TYPES),
   dureeMin: z.int().nullable(),
   nbSeances: z.int().nullable(),
