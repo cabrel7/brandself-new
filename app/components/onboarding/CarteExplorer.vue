@@ -1,8 +1,14 @@
 <script setup lang="ts">
 // Écran de fin d'inscription : le choix Explorer, branché sur le vrai interrupteur (valeur lue au serveur).
 const {
-  explorer, etat, enChargement, enErreur, refresh, interrupteurBloque, bascule, erreurBascule, basculer,
+  explorer, etat, enChargement, enErreur, refresh, interrupteurBloque, bascule, erreurBascule, basculer, marquerAvisVu,
 } = useStudioExplorer()
+
+// Cette carte EST l'information donnée au professionnel (l'état réel et l'interrupteur) : il n'a plus à revoir l'avis sur l'accueil du studio,
+// où il prendrait la place de la prochaine étape.
+watch(() => explorer.value?.avisAVoir, (aVoir) => {
+  if (aVoir === true) void marquerAvisVu()
+}, { immediate: true })
 
 const idTitre = useId()
 </script>

@@ -91,6 +91,9 @@ describe('Explorer studio : règles d’interface', () => {
     // La phrase dépend de l'état réel : plus de promesse de visibilité écrite en dur sous un Switch qui peut être sur « non ».
     expect(carte).toContain('phraseCarteExplorer(etat)')
     expect(carte).not.toContain('est visible par ceux qui explorent')
+    // La carte est l'information : elle marque l'avis comme vu, pour qu'il ne remplace pas la prochaine étape du studio.
+    expect(carte).toContain('marquerAvisVu')
+    expect(carte).toContain('explorer.value?.avisAVoir')
     const onboarding = lire('app/pages/onboarding.vue')
     expect(onboarding).toContain('<OnboardingCarteExplorer />')
     expect(onboarding).not.toContain('schemaOnboardingTerminer')
