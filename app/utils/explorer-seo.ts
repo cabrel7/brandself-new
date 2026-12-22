@@ -9,7 +9,7 @@ import { normaliserChemin, tronquerDescription, urlAbsolue, urlCanonique, SEO_DE
 import type { DirectiveRobots } from '#shared/seo'
 import { libellePaysVitrine, nettoyerJsonLd } from './seo-schema'
 
-export type TypePageExplorer = 'accueil' | 'categorie' | 'pays' | 'ville' | 'recherche'
+export type TypePageExplorer = 'accueil' | 'categorie' | 'pays' | 'ville' | 'recherche' | 'professionnels' | 'services'
 
 export const LIBELLE_EXPLORER = 'Explorer'
 const NOINDEX: DirectiveRobots = 'noindex, follow'
@@ -67,6 +67,8 @@ function titreDeLaPage(p: ParamsMetasExplorer): string {
   switch (p.type) {
     case 'accueil': return `${LIBELLE_EXPLORER} : trouvez le bon professionnel${suffixe}`
     case 'recherche': return `Recherche : ${p.libelle}${suffixe}`
+    case 'professionnels': return `Les professionnels${suffixe}`
+    case 'services': return `Services et prix de départ${suffixe}`
     case 'categorie': return `${p.libelle} : professionnels${suffixe}`
     case 'pays': {
       const lieu = localisationPays(p.pays ?? '')
@@ -86,7 +88,7 @@ function descriptionDeLaPage(p: ParamsMetasExplorer): string {
   if (p.type === 'recherche') {
     return tronquerDescription(`Professionnels et vitrines correspondant à « ${p.libelle} » sur ${MARQUE.nom}.`)
   }
-  const compteur = `${libelleNombreVitrines(p.total)} à découvrir.`
+  const compteur = p.type === 'services' ? `${p.total} ${p.total > 1 ? 'services' : 'service'} à découvrir.` : `${libelleNombreVitrines(p.total)} à découvrir.`
   const base = p.description?.trim() || `Les professionnels de ${p.libelle} présents sur ${MARQUE.nom}.`
   // Le nombre réel reste entier : c'est le texte qu'on raccourcit.
   return `${tronquerDescription(base, SEO_DESCRIPTION_MAX - compteur.length - 1)} ${compteur}`

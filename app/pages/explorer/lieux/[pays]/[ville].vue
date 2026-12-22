@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { cheminLieu } from '#shared/explorer'
-import { construirePaginationExplorer } from '~/utils/explorer-liste'
+import { hrefPageExplorer } from '~/utils/explorer-liste'
 import { construireFilExplorer } from '~/utils/explorer-seo'
 
 // Page d'une ville : les professionnels qui y sont. Rendu serveur, lecture seule.
@@ -19,7 +19,8 @@ const donnees = await useExplorerListe(
   page,
 )
 const fil = construireFilExplorer({ type: 'ville', fil: donnees.value.fil, titre: donnees.value.titre, chemin })
-const pagination = construirePaginationExplorer({ chemin, page: donnees.value.page, pages: donnees.value.pages })
+const defilement = useDefilementPageListe(`/api/explorer/lieux/${encodeURIComponent(pays)}/${encodeURIComponent(ville)}`, donnees)
+const hrefSuivant = donnees.value.page < donnees.value.pages ? hrefPageExplorer(chemin, {}, donnees.value.page + 1) : null
 
 useSeoExplorer({
   type: 'ville',
@@ -35,11 +36,15 @@ useSeoExplorer({
 </script>
 
 <template>
-  <div class="bg-fond text-encre">
-    <MarketingEntete />
-    <main id="haut" class="mx-auto w-full max-w-290 px-4 py-8 md:px-6 md:py-12">
-      <ExplorerPageListe :donnees="donnees" :fil="fil" :enfants="[]" titre-enfants="" :pagination="pagination" />
-    </main>
-    <MarketingPied />
-  </div>
+  <ExplorerCadre libre>
+    <ExplorerPageListe
+      :donnees="donnees"
+      :fil="fil"
+      :enfants="[]"
+      titre-enfants=""
+      :vitrines="defilement.items"
+      :defilement="defilement"
+      :href-suivant="hrefSuivant"
+    />
+  </ExplorerCadre>
 </template>

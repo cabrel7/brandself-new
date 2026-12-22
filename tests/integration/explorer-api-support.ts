@@ -120,7 +120,7 @@ export async function suspendreUtilisateur(userId: string, banni: boolean): Prom
   await db.update(users).set({ banned: banni }).where(eq(users.id, userId))
 }
 
-export type Route = 'accueil' | 'categories' | 'lieux-pays' | 'lieux-ville' | 'recherche' | 'sitemap'
+export type Route = 'accueil' | 'categories' | 'lieux-pays' | 'lieux-ville' | 'recherche' | 'professionnels' | 'services' | 'sitemap'
 
 const CHARGEURS = {
   accueil: () => import('../../server/api/explorer/accueil.get'),
@@ -128,6 +128,8 @@ const CHARGEURS = {
   'lieux-pays': () => import('../../server/api/explorer/lieux/[pays]/index.get'),
   'lieux-ville': () => import('../../server/api/explorer/lieux/[pays]/[ville].get'),
   recherche: () => import('../../server/api/explorer/recherche.get'),
+  professionnels: () => import('../../server/api/explorer/professionnels.get'),
+  services: () => import('../../server/api/explorer/services.get'),
   sitemap: () => import('../../server/api/__sitemap__/explorer.get'),
 } as const
 

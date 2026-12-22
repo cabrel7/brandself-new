@@ -1,18 +1,21 @@
 // Explorer v1 : listes publiques (accueil, catégorie avec son sous-arbre, pays, ville). Chaque lecture passe par `sqlVitrineExplorable`.
 // Ordre : rotation équitable du jour (md5(id || jour)) puis id ; AUCUN classement payant ni critère de plan. Les nombres des enfants viennent des compteurs
 // en cache (120 s) ; le total d'une page et son indexabilité sont comptés sur la requête même, pour que la réponse reste cohérente avec ses vitrines.
-import { and, eq, getTableColumns, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import {
   EXPLORER_NOUVEAUTES,
   EXPLORER_PAR_PAGE,
   listeIndexable,
+  pagesExplorer,
 } from '../../../shared/explorer'
 import type { AccueilExplorerDTO, CarteVitrineDTO, ElementFilDTO, EnfantExplorerDTO, LieuExplorerDTO, PageListeDTO } from '../../../shared/dto/explorer'
 import { explorerCategories, explorerVilles, medias, pays, vitrines } from '../../../shared/db/schema'
 import { NotFoundError } from '../../exceptions/http'
 import { toCarteVitrineResource } from '../../resources/explorer'
 import { db } from '../../utils/db'
+import { listerRealisationsAccueil } from './catalogue'
+import { colonnesCarte } from './colonnes'
 import { compteurDe, lireCompteurs } from './compteurs'
 import type { Compteurs } from './compteurs'
 import { sqlVitrineExplorable } from './visibilite'
@@ -22,17 +25,6 @@ const NIVEAU_DOMAINE = 1
 /** Jour de la rotation (UTC) : deux appels le même jour rendent le même ordre, qui change le lendemain. */
 export function jourRotation(now: Date): string {
   return now.toISOString().slice(0, 10)
-}
-
-const colonnesCarte = {
-  username: vitrines.username,
-  titre: vitrines.titre,
-  prenom: vitrines.prenom,
-  nom: vitrines.nom,
-  metier: vitrines.metier,
-  ville: vitrines.ville,
-  accroche: vitrines.accroche,
-  photo: getTableColumns(medias),
 }
 
 export interface CartesPage { cartes: CarteVitrineDTO[], total: number }
@@ -52,10 +44,6 @@ export async function listerCartes(filtre: SQL | undefined, page: number, now: D
     .limit(parPage)
     .offset((page - 1) * parPage)
   return { cartes: lignes.map(toCarteVitrineResource), total: comptage?.total ?? 0 }
-}
-
-function pagesPour(total: number): number {
-  return Math.max(1, Math.ceil(total / EXPLORER_PAR_PAGE))
 }
 
 /** Sous-arbre d'une catégorie (elle-même comprise) : CTE récursive, paramétrée. */
@@ -94,7 +82,7 @@ function lieuxDe(compteurs: Compteurs, paysOuverts: Array<{ code: string, libell
 
 /** Accueil : domaines et lieux qui ont au moins une vitrine, nouveautés (dernières ouvertures). */
 export async function lireAccueil(now: Date): Promise<AccueilExplorerDTO> {
-  const [compteurs, domaines, paysOuverts, villes, nouveautes] = await Promise.all([
+  const [compteurs, domaines, paysOuverts, villes, nouveautes, realisations] = await Promise.all([
     lireCompteurs(now),
     db.select({ id: explorerCategories.id, slug: explorerCategories.slug, libelle: explorerCategories.libelle })
       .from(explorerCategories)
@@ -104,11 +92,13 @@ export async function lireAccueil(now: Date): Promise<AccueilExplorerDTO> {
     db.select({ id: explorerVilles.id, paysCode: explorerVilles.paysCode, slug: explorerVilles.slug, libelle: explorerVilles.libelle })
       .from(explorerVilles).where(eq(explorerVilles.actif, true)),
     listerCartes(undefined, 1, now, 'nouveautes', EXPLORER_NOUVEAUTES),
+    listerRealisationsAccueil(now),
   ])
   return {
     domaines: enfants(domaines, (d) => compteurDe(compteurs.categories, d.id).nombre),
     lieux: lieuxDe(compteurs, paysOuverts, villes),
     nouveautes: nouveautes.cartes,
+    realisations,
   }
 }
 
@@ -123,7 +113,7 @@ export async function lireCategorie(slug: string, page: number, now: Date): Prom
     lireCompteurs(now),
     db.select().from(explorerCategories).where(eq(explorerCategories.actif, true)).orderBy(explorerCategories.ordre, explorerCategories.libelle),
   ])
-  const pages = pagesPour(total)
+  const pages = pagesExplorer(total)
   if (total === 0 || page > pages) throw new NotFoundError('CATEGORIE_INTROUVABLE')
   const parId = new Map(toutes.map((c) => [c.id, c]))
   const fil: ElementFilDTO[] = []
@@ -160,7 +150,7 @@ export async function lireLieuPays(code: string, page: number, now: Date): Promi
     lireCompteurs(now),
     db.select().from(explorerVilles).where(and(eq(explorerVilles.paysCode, lieu.code), eq(explorerVilles.actif, true))).orderBy(explorerVilles.libelle),
   ])
-  const pages = pagesPour(total)
+  const pages = pagesExplorer(total)
   if (total === 0 || page > pages) throw new NotFoundError('LIEU_INTROUVABLE')
   return {
     titre: lieu.libelle,
@@ -181,7 +171,7 @@ export async function lireLieuVille(code: string, slug: string, page: number, no
   const [ville] = await db.select().from(explorerVilles).where(and(eq(explorerVilles.paysCode, lieu.code), eq(explorerVilles.slug, slug), eq(explorerVilles.actif, true))).limit(1)
   if (!ville) throw new NotFoundError('LIEU_INTROUVABLE')
   const { cartes, total } = await listerCartes(and(sqlDansPays(lieu.code), eq(vitrines.explorerVilleId, ville.id)), page, now)
-  const pages = pagesPour(total)
+  const pages = pagesExplorer(total)
   if (total === 0 || page > pages) throw new NotFoundError('LIEU_INTROUVABLE')
   return {
     titre: ville.libelle,

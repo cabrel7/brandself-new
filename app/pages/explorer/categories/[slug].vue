@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { cheminCategorie } from '#shared/explorer'
-import { construirePaginationExplorer, entreesCategories } from '~/utils/explorer-liste'
+import { entreesCategories, hrefPageExplorer } from '~/utils/explorer-liste'
 import { construireFilExplorer } from '~/utils/explorer-seo'
 
 // Page d'une catégorie (domaine, catégorie ou métier) : rendu serveur, lecture seule.
 definePageMeta({ key: (route) => route.fullPath })
 
-const TEXTES = { enfants: 'Parcourir plus précisément' } as const
+const TEXTES = { enfants: 'Les métiers de ce domaine' } as const
 
 const route = useRoute()
 const slug = String(route.params.slug)
@@ -15,7 +15,9 @@ if (page === null) throw createError({ statusCode: 404, statusMessage: 'Not Foun
 
 const donnees = await useExplorerListe(`explorer-categorie-${slug}`, `/api/explorer/categories/${encodeURIComponent(slug)}`, page)
 const fil = construireFilExplorer({ type: 'categorie', fil: donnees.value.fil, titre: donnees.value.titre, chemin: cheminCategorie(slug) })
-const pagination = construirePaginationExplorer({ chemin: cheminCategorie(slug), page: donnees.value.page, pages: donnees.value.pages })
+const url = `/api/explorer/categories/${encodeURIComponent(slug)}`
+const defilement = useDefilementPageListe(url, donnees)
+const hrefSuivant = donnees.value.page < donnees.value.pages ? hrefPageExplorer(cheminCategorie(slug), {}, donnees.value.page + 1) : null
 
 useSeoExplorer({
   type: 'categorie',
@@ -30,17 +32,16 @@ useSeoExplorer({
 </script>
 
 <template>
-  <div class="bg-fond text-encre">
-    <MarketingEntete />
-    <main id="haut" class="mx-auto w-full max-w-290 px-4 py-8 md:px-6 md:py-12">
-      <ExplorerPageListe
-        :donnees="donnees"
-        :fil="fil"
-        :enfants="entreesCategories(donnees.enfants)"
-        :titre-enfants="TEXTES.enfants"
-        :pagination="pagination"
-      />
-    </main>
-    <MarketingPied />
-  </div>
+  <ExplorerCadre libre>
+    <ExplorerPageListe
+      :donnees="donnees"
+      :fil="fil"
+      :enfants="entreesCategories(donnees.enfants)"
+      :titre-enfants="TEXTES.enfants"
+      :vitrines="defilement.items"
+      :defilement="defilement"
+      :href-suivant="hrefSuivant"
+      conseils
+    />
+  </ExplorerCadre>
 </template>
