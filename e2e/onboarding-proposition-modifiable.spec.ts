@@ -149,7 +149,8 @@ test.describe('Inscription : modifier la proposition de l’étape 3 (fournisseu
     }
 
     await verifierCorrections()
-    expect(await op.texteMain()).not.toContain(propositions[INDEX_ACCROCHE_CHOISIE] ?? '')
+    // Les trois propositions restent listées (boutons radio) : c'est la VALEUR du champ qui ne doit plus être celle de l'origine.
+    expect(await op.champAccroche().inputValue()).not.toBe((propositions[INDEX_ACCROCHE_CHOISIE] ?? '').trim())
 
     // Rechargement de la page à l'étape 3 : le brouillon enregistré réalimente les champs.
     await page.reload()
