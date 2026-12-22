@@ -2,8 +2,8 @@
 export const FILS_HERO = {
   nombre: 58,
   nombreMobile: 38,
-  /** Sous cette largeur (px), le dessin passe en version mobile. */
-  largeurMobile: 768,
+  /** Sous cette largeur (px), le dessin passe en version mobile : zone dédiée sous le texte (lg de Tailwind). */
+  largeurMobile: 1024,
   /** Densité de pixels plafonnée : le coût du dessin reste constant sur les écrans denses. */
   densiteMax: 1.5,
   /** Variables CSS des trois couleurs de fils (terracotta, bordeaux, ocre) et de leur opacité. */
