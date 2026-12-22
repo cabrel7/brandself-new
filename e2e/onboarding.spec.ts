@@ -5,7 +5,7 @@ import { buildShareMessage, whatsappShareUrl } from '../shared/partage'
 import { ONBOARDING_ETAPES, ONBOARDING_ETAPES_TOTAL, USERNAME_DEBOUNCE_MS } from '../shared/onboarding'
 import type { OnboardingEtape } from '../shared/onboarding'
 import { makePng } from '../tests/support/images'
-import { attendreActif, attendreInactif, DELAI_ECRAN_MS, etiquette, NB_ACCROCHES, NB_SERVICES, OnboardingPage, SANS_DELAI } from './pages/onboarding'
+import { attendreActif, attendreInactif, DELAI_ECRAN_MS, etiquette, MESSAGE_ADRESSE_LIBRE, NB_ACCROCHES, NB_SERVICES, OnboardingPage, SANS_DELAI } from './pages/onboarding'
 import {
   adresseUnique, creerUtilisateurFrais, creerVitrinePubliee, definirModeIaFaux, DESKTOP, fermerIa, IDENTITE_TEST,
   lireBioVitrine, lireGenerations, lireTitresServices, MOBILE, nettoyerUtilisateur, ouvrirContexte, preparerProgression,
