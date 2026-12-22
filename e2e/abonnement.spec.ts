@@ -76,6 +76,9 @@ test.describe.serial('abonnement, limites du plan gratuit, tarifs et badge (S10 
     expect((await session.api.put('/api/studio/vitrine', { data: { ville: 'Douala', pays: 'CM' } })).status()).toBe(200)
     expect((await session.api.post('/api/studio/vitrine/publier')).status()).toBe(200)
     vitrineId = (await db().query<{ id: string }>('SELECT id FROM vitrines WHERE user_id = $1', [session.userId])).rows[0].id
+    // Une vitrine créée par l'API apparaît par défaut dans Explorer et porte donc un avis « à voir » qui prendrait la place de la prochaine
+    // étape sur l'accueil du studio (un seul message à la fois). Ces tests portent sur la grâce, pas sur Explorer : l'avis est déjà vu.
+    await db().query('UPDATE vitrines SET explorer_avis_vu_le = now() WHERE id = $1', [vitrineId])
     const televersement = await session.api.post('/api/studio/medias', {
       multipart: { fichier: { name: 'projet.png', mimeType: 'image/png', buffer: await makePng(400, 300) } },
     })
