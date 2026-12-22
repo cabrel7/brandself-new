@@ -1,13 +1,17 @@
 <script setup lang="ts">
+import { hrefRechercheTerme } from '~/utils/explorer-besoins'
 import type { CarteBesoin } from '~/utils/explorer-besoins'
 import { libelleNombreVitrines } from '~/utils/explorer-seo'
 
-// « Explorer par besoin » : un index numéroté des 13 domaines (taxonomie fixe, toujours affichée). Sur grand écran, un volet
-// à droite suit la ligne survolée ou au focus. Le nombre de vitrines n'apparaît que lorsqu'il est supérieur à zéro.
+// « Explorer par besoin » : un index numéroté des 13 domaines (taxonomie fixe, toujours affichée). Sur grand écran, un aperçu
+// collant à droite suit la ligne survolée ou au focus : métiers du domaine (liens de recherche), nombre de vitrines seulement
+// s'il est supérieur à zéro, lien vers le domaine. Mobile : la liste seule.
+const TEXTES = { metiers: 'Métiers du domaine', voir: 'Explorer ce domaine', apercu: 'Aperçu du domaine' } as const
 const props = defineProps<{ cartes: readonly CarteBesoin[] }>()
 
 const actifSlug = ref<string | null>(null)
 const actif = computed(() => props.cartes.find((carte) => carte.slug === actifSlug.value) ?? props.cartes[0])
+const indexActif = computed(() => Math.max(0, props.cartes.findIndex((carte) => carte.slug === actif.value?.slug)))
 const numero = (index: number): string => String(index + 1).padStart(2, '0')
 </script>
 
@@ -19,6 +23,7 @@ const numero = (index: number): string => String(index + 1).padStart(2, '0')
         :key="carte.slug"
         :data-teinte="carte.teinte"
         class="m-0 border-b border-bordure"
+        :class="{ 'lg:bg-(--teinte-fond)': carte.slug === actif?.slug }"
         @mouseenter="actifSlug = carte.slug"
       >
         <NuxtLink
@@ -37,17 +42,45 @@ const numero = (index: number): string => String(index + 1).padStart(2, '0')
       </li>
     </ol>
 
-    <aside v-if="actif" class="hidden lg:block" aria-hidden="true">
-      <div class="sticky top-24 flex flex-col gap-4" :data-teinte="actif.teinte">
-        <div class="grid aspect-square place-items-center rounded-(--rayon-carte) bg-(--teinte-fond) transition-colors duration-200 motion-reduce:transition-none">
-          <UIcon :name="actif.icone" class="size-36 text-(--teinte-fort)" />
+    <aside v-if="actif" class="hidden lg:block" :aria-label="TEXTES.apercu">
+      <div
+        class="sticky top-24 flex flex-col gap-5 rounded-(--rayon-carte) bg-(--teinte-fond) p-8 transition-colors duration-200 motion-reduce:transition-none"
+        :data-teinte="actif.teinte"
+      >
+        <p class="m-0 flex items-center gap-3 text-(length:--fs-12) font-bold tracking-widest text-(--teinte-fort)">
+          <UIcon :name="actif.icone" class="size-6" aria-hidden="true" />
+          {{ numero(indexActif) }}
+        </p>
+        <div>
+          <p class="m-0 font-(family-name:--font-titre) text-(length:--fs-24) leading-tight font-medium text-encre">
+            {{ actif.besoin }}
+          </p>
+          <p v-if="actif.details" class="m-0 mt-2 text-(length:--fs-14) text-texte-secondaire">
+            {{ actif.details }}
+          </p>
         </div>
-        <p class="m-0 font-(family-name:--font-titre) text-(length:--fs-20) font-medium">
-          {{ actif.besoin }}
+        <div v-if="actif.metiers.length > 0">
+          <p class="m-0 text-(length:--fs-12) font-bold tracking-widest text-texte-secondaire uppercase">
+            {{ TEXTES.metiers }}
+          </p>
+          <ul class="m-0 mt-1 list-none p-0">
+            <li v-for="metier in actif.metiers" :key="metier" class="m-0 border-b border-bordure last:border-b-0">
+              <NuxtLink
+                :to="hrefRechercheTerme(metier)"
+                class="flex min-h-(--cible-tactile) items-center text-(length:--fs-16) font-medium text-encre no-underline hover:text-accent-texte"
+              >
+                {{ metier }}
+              </NuxtLink>
+            </li>
+          </ul>
+        </div>
+        <p v-if="actif.nombre" class="m-0 text-(length:--fs-14) font-semibold text-encre">
+          {{ libelleNombreVitrines(actif.nombre) }}
         </p>
-        <p v-if="actif.details" class="m-0 -mt-3 text-(length:--fs-14) text-texte-secondaire">
-          {{ actif.details }}
-        </p>
+        <NuxtLink :to="actif.href" class="inline-flex min-h-(--cible-tactile) items-center gap-2 font-semibold text-accent-texte no-underline hover:underline">
+          {{ TEXTES.voir }}
+          <UIcon name="i-ph-arrow-right" class="size-4" aria-hidden="true" />
+        </NuxtLink>
       </div>
     </aside>
   </div>

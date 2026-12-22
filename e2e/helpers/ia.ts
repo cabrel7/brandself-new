@@ -262,6 +262,9 @@ export async function creerVitrinePubliee(session: Session, username: string, bi
   expect(maj.status(), 'complétion de la vitrine').toBe(STATUT_OK)
   const publication = await session.api.post('/api/studio/vitrine/publier')
   expect(publication.status(), 'publication de la vitrine').toBe(STATUT_OK)
+  // Une vitrine créée par l'API apparaît par défaut dans Explorer et porte donc un avis « à voir » qui prendrait la place de la prochaine étape
+  // sur l'accueil du studio (un seul message à la fois). Ces tests décrivent un utilisateur installé, qui a déjà vu cet avis.
+  await db().query('UPDATE vitrines SET explorer_avis_vu_le = now() WHERE user_id = $1', [session.userId])
 }
 
 /** Aucun débordement horizontal de la page à la largeur courante. */

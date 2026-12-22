@@ -13,24 +13,26 @@ export interface BesoinExplorer {
   domaine: string
   besoin: string
   details: string
+  /** Libellés de la taxonomie (métiers, parfois la catégorie) montrés dans l'aperçu du domaine : 1 à 5, jamais inventés. */
+  metiers: readonly string[]
   icone: string
   teinte: TeinteExplorer
 }
 
 export const BESOINS_EXPLORER: readonly BesoinExplorer[] = [
-  { slug: 'technologie-numerique', domaine: 'Technologie et numérique', besoin: 'Créer un produit digital', details: 'Développement, applications, données', icone: 'i-ph-laptop', teinte: 'bleu' },
-  { slug: 'creation-design-communication', domaine: 'Création, design et communication', besoin: 'Construire une marque', details: 'Design, communication, contenus', icone: 'i-ph-palette', teinte: 'vert' },
-  { slug: 'conseil-management', domaine: 'Conseil et management', besoin: 'Développer mon activité', details: 'Conseil, stratégie, gestion', icone: 'i-ph-chart-line-up', teinte: 'peche' },
-  { slug: 'formation-enseignement', domaine: 'Formation et enseignement', besoin: 'Apprendre et progresser', details: 'Formation, enseignement, tutorat', icone: 'i-ph-graduation-cap', teinte: 'violet' },
-  { slug: 'sante', domaine: 'Santé', besoin: 'Prendre soin de moi', details: 'Médecins, soins, santé', icone: 'i-ph-heartbeat', teinte: 'vert' },
-  { slug: 'batiment-architecture-immobilier', domaine: 'Bâtiment, architecture et immobilier', besoin: 'Aménager mon lieu', details: 'Architecture, bâtiment, immobilier', icone: 'i-ph-house-line', teinte: 'peche' },
-  { slug: 'bien-etre-beaute', domaine: 'Bien-être et beauté', besoin: 'Me sentir bien', details: 'Bien-être, beauté, détente', icone: 'i-ph-flower-lotus', teinte: 'rose' },
-  { slug: 'droit-justice', domaine: 'Droit et justice', besoin: 'Faire valoir mes droits', details: 'Avocats, juristes, notaires', icone: 'i-ph-scales', teinte: 'bleu' },
-  { slug: 'finance-comptabilite', domaine: 'Finance et comptabilité', besoin: 'Gérer mes finances', details: 'Comptabilité, fiscalité, gestion', icone: 'i-ph-coins', teinte: 'ambre' },
-  { slug: 'coaching-developpement-personnel', domaine: 'Coaching et développement personnel', besoin: 'Me réaliser', details: 'Coaching, développement personnel', icone: 'i-ph-target', teinte: 'violet' },
-  { slug: 'photo-video-evenementiel', domaine: 'Photo, vidéo et événementiel', besoin: 'Immortaliser un moment', details: 'Photo, vidéo, événements', icone: 'i-ph-camera', teinte: 'rose' },
-  { slug: 'artisanat-services-domicile', domaine: 'Artisanat et services à domicile', besoin: 'Faire réaliser un travail', details: 'Artisans, services à domicile', icone: 'i-ph-hammer', teinte: 'ambre' },
-  { slug: 'mode-couture', domaine: 'Mode et couture', besoin: 'Soigner mon allure', details: 'Mode, couture, sur mesure', icone: 'i-ph-t-shirt', teinte: 'violet' },
+  { slug: 'technologie-numerique', domaine: 'Technologie et numérique', besoin: 'Créer un produit digital', details: 'Développement, applications, données', metiers: ['Développeur web', 'Développement web et logiciel'], icone: 'i-ph-laptop', teinte: 'bleu' },
+  { slug: 'creation-design-communication', domaine: 'Création, design et communication', besoin: 'Construire une marque', details: 'Design, communication, contenus', metiers: ['Graphiste', 'Community manager', 'Design graphique', 'Communication digitale'], icone: 'i-ph-palette', teinte: 'vert' },
+  { slug: 'conseil-management', domaine: 'Conseil et management', besoin: 'Développer mon activité', details: 'Conseil, stratégie, gestion', metiers: ['Consultant', 'Conseil en entreprise'], icone: 'i-ph-chart-line-up', teinte: 'peche' },
+  { slug: 'formation-enseignement', domaine: 'Formation et enseignement', besoin: 'Apprendre et progresser', details: 'Formation, enseignement, tutorat', metiers: ['Formateur', 'Enseignant particulier', 'Traducteur'], icone: 'i-ph-graduation-cap', teinte: 'violet' },
+  { slug: 'sante', domaine: 'Santé', besoin: 'Prendre soin de moi', details: 'Médecins, soins, santé', metiers: ['Médecin généraliste', 'Cardiologue', 'Dentiste', 'Psychologue', 'Kinésithérapeute'], icone: 'i-ph-heartbeat', teinte: 'vert' },
+  { slug: 'batiment-architecture-immobilier', domaine: 'Bâtiment, architecture et immobilier', besoin: 'Aménager mon lieu', details: 'Architecture, bâtiment, immobilier', metiers: ['Architecte', 'Agent immobilier', 'Plombier', 'Électricien', 'Maçon'], icone: 'i-ph-house-line', teinte: 'peche' },
+  { slug: 'bien-etre-beaute', domaine: 'Bien-être et beauté', besoin: 'Me sentir bien', details: 'Bien-être, beauté, détente', metiers: ['Nutritionniste', 'Esthéticienne', 'Coiffeur'], icone: 'i-ph-flower-lotus', teinte: 'rose' },
+  { slug: 'droit-justice', domaine: 'Droit et justice', besoin: 'Faire valoir mes droits', details: 'Avocats, juristes, notaires', metiers: ['Avocat', 'Notaire', 'Huissier de justice'], icone: 'i-ph-scales', teinte: 'bleu' },
+  { slug: 'finance-comptabilite', domaine: 'Finance et comptabilité', besoin: 'Gérer mes finances', details: 'Comptabilité, fiscalité, gestion', metiers: ['Expert-comptable', 'Comptabilité'], icone: 'i-ph-coins', teinte: 'ambre' },
+  { slug: 'coaching-developpement-personnel', domaine: 'Coaching et développement personnel', besoin: 'Me réaliser', details: 'Coaching, développement personnel', metiers: ['Coach professionnel', 'Coach de vie'], icone: 'i-ph-target', teinte: 'violet' },
+  { slug: 'photo-video-evenementiel', domaine: 'Photo, vidéo et événementiel', besoin: 'Immortaliser un moment', details: 'Photo, vidéo, événements', metiers: ['Photographe', 'Wedding planner', 'Événementiel'], icone: 'i-ph-camera', teinte: 'rose' },
+  { slug: 'artisanat-services-domicile', domaine: 'Artisanat et services à domicile', besoin: 'Faire réaliser un travail', details: 'Artisans, services à domicile', metiers: ['Menuisier', 'Mécanicien', 'Réparation et entretien'], icone: 'i-ph-hammer', teinte: 'ambre' },
+  { slug: 'mode-couture', domaine: 'Mode et couture', besoin: 'Soigner mon allure', details: 'Mode, couture, sur mesure', metiers: ['Styliste', 'Couturier'], icone: 'i-ph-t-shirt', teinte: 'violet' },
 ]
 
 /** Domaine inconnu de la table (ajouté en base plus tard) : une carte sobre plutôt qu'un domaine invisible. */
@@ -40,6 +42,7 @@ export interface CarteBesoin {
   slug: string
   besoin: string
   details: string
+  metiers: readonly string[]
   icone: string
   teinte: TeinteExplorer
   href: string
@@ -47,9 +50,9 @@ export interface CarteBesoin {
   nombre?: number
 }
 
-/** Terme de recherche d'un domaine sans vitrine : la page du domaine répondrait 404, la recherche a un état vide soigné. */
-function hrefRechercheDomaine(domaine: string): string {
-  return `${EXPLORER_CHEMIN}/recherche?${new URLSearchParams({ q: domaine }).toString()}`
+/** Recherche d'un métier ou d'un domaine sans vitrine : la page du domaine répondrait 404, la recherche a un état vide soigné. */
+export function hrefRechercheTerme(terme: string): string {
+  return `${EXPLORER_CHEMIN}/recherche?${new URLSearchParams({ q: terme }).toString()}`
 }
 
 /** Fusionne la table fixe et les domaines non vides de l'API (nombre, libellé). La liste de l'API peut être vide. */
@@ -62,9 +65,10 @@ export function construireCartesBesoins(domaines: readonly EnfantExplorerDTO[]):
       slug: entree.slug,
       besoin: entree.besoin,
       details: entree.details,
+      metiers: entree.metiers,
       icone: entree.icone,
       teinte: entree.teinte,
-      href: present ? cheminCategorie(entree.slug) : hrefRechercheDomaine(api?.libelle ?? entree.domaine),
+      href: present ? cheminCategorie(entree.slug) : hrefRechercheTerme(api?.libelle ?? entree.domaine),
       nombre: present ? api.nombre : undefined,
     }
   })
@@ -75,6 +79,7 @@ export function construireCartesBesoins(domaines: readonly EnfantExplorerDTO[]):
       slug: domaine.slug,
       besoin: domaine.libelle,
       details: '',
+      metiers: [],
       ...BESOIN_PAR_DEFAUT,
       href: cheminCategorie(domaine.slug),
       nombre: domaine.nombre,

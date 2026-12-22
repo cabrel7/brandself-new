@@ -72,6 +72,9 @@ onMounted(() => titre.value?.focus())
     />
     <StudioPartageVitrine v-model:open="panneauOuvert" />
 
+    <!-- Cartes propres à l'inscription (ex. choix Explorer), fournies par la page d'inscription. -->
+    <slot />
+
     <!-- Un seul message à l'écran : l'essai accordé remplace la carte « prochaine étape ». -->
     <p v-if="essaiJours !== null" class="m-0 mt-2 text-(length:--fs-14) text-texte-secondaire">{{ messageEssaiAccorde(essaiJours) }}</p>
     <StudioProchaineEtape v-else-if="etape" :etape="etape" class="mt-4 w-full" />

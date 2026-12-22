@@ -121,6 +121,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   RECHERCHE_INVALIDE: 'Cette recherche n’est pas valide. Précisez votre besoin en quelques mots.',
   CATEGORIE_INTROUVABLE: 'Cette catégorie n’existe pas ou ne contient pas encore de vitrine.',
   LIEU_INTROUVABLE: 'Ce lieu n’existe pas ou ne compte pas encore de vitrine.',
+  EXPLORER_EXCLUE: 'Votre vitrine a été retirée d’Explorer par notre équipe.',
+  METIER_INTROUVABLE: 'Ce métier n’est pas dans la liste d’Explorer. Choisissez-en un dans les propositions.',
   ERREUR_INTERNE: 'Une erreur est survenue de notre côté. Réessayez dans un instant.',
 }
 

@@ -61,7 +61,6 @@ describe('API Explorer : visibilité dans les listes et le sitemap', () => {
     ['sans photo', { photo: false }],
     ['sans accroche', { accroche: null }],
     ['sans service actif', { service: false }],
-    ['sans métier', { metierId: null }],
     ['exclue par l’administration d’Explorer', { excluLe: new Date(Date.now() - 1000) }],
     ['bloquée par l’administration', { blocageAdmin: true }],
     ['dépubliée', { publiee: false }],
@@ -82,6 +81,29 @@ describe('API Explorer : visibilité dans les listes et le sitemap', () => {
     expect(accueil.nouveautes.map((c) => c.username)).not.toContain(intruse.username)
     expect(accueil.domaines[0]?.nombre).toBe(EXPLORER_SEUIL_INDEXATION)
     expect(JSON.stringify((await appelerExplorer('sitemap')).corps)).not.toContain('intruse')
+  })
+
+  it('should show a complete vitrine WITHOUT an attached métier everywhere except the category pages and their counters (rule D2: the métier is no longer required)', async () => {
+    for (let i = 0; i < EXPLORER_SEUIL_INDEXATION; i++) await creerVitrineExplorable({ username: `rattachee-${i}` })
+    const libre = await creerVitrineExplorable({ username: 'sans-metier', metierId: null })
+    await viderCompteurs()
+
+    const professionnels = (await appelerExplorer('professionnels')).corps as { vitrines: Array<{ username: string }>, total: number }
+    expect(professionnels.vitrines.map((c) => c.username)).toContain(libre.username)
+    expect(professionnels.total).toBe(EXPLORER_SEUIL_INDEXATION + 1)
+    const recherche = (await appelerExplorer('recherche', {}, { q: 'cardiologue' })).corps as { resultats: Array<{ username: string }> }
+    expect(recherche.resultats.map((c) => c.username)).toContain(libre.username)
+    const lieu = (await appelerExplorer('lieux-ville', { pays: 'cm', ville: 'douala' })).corps as PageListeDTO
+    expect(lieu.vitrines.map((c) => c.username)).toContain(libre.username)
+    expect(lieu.total).toBe(EXPLORER_SEUIL_INDEXATION + 1)
+    const accueil = (await appelerExplorer('accueil')).corps as AccueilExplorerDTO
+    expect(accueil.nouveautes.map((c) => c.username)).toContain(libre.username)
+    expect(accueil.lieux).toEqual(expect.arrayContaining([{ pays: 'CM', ville: null, slug: 'cm', libelle: 'Cameroun', nombre: EXPLORER_SEUIL_INDEXATION + 1 }]))
+    expect(await sitemap()).toContain('/explorer/lieux/cm/douala')
+    // Pages par catégorie : seules les vitrines RATTACHÉES y figurent, et elles seules sont comptées dans la catégorie.
+    expect(await usernames('cardiologue')).not.toContain(libre.username)
+    expect(((await categorie('cardiologue')).corps as PageListeDTO).total).toBe(EXPLORER_SEUIL_INDEXATION)
+    expect(accueil.domaines[0]?.nombre).toBe(EXPLORER_SEUIL_INDEXATION)
   })
 
   it('should drop a vitrine from the lists once its owner is suspended, and bring it back when reinstated', async () => {

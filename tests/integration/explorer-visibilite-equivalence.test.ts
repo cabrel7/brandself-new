@@ -28,7 +28,6 @@ describe('visibilité Explorer : critères', () => {
     ['avec une accroche blanche', { accroche: '   ' }],
     ['sans service', { service: false }],
     ['avec un seul service masqué', { service: 'inactif' as const }],
-    ['sans métier rattaché', { metierId: null }],
     ['sans ville', { ville: null }],
     ['avec une ville blanche', { ville: '  ' }],
     ['dans un pays fermé à Explorer', { pays: 'FR' }],
@@ -43,18 +42,29 @@ describe('visibilité Explorer : critères', () => {
     expect(await visible(v.id)).toBe(false)
   })
 
-  it('should hide a vitrine whose métier is a level-3 inactive, or whose ancestor is inactive', async () => {
+  it('should show a vitrine without attached métier (rule D2: the métier is no longer required to appear)', async () => {
+    const v = await creerVitrineExplorable({ metierId: null })
+    expect(await visible(v.id)).toBe(true)
+  })
+
+  it('should keep a vitrine visible when its métier, its category or its domain is inactive: only the category pages go away (rule D2)', async () => {
     const a = await creerVitrineExplorable({ metierId: 'cat-cardiologue' })
-    await desactiverCategorie('cat-cardiologue')
-    expect(await visible(a.id)).toBe(false)
-    await db.execute(sql`UPDATE explorer_categories SET actif = true WHERE id = 'cat-cardiologue'`)
-    expect(await visible(a.id)).toBe(true)
-    await desactiverCategorie('cat-medecine')
-    expect(await visible(a.id)).toBe(false)
-    await db.execute(sql`UPDATE explorer_categories SET actif = true WHERE id = 'cat-medecine'`)
-    await desactiverCategorie('cat-sante')
-    expect(await visible(a.id)).toBe(false)
-    await db.execute(sql`UPDATE explorer_categories SET actif = true WHERE id = 'cat-sante'`)
+    for (const id of ['cat-cardiologue', 'cat-medecine', 'cat-sante']) {
+      await desactiverCategorie(id)
+      expect(await visible(a.id), `${id} inactive`).toBe(true)
+      await db.execute(sql`UPDATE explorer_categories SET actif = true WHERE id = ${id}`)
+    }
+  })
+
+  it('should hide a vitrine whose city text is blank even when a normalised city is attached: the text decides (the studio says « lieu »)', async () => {
+    const v = await creerVitrineExplorable({ ville: '  ', villeId: 'ville-cm-douala' })
+    expect(await visible(v.id)).toBe(false)
+    expect(evaluerExplorable({ publique: true, photo: true, prenom: 'Cabrel', nom: 'Nguesso', ville: '  ', paysOuvert: true, accroche: 'Une accroche.', servicesActifs: 1 }).manques).toEqual(['lieu'])
+  })
+
+  it('should show a vitrine whose city the list does not know, as long as the text is filled and the country open', async () => {
+    const v = await creerVitrineExplorable({ ville: 'Nkongsamba', villeId: null })
+    expect(await visible(v.id)).toBe(true)
   })
 
   it('should refuse a métier that is not a level-3 category (database trigger) so a domain can never be linked', async () => {
@@ -79,10 +89,11 @@ describe('visibilité Explorer : critères', () => {
 })
 
 describe('visibilité Explorer : équivalence SQL / evaluerExplorable', () => {
-  // 7 critères : toutes les combinaisons (128), le verdict SQL doit être celui de `evaluerExplorable` pour chacune.
-  const CRITERES = ['publique', 'photo', 'nom', 'metier', 'lieu', 'accroche', 'service'] as const
+  // 6 critères réels (publique, photo, nom, lieu, accroche, service) ET le rattachement du métier, qui n'en est plus un (règle D2) : toutes les
+  // combinaisons (128), le verdict SQL doit être celui de `evaluerExplorable` pour chacune, métier rattaché ou non.
+  const CRITERES = ['publique', 'photo', 'nom', 'metier-sans-effet', 'lieu', 'accroche', 'service'] as const
 
-  it('should agree on every combination of the seven criteria', async () => {
+  it('should agree on every combination of the six criteria, with or without an attached métier', async () => {
     const divergences: string[] = []
     for (let masque = 0; masque < 1 << CRITERES.length; masque++) {
       const a = (i: number): boolean => (masque & (1 << i)) !== 0
@@ -102,7 +113,7 @@ describe('visibilité Explorer : équivalence SQL / evaluerExplorable', () => {
         continue
       }
       const evaluation = evaluerExplorable({
-        publique: options.publiee, photo: options.photo, prenom: options.prenom, nom: options.nom, metierRattache: options.metierId !== null,
+        publique: options.publiee, photo: options.photo, prenom: options.prenom, nom: options.nom,
         ville: options.ville, paysOuvert: true, accroche: options.accroche, servicesActifs: options.service ? 1 : 0,
       })
       if ((await visible(v.id)) !== evaluation.eligible) divergences.push(`${masque}: sql=${!evaluation.eligible} ts=${evaluation.eligible} manques=${evaluation.manques.join(',')}`)

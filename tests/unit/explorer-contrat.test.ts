@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  EXPLORER_MANQUES,
   EXPLORER_PAGES_MAX,
   EXPLORER_SEUIL_INDEXATION,
   cheminCategorie,
@@ -24,7 +25,6 @@ const COMPLETE: SourceExplorable = {
   photo: true,
   prenom: 'Cabrel',
   nom: 'Levis',
-  metierRattache: true,
   ville: 'Douala',
   paysOuvert: true,
   accroche: 'Développeur web à Douala',
@@ -52,7 +52,6 @@ describe('evaluerExplorable', () => {
     ['accroche', { accroche: '   ' }],
     ['accroche', { accroche: null }],
     ['service', { servicesActifs: 0 }],
-    ['metier', { metierRattache: false }],
     ['lieu', { ville: '' }],
     ['lieu', { paysOuvert: false }],
     ['publication', { publique: false }],
@@ -61,6 +60,13 @@ describe('evaluerExplorable', () => {
     const resultat = evaluerExplorable({ ...COMPLETE, ...surcharge })
     expect(resultat.eligible).toBe(false)
     expect(resultat.manques).toContain(manque)
+  })
+  it('Given une vitrine sans métier rattaché When évaluée Then éligible : le métier n’est plus requis pour apparaître (règle D2)', () => {
+    expect(evaluerExplorable(COMPLETE)).toEqual({ eligible: true, manques: [] })
+    expect(evaluerExplorable({ ...COMPLETE, ville: 'Nkongsamba' })).toEqual({ eligible: true, manques: [] })
+  })
+  it('ne connaît que six manques possibles, dans cet ordre, et plus « metier » (règle D2)', () => {
+    expect([...EXPLORER_MANQUES]).toEqual(['publication', 'photo', 'nom', 'lieu', 'accroche', 'service'])
   })
   it('liste tous les manques à la fois, sans note', () => {
     const resultat = evaluerExplorable({ ...COMPLETE, photo: false, servicesActifs: 0, accroche: null })

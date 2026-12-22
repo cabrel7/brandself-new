@@ -70,7 +70,9 @@ export type RechercheExplorerQuery = z.infer<typeof schemaRechercheExplorerQuery
 /** Studio : le professionnel choisit d'apparaître ou non. */
 export const schemaStudioExplorerPut = z.object({ actif: z.boolean() }).strict()
 export const schemaStudioMetierPut = z.object({ metierId: z.string().trim().min(1).max(64) }).strict()
-export const schemaStudioMetiersQuery = z.object({ q: z.string().trim().max(TERME_MAX).default('') })
+export const schemaStudioMetiersQuery = z.object({ q: z.string().trim().max(TERME_MAX).default('') }).strict()
+/** Studio : « j'ai vu l'avis » (corps vide : on ne reçoit aucune donnée). */
+export const schemaStudioAvisVu = z.object({}).strict()
 
 /** Administration : exclure ou rétablir une vitrine, avec un motif. */
 export const schemaAdminExclusion = z.object({ motif: z.string().trim().min(MOTIF_MIN).max(MOTIF_MAX) }).strict()

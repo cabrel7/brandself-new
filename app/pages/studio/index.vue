@@ -17,6 +17,11 @@ const {
 // Période de grâce : le bandeau passe avant la prochaine étape (un seul message à la fois).
 const { abonnement, enChargement: abonnementEnChargement, enGrace } = useAbonnement()
 
+// Explorer : l'avis de prévenance vient après la grâce et avant la prochaine étape (un seul message à la fois).
+const {
+  etat: etatExplorer, avisAVoir, avisEnCours, erreurAvis, marquerAvisVu,
+} = useStudioExplorer()
+
 const carteEtape = useTemplateRef<{ focusTitre: () => void }>('carteEtape')
 const titreListe = useTemplateRef<HTMLHeadingElement>('titreListe')
 const partageOuvert = ref(false)
@@ -71,6 +76,7 @@ const lignes = computed(() => [
     valeur: messagesNonLus.value > 0 ? `${messagesNonLus.value} ${pluriel(messagesNonLus.value, 'non lu', 'non lus')}` : 'Tout est lu',
     recent: messagesNonLus.value > 0,
   },
+  { label: 'Explorer', to: '/studio/explorer', valeur: valeurCourteExplorer(etatExplorer.value), recent: false },
 ])
 
 const statistiques = computed(() => {
@@ -237,7 +243,7 @@ async function publier(): Promise<void> {
         {{ annonceEtape }}
       </p>
 
-      <!-- Un seul message à l'écran : le bandeau de grâce prime sur la prochaine étape, et l'un comme l'autre s'effacent quand une erreur de publication est affichée. -->
+      <!-- Un seul message à l'écran : le bandeau de grâce prime sur l'avis Explorer, puis sur la prochaine étape, et tous s'effacent quand une erreur de publication est affichée. -->
       <template v-if="!messagePublication">
         <template v-if="etapeEnChargement || abonnementEnChargement">
           <USkeleton v-if="squeletteEtapeVisible" class="h-48 w-full" aria-hidden="true" />
@@ -245,6 +251,12 @@ async function publier(): Promise<void> {
         <StudioAbonnementBandeau
           v-else-if="enGrace && abonnement?.graceJusquau"
           :grace-jusquau="abonnement.graceJusquau"
+        />
+        <StudioExplorerAvis
+          v-else-if="avisAVoir && !blocage"
+          :en-cours="avisEnCours"
+          :erreur="erreurAvis"
+          @compris="marquerAvisVu"
         />
         <div v-else-if="etapeEnErreur" class="flex flex-col items-start gap-2">
           <p role="alert" class="message-erreur">

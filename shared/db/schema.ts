@@ -207,6 +207,8 @@ export const vitrines = pgTable(
     explorerPrevenuLe: timestamp('explorer_prevenu_le', { withTimezone: true }),
     explorerExcluLe: timestamp('explorer_exclu_le', { withTimezone: true }),
     explorerExclusionMotif: text('explorer_exclusion_motif'),
+    // Migration 0040 : date à laquelle le professionnel a vu, dans le studio, l'avis « votre vitrine apparaît dans Explorer ».
+    explorerAvisVuLe: timestamp('explorer_avis_vu_le', { withTimezone: true }),
     explorerMetierId: text('explorer_metier_id').references(() => explorerCategories.id, { onDelete: 'restrict' }),
     explorerVilleId: text('explorer_ville_id').references(() => explorerVilles.id, { onDelete: 'set null' }),
     explorerTexte: text('explorer_texte').generatedAlwaysAs(

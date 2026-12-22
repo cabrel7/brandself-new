@@ -11,6 +11,9 @@ type CouleursFils = [Rgb, Rgb, Rgb]
 
 const TRACE_RECUL_DEFAUT: CouleursFils = [[180, 83, 47], [138, 47, 69], [148, 100, 9]]
 const FACTEUR_ECART_BUREAU = 0.62
+const FACTEUR_ECART_MOBILE = 0.8
+/** Position du point de rencontre (part de la largeur et de la hauteur du canvas) : à droite du titre au bureau. */
+const FOYER = { bureauX: 0.8, bureauY: 0.56, mobileX: 0.7, mobileY: 0.5 } as const
 const EPAISSEUR_FIL = 1
 const RAYON_POINT = 4.5
 const RAYON_ONDE_BASE = 6
@@ -57,15 +60,15 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
     if (!ctx || !cv || !largeur || !hauteur) return
     ctx.clearRect(0, 0, largeur, hauteur)
     const n = mobile ? FILS_HERO.nombreMobile : FILS_HERO.nombre
-    const cy = mobile ? hauteur * 0.86 : hauteur * 0.56
-    const ecart = mobile ? hauteur * 0.17 : hauteur * FACTEUR_ECART_BUREAU
-    const kx = largeur * (mobile ? 0.62 : 0.72) + Math.sin(t * 0.11) * largeur * 0.06
-    const ky = cy + Math.sin(t * 0.17) * hauteur * (mobile ? 0.025 : 0.06)
-    const zone = largeur * (mobile ? 0.22 : 0.16)
+    const cy = hauteur * (mobile ? FOYER.mobileY : FOYER.bureauY)
+    const ecart = hauteur * (mobile ? FACTEUR_ECART_MOBILE : FACTEUR_ECART_BUREAU)
+    const kx = largeur * (mobile ? FOYER.mobileX : FOYER.bureauX) + Math.sin(t * 0.11) * largeur * (mobile ? 0.04 : 0.03)
+    const ky = cy + Math.sin(t * 0.17) * hauteur * (mobile ? 0.04 : 0.05)
+    const zone = largeur * (mobile ? 0.2 : 0.14)
     const [a, b, c] = couleurs
     const degrade = ctx.createLinearGradient(0, 0, largeur, 0)
     degrade.addColorStop(0, `rgba(${a.join(',')},0)`)
-    degrade.addColorStop(mobile ? 0.12 : 0.36, `rgba(${a.join(',')},${opacite * 0.5})`)
+    degrade.addColorStop(mobile ? 0.12 : 0.5, `rgba(${a.join(',')},${opacite * 0.5})`)
     degrade.addColorStop(0.72, `rgba(${b.join(',')},${opacite})`)
     degrade.addColorStop(1, `rgba(${c.join(',')},${opacite * 0.85})`)
     ctx.strokeStyle = degrade
