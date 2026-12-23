@@ -1,7 +1,8 @@
 // Explorer v5 : vitrines FICTIVES de démonstration, pour voir le hub rempli en dev/local. À VIDER avant le lancement (`pnpm db:seed:explorer:vider`).
 //   pnpm db:seed:explorer          crée (ou complète) les vitrines ; rejouable sans doublon
 //   pnpm db:seed:explorer:vider    supprime exactement ce que le seed a créé (comptes `seed-demo-…`, e-mails `…@demo.jesuis.invalid`) et rien d'autre
-// Garde-fou : refus si NODE_ENV=production ou si la base n'est pas locale, sauf `--je-sais-ce-que-je-fais-en-production`.
+// Garde-fous : refus si NODE_ENV=production, si la base n'est pas locale (hôte), ou si elle contient un compte à adresse réelle
+// (une base de production derrière un tunnel ou sans NODE_ENV), sauf `--je-sais-ce-que-je-fais-en-production`.
 // Les images passent par le service médias (sharp : WebP, 3 variantes, EXIF retiré), comme toute image de l'application.
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -22,8 +23,13 @@ export const PREFIXE_ID_DEMO = 'seed-demo-'
 export const PREFIXE_USERNAME_DEMO = 'demo-'
 /** Domaine réservé (RFC 2606) : aucune adresse de démonstration n'est joignable. */
 export const DOMAINE_EMAIL_DEMO = 'demo.jesuis.invalid'
-/** Hôtes de base considérés comme locaux (`postgres` = service de docker compose). */
-const HOTES_LOCAUX: readonly string[] = ['localhost', '127.0.0.1', '::1', 'postgres']
+/**
+ * Hôtes de base considérés comme locaux. Le nom `postgres` (service de docker compose) n'en fait PAS partie : c'est aussi
+ * l'hôte de la production, qui tourne dans le même réseau Docker.
+ */
+const HOTES_LOCAUX: readonly string[] = ['localhost', '127.0.0.1', '::1']
+/** Terminaisons d'adresse réservées (RFC 2606 / 6761) : un compte qui n'en porte aucune est un compte réel. */
+const SUFFIXES_EMAIL_FICTIFS: readonly string[] = ['.test', '.invalid', '.example', '.localhost']
 const DOSSIER_IMAGES = fileURLToPath(new URL('./seed-images/', import.meta.url))
 const PALETTES = ['terracotta', 'sauge', 'indigo', 'ocre', 'bordeaux'] as const
 const DEVISE_DEMO = 'XAF'
@@ -57,6 +63,22 @@ export function verifierGardeFou(entree: EntreeGardeFou): void {
   const hote = hoteDe(entree.databaseUrl)
   if (!HOTES_LOCAUX.includes(hote)) {
     throw new Error(`Refusé : la base n'est pas locale (hôte « ${hote || 'illisible'} »). Option ${OPTION_PRODUCTION} pour passer outre.`)
+  }
+}
+
+/** Nombre de comptes dont l'adresse n'est pas fictive : > 0 ⇒ la base n'est pas une base de développement. */
+export async function compterComptesReels(): Promise<number> {
+  const conditions = SUFFIXES_EMAIL_FICTIFS.map((suffixe) => sql`${users.email} NOT LIKE ${`%${suffixe}`}`)
+  const [ligne] = await db.select({ nombre: sql<number>`count(*)::int` }).from(users).where(and(...conditions))
+  return ligne?.nombre ?? 0
+}
+
+/** Refuse de continuer si la base contient un compte réel (sans l'option explicite). Message sans identifiant ni adresse. */
+export async function verifierBaseDeDeveloppement(argv: readonly string[]): Promise<void> {
+  if (argv.includes(OPTION_PRODUCTION)) return
+  const nombre = await compterComptesReels()
+  if (nombre > 0) {
+    throw new Error(`Refusé : ${nombre} compte(s) à adresse réelle dans cette base, ce n'est pas une base de développement (option ${OPTION_PRODUCTION} pour passer outre).`)
   }
 }
 
@@ -201,6 +223,7 @@ function decrire(compte: Compte): string {
 
 async function main(argv: readonly string[]): Promise<void> {
   verifierGardeFou({ nodeEnv: env.NODE_ENV, databaseUrl: env.DATABASE_URL, argv })
+  await verifierBaseDeDeveloppement(argv)
   if (argv.includes(OPTION_VIDER)) {
     console.info(`[seed-explorer] supprimé : ${decrire(await viderDemo())}`)
     return

@@ -4,7 +4,7 @@ import { db } from '../../server/utils/db'
 import { medias, realisations, services, users, vitrines } from '../../shared/db/schema'
 import type { AccueilExplorerDTO, PageProfessionnelsExplorerDTO } from '../../shared/dto/explorer'
 import {
-  DOMAINE_EMAIL_DEMO, OPTION_PRODUCTION, PREFIXE_ID_DEMO, PREFIXE_USERNAME_DEMO, creerDemo, verifierGardeFou, viderDemo,
+  DOMAINE_EMAIL_DEMO, OPTION_PRODUCTION, PREFIXE_ID_DEMO, PREFIXE_USERNAME_DEMO, compterComptesReels, creerDemo, verifierBaseDeDeveloppement, verifierGardeFou, viderDemo,
 } from '../../server/db/seed-explorer-demo'
 import { PROFESSIONNELS_DEMO } from '../../server/db/seed-explorer-demo-donnees'
 import { createUser } from './support/fabriques'
@@ -89,7 +89,6 @@ describe('garde-fou du seed de démonstration', () => {
     ['localhost', local],
     ['127.0.0.1', 'postgres://u:p@127.0.0.1:5432/db'],
     ['::1', 'postgres://u:p@[::1]:5432/db'],
-    ['le service postgres de docker compose', 'postgres://u:p@postgres:5432/db'],
   ])('should accept a local base (%s) outside production', (_nom, databaseUrl) => {
     expect(() => verifierGardeFou({ nodeEnv: 'development', databaseUrl, argv: [] })).not.toThrow()
   })
@@ -102,6 +101,7 @@ describe('garde-fou du seed de démonstration', () => {
     ['un hôte distant', 'postgres://u:p@db.example.com:5432/db'],
     ['une adresse publique', 'postgres://u:p@203.0.113.7:5432/db'],
     ['une URL illisible', 'pas une url'],
+    ['le service postgres de docker compose (hôte de la production)', 'postgres://u:p@postgres:5432/db'],
   ])('should refuse %s', (_nom, databaseUrl) => {
     expect(() => verifierGardeFou({ nodeEnv: 'development', databaseUrl, argv: [] })).toThrow(/pas locale/)
   })
@@ -117,5 +117,31 @@ describe('garde-fou du seed de démonstration', () => {
     } catch (erreur) {
       expect(String(erreur)).not.toContain('motdepasse')
     }
+  })
+})
+
+describe('second verrou : aucun compte à adresse réelle', () => {
+  const ID_REEL = 'verrou-compte-reel-test'
+  const ID_FICTIF = 'verrou-compte-fictif-test'
+
+  afterEach(async () => {
+    await db.delete(users).where(like(users.id, 'verrou-compte-%'))
+  })
+
+  it('should count an account with a real-looking address and ignore reserved suffixes', async () => {
+    const avant = await compterComptesReels()
+    await createUser({ id: ID_FICTIF, email: 'dev@jesuis.pro.test' })
+    await createUser({ id: `${ID_FICTIF}-2`, email: `x@${DOMAINE_EMAIL_DEMO}` })
+    expect(await compterComptesReels()).toBe(avant)
+    await createUser({ id: ID_REEL, email: 'quelquun@gmail.com' })
+    expect(await compterComptesReels()).toBe(avant + 1)
+  })
+
+  it('should refuse a database that holds a real account, without leaking its address, unless the explicit option is given', async () => {
+    await createUser({ id: ID_REEL, email: 'quelquun@gmail.com' })
+    const erreur = await verifierBaseDeDeveloppement([]).then(() => null, (e: unknown) => e)
+    expect(String(erreur)).toMatch(/compte\(s\) à adresse réelle/)
+    expect(String(erreur)).not.toContain('gmail')
+    await expect(verifierBaseDeDeveloppement([OPTION_PRODUCTION])).resolves.toBeUndefined()
   })
 })
