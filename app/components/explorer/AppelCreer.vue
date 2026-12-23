@@ -4,6 +4,8 @@ import { CHEMIN_CREER_VITRINE, CHEMIN_PROFESSIONNELS } from '~/utils/explorer-na
 import { CHEMIN_EXEMPLE_VITRINE } from '~/utils/explorer-accueil'
 
 // Appel aux professionnels : une bande chaude (accent doux), une photo avec l'adresse d'une vitrine, trois bénéfices, deux actions.
+// La photo a ses dimensions déclarées (ratio réservé par le cadre) et un fond sombre de repli ; chargée sans différé (fichier léger,
+// priorité basse) pour qu'aucun cadre vide n'apparaisse, même dans une capture pleine page ou sur réseau lent.
 const TEXTES = {
   surtitre: 'Vous êtes professionnel ?',
   titre: 'Votre travail mérite d’être trouvé.',
@@ -24,8 +26,8 @@ const adresse = `${MARQUE.domaine}/${CHEMIN_EXEMPLE_VITRINE}`
 <template>
   <section class="bg-accent-doux py-14 md:py-20" aria-labelledby="titre-appel">
     <div class="mx-auto grid w-full max-w-290 items-center gap-10 px-4 md:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16">
-      <div class="relative aspect-4/3 overflow-hidden rounded-(--rayon-carte) bg-surface">
-        <img :src="VISUEL.url" :width="VISUEL.largeur" :height="VISUEL.hauteur" alt="" loading="lazy" decoding="async" class="size-full object-cover">
+      <div class="relative aspect-4/3 w-full overflow-hidden rounded-(--rayon-carte) bg-(--nuit)">
+        <img :src="VISUEL.url" :width="VISUEL.largeur" :height="VISUEL.hauteur" alt="" loading="eager" fetchpriority="low" decoding="async" class="absolute inset-0 size-full object-cover">
         <p class="absolute right-4 bottom-4 left-4 m-0 flex items-center gap-2 truncate rounded-full bg-champ px-4 py-3 font-semibold text-encre">
           <UIcon name="i-ph-globe-simple" class="size-5 shrink-0 text-accent-texte" aria-hidden="true" />
           {{ adresse }}
