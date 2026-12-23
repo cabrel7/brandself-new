@@ -1,0 +1,53 @@
+<script setup lang="ts">
+import { useExplorerRail } from '~/composables/useExplorerRail'
+
+// Rubrique en rail horizontal : titre, aide, lien facultatif, flèches (page active seulement), puis la rangée qui défile
+// jusqu'au bord de l'écran (accrochage par tuile). Le contenu est une liste : les `li` viennent du slot.
+defineProps<{ id: string, titre: string, aide?: string, label: string, ancre?: string }>()
+
+const TEXTES = { precedent: 'Précédent', suivant: 'Suivant' } as const
+const rail = ref<HTMLElement | null>(null)
+const { actif, peutReculer, peutAvancer, aller } = useExplorerRail(rail)
+</script>
+
+<template>
+  <section :id="ancre" class="scroll-mt-20 py-14 md:py-20" :aria-labelledby="id">
+    <div class="mx-auto w-full max-w-290 px-4 md:px-6">
+      <ExplorerTitreRubrique :id="id" :titre="titre" :aide="aide">
+        <slot name="lien" />
+        <template v-if="actif">
+          <button
+            type="button"
+            :disabled="!peutReculer"
+            class="inline-grid size-11 place-items-center rounded-full border border-bordure bg-champ text-encre transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40"
+            @click="aller(-1)"
+          >
+            <UIcon name="i-ph-caret-left" class="size-5" aria-hidden="true" />
+            <span class="sr-only">{{ TEXTES.precedent }}</span>
+          </button>
+          <button
+            type="button"
+            :disabled="!peutAvancer"
+            class="inline-grid size-11 place-items-center rounded-full border border-bordure bg-champ text-encre transition-colors hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40"
+            @click="aller(1)"
+          >
+            <UIcon name="i-ph-caret-right" class="size-5" aria-hidden="true" />
+            <span class="sr-only">{{ TEXTES.suivant }}</span>
+          </button>
+        </template>
+      </ExplorerTitreRubrique>
+    </div>
+    <div
+      ref="rail"
+      role="region"
+      tabindex="0"
+      data-focus="interne"
+      :aria-label="label"
+      class="snap-x snap-proximity overflow-x-auto scroll-px-(--g) px-(--g) pt-1 pb-4 [--g:max(1rem,calc((100%-72.5rem)/2+1.5rem))] [scrollbar-width:thin] md:[--g:max(1.5rem,calc((100%-72.5rem)/2+1.5rem))]"
+    >
+      <ul class="m-0 flex w-max list-none gap-3 p-0 md:gap-4">
+        <slot />
+      </ul>
+    </div>
+  </section>
+</template>

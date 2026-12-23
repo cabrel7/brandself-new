@@ -1,5 +1,5 @@
 import type { AccueilExplorerDTO, PageListeDTO, PageProfessionnelsExplorerDTO, PageServicesExplorerDTO, RechercheDTO } from '#shared/dto/explorer'
-import { EXPLORER_PAGES_MAX, EXPLORER_TRANCHES, EXPLORER_RECHERCHE_MAX, EXPLORER_RECHERCHE_MIN, EXPLORER_SLUG_FORMAT, EXPLORER_SLUG_LONGUEUR_MAX } from '#shared/explorer'
+import { EXPLORER_PAGES_MAX, EXPLORER_RECHERCHE_MAX, EXPLORER_RECHERCHE_MIN, EXPLORER_SLUG_FORMAT, EXPLORER_SLUG_LONGUEUR_MAX } from '#shared/explorer'
 
 // Explorer v1 : lecture seule, rendu serveur. Aucune logique métier : l'API décide de ce qui existe (404 si inconnu
 // ou vide) ; ici on ne fait que charger, convertir les erreurs en erreur de page, et lire les paramètres d'adresse.
@@ -129,19 +129,6 @@ export async function useExplorerServices(tranche: string | undefined, page: num
 
 export function chargerPageServices(tranche: string | undefined, numero: number, signal?: AbortSignal): Promise<PageServicesExplorerDTO> {
   return $fetch<PageServicesExplorerDTO>('/api/explorer/services', { query: { tranche, tri: TRI_SERVICES, page: numero }, signal })
-}
-
-/** Services de l'accueil (« Pour quel budget ? ») : quelques services par tranche ; un échec ou une liste vide masque la rubrique. */
-export async function useExplorerServicesAccueil() {
-  const { data } = await useAsyncData('explorer-services-accueil', async () => {
-    try {
-      const pages = await Promise.all(EXPLORER_TRANCHES.map((tranche) => $fetch<PageServicesExplorerDTO>('/api/explorer/services', { query: { tranche, tri: TRI_SERVICES, page: 1 } })))
-      return EXPLORER_TRANCHES.map((tranche, index) => ({ tranche, page: pages[index]! }))
-    } catch {
-      return null
-    }
-  })
-  return computed(() => data.value ?? null)
 }
 
 /** Recherche : page `numero` seulement (défilement infini). */

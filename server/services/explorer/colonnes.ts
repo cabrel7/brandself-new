@@ -12,3 +12,6 @@ export const colonnesCarte = {
   accroche: vitrines.accroche,
   photo: getTableColumns(medias),
 }
+
+/** Carte + identifiant interne (jamais renvoyé : sert à charger les réalisations et services de la fiche). */
+export const colonnesFiche = { id: vitrines.id, ...colonnesCarte }

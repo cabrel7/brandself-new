@@ -1,6 +1,6 @@
 // Explorer : page « Professionnels », trois vues (par métier, par ville, de A à Z). L'API trie et donne, pour chaque ligne, sa clé
 // de regroupement (`groupes`) ; le client regroupe les lignes consécutives qui partagent cette clé.
-import type { CarteVitrineDTO } from '#shared/dto/explorer'
+import type { FicheProfessionnelExplorerDTO } from '#shared/dto/explorer'
 import { EXPLORER_TRIS_PROFESSIONNELS } from '#shared/explorer'
 import type { ExplorerTriProfessionnels } from '#shared/explorer'
 
@@ -24,11 +24,11 @@ export function estTriProfessionnels(valeur: unknown): valeur is ExplorerTriProf
 
 /** Une ligne et sa clé de regroupement : les deux tableaux de l'API restent liés quand le défilement ajoute des pages. */
 export interface LigneProfessionnel {
-  vitrine: CarteVitrineDTO
+  vitrine: FicheProfessionnelExplorerDTO
   groupe: string | null
 }
 
-export function lignesProfessionnels(vitrines: readonly CarteVitrineDTO[], groupes: ReadonlyArray<string | null>): LigneProfessionnel[] {
+export function lignesProfessionnels(vitrines: readonly FicheProfessionnelExplorerDTO[], groupes: ReadonlyArray<string | null>): LigneProfessionnel[] {
   return vitrines.map((vitrine, index) => ({ vitrine, groupe: groupes[index] ?? null }))
 }
 
@@ -36,7 +36,7 @@ export interface GroupeProfessionnels {
   /** Clé de l'API : opaque, jamais affichée. */
   cle: string
   titre: string
-  vitrines: CarteVitrineDTO[]
+  vitrines: FicheProfessionnelExplorerDTO[]
 }
 
 const SANS_VILLE = 'Sans ville'

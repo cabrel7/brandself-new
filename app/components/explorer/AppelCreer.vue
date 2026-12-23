@@ -1,42 +1,68 @@
 <script setup lang="ts">
-import { CHEMIN_CREER_VITRINE } from '~/utils/explorer-nav'
+import { MARQUE } from '#shared/brand'
+import { CHEMIN_CREER_VITRINE, CHEMIN_PROFESSIONNELS } from '~/utils/explorer-nav'
+import { CHEMIN_EXEMPLE_VITRINE } from '~/utils/explorer-accueil'
 
-// Appel final : les professionnels qui lisent la page sont invités à créer leur vitrine.
+// Appel aux professionnels : une bande chaude (accent doux), une photo avec l'adresse d'une vitrine, trois bénéfices, deux actions.
 const TEXTES = {
-  titre: 'Faites découvrir votre expertise',
-  texte: 'Vos services, vos réalisations et votre agenda, à une adresse à votre nom.',
-  action: 'Créer ma vitrine',
-  mention: 'Gratuit pour commencer.',
+  surtitre: 'Vous êtes professionnel ?',
+  titre: 'Votre travail mérite d’être trouvé.',
+  creer: 'Créer ma vitrine',
+  voir: 'Voir des vitrines',
 } as const
-const LIGNES = 22
+
+const BENEFICES = [
+  { icone: 'i-ph-magnifying-glass', titre: 'Être trouvé sur Google', texte: 'Votre vitrine a sa propre adresse, pensée pour les moteurs de recherche.' },
+  { icone: 'i-ph-images', titre: 'Être compris en un coup d’œil', texte: 'Services, réalisations et conditions au même endroit, lisibles sur téléphone.' },
+  { icone: 'i-ph-calendar-check', titre: 'Être contacté ou réservé', texte: 'WhatsApp, appel ou réservation dans votre agenda, selon vos préférences.' },
+] as const
+
+const VISUEL = { url: '/explorer/besoins/dev-poste.webp', largeur: 900, hauteur: 599 } as const
+const adresse = `${MARQUE.domaine}/${CHEMIN_EXEMPLE_VITRINE}`
 </script>
 
 <template>
-  <div class="relative isolate overflow-hidden rounded-(--rayon-carte) bg-accent px-6 py-12 text-sur-accent md:px-14 md:py-16">
-    <svg class="pointer-events-none absolute -top-5 -right-10 -z-10 h-85 w-130 opacity-30" viewBox="0 0 520 340" aria-hidden="true">
-      <g fill="none" stroke="currentColor" stroke-width="1.2">
-        <path v-for="i in LIGNES" :key="i" :d="`M-10 ${10 + (i - 1) * 15} C 160 ${10 + (i - 1) * 15}, 260 170, 360 170 S 540 ${340 - 10 - (i - 1) * 15}, 560 ${340 - 10 - (i - 1) * 15}`" />
-      </g>
-      <circle cx="360" cy="170" r="7" fill="currentColor" />
-    </svg>
-    <div class="flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
-      <div class="max-w-xl">
-        <h2 class="m-0 font-(family-name:--font-titre) text-[clamp(2rem,5vw,3.5rem)] leading-[1.05] font-medium tracking-[-0.02em]">
+  <section class="bg-accent-doux py-14 md:py-20" aria-labelledby="titre-appel">
+    <div class="mx-auto grid w-full max-w-290 items-center gap-10 px-4 md:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16">
+      <div class="relative aspect-4/3 overflow-hidden rounded-(--rayon-carte) bg-surface">
+        <img :src="VISUEL.url" :width="VISUEL.largeur" :height="VISUEL.hauteur" alt="" loading="lazy" decoding="async" class="size-full object-cover">
+        <p class="absolute right-4 bottom-4 left-4 m-0 flex items-center gap-2 truncate rounded-full bg-champ px-4 py-3 font-semibold text-encre">
+          <UIcon name="i-ph-globe-simple" class="size-5 shrink-0 text-accent-texte" aria-hidden="true" />
+          {{ adresse }}
+        </p>
+      </div>
+      <div>
+        <p class="m-0 flex items-center gap-3 text-(length:--fs-12) font-bold tracking-[0.16em] text-accent-texte uppercase">
+          <span class="h-0.5 w-8 rounded-full bg-current" aria-hidden="true" />
+          {{ TEXTES.surtitre }}
+        </p>
+        <h2 id="titre-appel" class="m-0 mt-4 font-(family-name:--font-titre) text-[clamp(1.875rem,3.6vw,2.75rem)] leading-[1.08] font-medium tracking-[-0.02em] text-encre">
           {{ TEXTES.titre }}
         </h2>
-        <p class="m-0 mt-4 text-(length:--fs-20)">
-          {{ TEXTES.texte }}
-        </p>
-      </div>
-      <div class="flex flex-col items-start gap-2">
-        <NuxtLink :to="CHEMIN_CREER_VITRINE" class="inline-flex min-h-(--hauteur-controle) items-center gap-2 rounded-full bg-sur-accent px-7 font-semibold text-accent-texte no-underline transition-opacity hover:opacity-90">
-          {{ TEXTES.action }}
-          <UIcon name="i-ph-arrow-right" class="size-5" aria-hidden="true" />
-        </NuxtLink>
-        <p class="m-0 text-(length:--fs-14)">
-          {{ TEXTES.mention }}
-        </p>
+        <ul class="m-0 mt-8 grid list-none gap-5 p-0">
+          <li v-for="benefice in BENEFICES" :key="benefice.titre" class="m-0 flex gap-4">
+            <span class="grid size-10 shrink-0 place-items-center rounded-(--rayon-interne) bg-fond text-accent-texte" aria-hidden="true">
+              <UIcon :name="benefice.icone" class="size-5" />
+            </span>
+            <div>
+              <p class="m-0 font-semibold text-encre">
+                {{ benefice.titre }}
+              </p>
+              <p class="m-0 text-encre">
+                {{ benefice.texte }}
+              </p>
+            </div>
+          </li>
+        </ul>
+        <div class="mt-8 flex flex-col gap-3 sm:flex-row">
+          <NuxtLink :to="CHEMIN_CREER_VITRINE" class="inline-flex min-h-(--cible-tactile) items-center justify-center rounded-full bg-accent px-6 font-semibold text-sur-accent no-underline transition-colors hover:bg-accent-texte">
+            {{ TEXTES.creer }}
+          </NuxtLink>
+          <NuxtLink :to="CHEMIN_PROFESSIONNELS" class="inline-flex min-h-(--cible-tactile) items-center justify-center rounded-full border border-encre px-6 font-semibold text-encre no-underline transition-colors hover:bg-fond">
+            {{ TEXTES.voir }}
+          </NuxtLink>
+        </div>
       </div>
     </div>
-  </div>
+  </section>
 </template>

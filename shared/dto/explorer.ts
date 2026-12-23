@@ -15,6 +15,54 @@ export interface CarteVitrineDTO {
   photo: MediaDTO
 }
 
+/** Réalisation montrée sur la fiche d'un professionnel (au plus FICHE_REALISATIONS_MAX). */
+export interface MiniRealisationExplorerDTO {
+  slug: string
+  titre: string
+  image: MediaDTO
+}
+
+/** Service montré sur la fiche d'un professionnel (au plus FICHE_SERVICES_MAX). Prix en unité mineure. */
+export interface MiniServiceExplorerDTO {
+  titre: string
+  tarif: 'gratuit' | 'payant' | 'devis'
+  prixMontant: number | null
+  prixDevise: string | null
+}
+
+/** Carte enrichie : portrait + ses réalisations et ses services (page Professionnels, « À la une »). */
+export interface FicheProfessionnelExplorerDTO extends CarteVitrineDTO {
+  realisations: MiniRealisationExplorerDTO[]
+  services: MiniServiceExplorerDTO[]
+}
+
+export const FICHE_REALISATIONS_MAX = 2
+export const FICHE_SERVICES_MAX = 2
+
+/**
+ * Entrée « Explorer par besoin » : configuration éditoriale (shared/explorer-besoins.ts), PAS une table.
+ * `nombre` = vitrines visibles des domaines liés. `visuel` = fichier de /explorer/besoins/<visuel>.webp.
+ */
+export interface BesoinExplorerDTO {
+  slug: string
+  libelle: string
+  description: string
+  icone: string
+  visuel: string
+  nombre: number
+  /** Domaine principal vers lequel mène la tuile ; null = recherche. */
+  domaineSlug: string | null
+}
+
+/** Sélection éditoriale (shared/explorer-besoins.ts) : un projet qui demande plusieurs métiers. */
+export interface SelectionExplorerDTO {
+  slug: string
+  titre: string
+  description: string
+  metiers: ElementFilDTO[]
+  nombre: number
+}
+
 export interface ElementFilDTO {
   slug: string
   libelle: string
@@ -82,11 +130,21 @@ export interface AccueilExplorerDTO {
   nouveautes: CarteVitrineDTO[]
   /** Dernières réalisations des vitrines visibles (vide tant qu'il n'y en a pas). */
   realisations: CarteRealisationExplorerDTO[]
+  /** Besoins qui ont au moins une vitrine (config éditoriale + comptage). Vide ⇒ la rangée n'est pas affichée. */
+  besoins: BesoinExplorerDTO[]
+  /** Vitrine du jour (rotation déterministe parmi les visibles avec photo + réalisation) ; null sinon. */
+  aLaUne: FicheProfessionnelExplorerDTO | null
+  /** Deux autres fiches pour accompagner « À la une » (vide si moins de 3 vitrines au total). */
+  voisines: FicheProfessionnelExplorerDTO[]
+  /** Services récents des vitrines visibles (carrousel). */
+  services: CarteServiceExplorerDTO[]
+  /** Sélections éditoriales dont les métiers ont au moins une vitrine. */
+  selections: SelectionExplorerDTO[]
 }
 
 /** Liste des professionnels, ordonnée par `tri` : le client regroupe les lignes consécutives. */
 export interface PageProfessionnelsExplorerDTO {
-  vitrines: CarteVitrineDTO[]
+  vitrines: FicheProfessionnelExplorerDTO[]
   /**
    * Clé de regroupement OPAQUE de chaque ligne de `vitrines` (même longueur, même ordre) : le métier ou la
    * ville NORMALISÉS (`normaliserTerme` : casse et accents ignorés, comme le tri) ou la lettre du nom de

@@ -5,9 +5,10 @@ import type { EntreeListeExplorer } from '~/utils/explorer-liste'
 import type { ElementFilExplorer } from '~/utils/explorer-seo'
 import { libelleNombreProfessionnels } from '~/utils/explorer-seo'
 
-// Corps commun des pages de catégorie, de pays et de ville : tête éditoriale, index typographique des sous-niveaux, liste de
-// vitrines à défilement infini. Lecture seule : tout ce qui s'affiche vient des props (le même tableau nourrit le JSON-LD).
-defineProps<{
+// Corps commun des pages de catégorie, de pays et de ville : tête éditoriale (très grand titre, collage de portraits à droite sur
+// grand écran), sous-niveaux en pastilles, grille de portraits à défilement infini. Lecture seule : tout ce qui s'affiche vient des
+// props (le même tableau nourrit le JSON-LD).
+const props = defineProps<{
   donnees: PageListeDTO
   fil: readonly ElementFilExplorer[]
   enfants: readonly EntreeListeExplorer[]
@@ -15,9 +16,10 @@ defineProps<{
   vitrines: readonly CarteVitrineDTO[]
   defilement: EtatDefilement
   hrefSuivant: string | null
-  /** Bande « Comment choisir » (catégories). */
-  conseils?: boolean
 }>()
+
+const NB_PORTRAITS_COLLAGE = 3
+const avecPhoto = computed(() => props.donnees.vitrines.filter((vitrine) => vitrine.photo.url !== '').slice(0, NB_PORTRAITS_COLLAGE))
 </script>
 
 <template>
@@ -27,25 +29,22 @@ defineProps<{
         <p class="m-0 text-(length:--fs-14) font-semibold text-accent-texte">
           {{ libelleNombreProfessionnels(donnees.total) }}
         </p>
+        <template v-if="avecPhoto.length > 0" #visuel>
+          <ul class="m-0 grid h-112 list-none grid-cols-2 grid-rows-2 gap-3 p-0" aria-hidden="true">
+            <li v-for="(vitrine, index) in avecPhoto" :key="vitrine.username" class="m-0 overflow-hidden rounded-(--rayon-carte) bg-accent-doux" :class="index === 0 ? 'row-span-2' : ''">
+              <ExplorerImage :media="vitrine.photo" sizes="25vw" class="size-full object-cover" />
+            </li>
+          </ul>
+        </template>
       </ExplorerTetePage>
 
-      <section v-if="enfants.length > 0" class="border-t border-bordure py-10" aria-labelledby="titre-enfants">
-        <h2 id="titre-enfants" class="m-0 mb-5 flex items-center gap-2.5 font-(family-name:--font-texte) text-(length:--fs-12) font-bold tracking-[0.1em] text-accent-texte uppercase">
-          <span class="h-0.5 w-6 bg-current" aria-hidden="true" />
+      <section v-if="enfants.length > 0" class="border-t border-bordure py-8" aria-labelledby="titre-enfants">
+        <h2 id="titre-enfants" class="m-0 mb-4 text-(length:--fs-14) font-bold text-encre">
           {{ titreEnfants }}
         </h2>
-        <ul class="m-0 flex list-none flex-wrap items-baseline gap-x-2 gap-y-1 p-0 font-(family-name:--font-titre) text-[clamp(1.5rem,3.6vw,2.75rem)] leading-[1.15] font-medium tracking-[-0.02em]">
-          <li v-for="(entree, index) in enfants" :key="entree.href" class="m-0 flex items-baseline gap-2">
-            <NuxtLink :to="entree.href" class="text-encre no-underline hover:text-accent-texte">
-              {{ entree.libelle }}<sup v-if="entree.nombre" class="ml-0.5 font-(family-name:--font-texte) text-(length:--fs-12) font-bold text-accent-texte">{{ entree.nombre }}</sup>
-            </NuxtLink>
-            <span v-if="index < enfants.length - 1" class="text-bordure" aria-hidden="true">/</span>
-          </li>
-        </ul>
+        <ExplorerListeCategories :entrees="enfants" />
       </section>
     </div>
-
-    <ExplorerCommentChoisir v-if="conseils" />
 
     <div class="mx-auto w-full max-w-290 px-4 py-10 md:px-6 md:py-14">
       <ExplorerListeVitrines :vitrines="vitrines" :defilement="defilement" :href-suivant="hrefSuivant" />

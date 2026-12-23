@@ -66,7 +66,7 @@ async function pageSansJavaScript(browser: Browser) {
 }
 
 test.describe('rendu serveur de /explorer (sans JavaScript)', () => {
-  test('répond 200 avec un seul h1, un titre, une canonique et l’index des 13 besoins', async ({ browser }) => {
+  test('répond 200 avec un seul h1, un titre, une canonique et la liste des domaines qui ont des vitrines', async ({ browser }) => {
     const { contexte, page } = await pageSansJavaScript(browser)
     const reponse = await page.goto('/explorer')
     expect(reponse?.status()).toBe(200)
@@ -74,10 +74,13 @@ test.describe('rendu serveur de /explorer (sans JavaScript)', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Les bonnes personnes. Pour les bons projets.')
     await expect(page).toHaveTitle(/^Explorer : trouvez le bon professionnel \| /)
     expect(await canoniqueChemin(page)).toBe('/explorer')
-    // La liste numérotée des 13 domaines (<ol>) : le panneau d'aperçu (<aside>) porte sa propre liste de métiers, qui ne doit pas être comptée.
-    const besoins = page.locator('#besoins ol > li')
-    await expect(besoins).toHaveCount(13)
-    await expect(besoins.first().getByRole('link')).toHaveAttribute('href', '/explorer/categories/technologie-numerique')
+    // « Tous les domaines » (#domaines) ne liste que les domaines qui ont des vitrines visibles : photographe, avocat et développeur web
+    // sont semés, donc au moins 3 domaines, chacun mène à sa page catégorie (liens simples, présents sans JavaScript).
+    const domaines = page.locator('#domaines li a')
+    expect(await domaines.count()).toBeGreaterThanOrEqual(3)
+    for (const lien of await domaines.all()) {
+      await expect(lien).toHaveAttribute('href', /^\/explorer\/categories\/[a-z0-9-]+$/)
+    }
     await contexte.close()
   })
 
@@ -100,6 +103,35 @@ test.describe('rendu serveur de /explorer (sans JavaScript)', () => {
     expect(html).not.toMatch(/>\s*Studio\s*</)
     await expect(page.getByRole('banner').getByRole('link', { name: 'Studio' })).toHaveCount(0)
     await expect(page.getByRole('banner').getByRole('link', { name: 'Se connecter' })).toBeVisible()
+    await contexte.close()
+  })
+
+  test('rendu serveur brut de /explorer : un seul h1, hero lisible sans canvas, recherche GET fonctionnelle, aucun « Studio »', async ({ browser, request }) => {
+    // HTML exact renvoyé par le serveur (aucun script exécuté) : le canvas de fils du hero n'y existe pas, le texte du hero si.
+    const html = await (await request.get('/explorer')).text()
+    expect(html).not.toMatch(/>\s*Studio\s*</)
+    expect(html.match(/<h1[\s>]/g)).toHaveLength(1)
+    expect(html).not.toContain('<canvas')
+
+    const { contexte, page } = await pageSansJavaScript(browser)
+    await page.goto('/explorer')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+    const hero = page.getByRole('region', { name: 'Les bonnes personnes. Pour les bons projets.' })
+    await expect(hero.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(hero.getByText('Le hub des professionnels')).toBeVisible()
+    await expect(hero.getByText(/Explorez les vitrines de professionnels/)).toBeVisible()
+    await expect(page.locator('main canvas')).toHaveCount(0)
+    // Recherches fréquentes : de simples liens GET vers la recherche.
+    await expect(hero.getByRole('link', { name: 'photographe à Douala' })).toHaveAttribute('href', /^\/explorer\/recherche\?q=photographe&ville=douala$/)
+
+    // La recherche du hero (formulaire GET natif) : la requête voyage dans l'adresse.
+    const recherche = hero.getByRole('search')
+    await expect(recherche).toHaveAttribute('method', 'get')
+    await recherche.getByRole('searchbox', { name: 'Décrivez ce dont vous avez besoin' }).fill(`Photographe${T}`)
+    await recherche.getByRole('button', { name: /Explorer/ }).click()
+    await expect(page).toHaveURL(/\/explorer\/recherche\?/)
+    expect(new URL(page.url()).searchParams.get('q')).toBe(`Photographe${T}`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Résultats pour « Photographe${T} »`)
     await contexte.close()
   })
 })
@@ -133,16 +165,16 @@ test.describe('vitrines explorables et non explorables', () => {
   const attendues = CLES_EXPLORABLES.map(unique)
   const cachees = CLES_CACHEES.map(unique)
 
-  // L'accueil ne dresse pas la liste des professionnels (c'est le rôle de /explorer/professionnels) : il ne lie que les vitrines de ses
-  // services (« Pour quel budget ? ») et de ses réalisations. On vérifie donc que tout lien vers une vitrine est un vrai <a href="/username">
-  // d'une vitrine explorable, qu'il y en a au moins un, et qu'aucune des 3 autres n'apparaît.
-  test('l’accueil ne lie que des vitrines explorables par de vrais liens <a href="/username">, jamais l’une des 3 autres', async ({ page }) => {
+  // L'accueil ne dresse pas la liste des professionnels (c'est le rôle de /explorer/professionnels) : il lie les vitrines par leurs services
+  // (carrousel), leurs réalisations et « À la une ». On vérifie donc que tout lien vers une vitrine (quelle que soit la profondeur du chemin)
+  // mène à une vitrine explorable, qu'il y en a au moins un, et qu'aucune des 3 autres n'apparaît.
+  test('l’accueil ne lie que des vitrines explorables, jamais l’une des 3 autres', async ({ page }) => {
     const explorer = new ExplorerPage(page, T)
     await explorer.goto('/explorer')
-    const visibles = await explorer.vitrinesVisibles()
-    expect(visibles.length).toBeGreaterThan(0)
-    for (const nom of visibles) expect(attendues, `${nom} ne doit pas apparaître : vitrine non explorable`).toContain(nom)
-    for (const nom of cachees) await expect(page.locator(`a[href="/${nom}"]`)).toHaveCount(0)
+    const liees = await explorer.vitrinesLiees()
+    expect(liees.length).toBeGreaterThan(0)
+    for (const nom of liees) expect(attendues, `${nom} ne doit pas apparaître : vitrine non explorable`).toContain(nom)
+    for (const nom of cachees) await expect(page.locator(`a[href^="/${nom}"]`)).toHaveCount(0)
   })
 
   test('la recherche trouve les 6 vitrines explorables et aucune des 3 autres', async ({ page }) => {
@@ -156,6 +188,21 @@ test.describe('vitrines explorables et non explorables', () => {
     const explorer = new ExplorerPage(page, T)
     await explorer.goto('/explorer/professionnels')
     expect([...(await explorer.vitrinesVisibles())].sort()).toEqual([...attendues].sort())
+  })
+
+  test('/explorer/professionnels rend des fiches portrait (article), chacune avec un lien vers sa vitrine, et aucune fiche des 3 autres', async ({ page }) => {
+    const explorer = new ExplorerPage(page, T)
+    await explorer.goto('/explorer/professionnels')
+    await expect(explorer.fichesProfessionnels()).toHaveCount(CLES_EXPLORABLES.length)
+    for (const cle of CLES_EXPLORABLES) {
+      const fiche = explorer.ficheDe(unique(cle))
+      await expect(fiche, `fiche de ${cle}`).toHaveCount(1)
+      await expect(fiche.getByRole('heading', { level: 3 })).toContainText(T)
+      await expect(fiche.getByRole('link', { name: /Voir la vitrine/ })).toHaveAttribute('href', `/${unique(cle)}`)
+      // Services en `ul > li` dans la fiche : le service semé de la vitrine et son prix.
+      await expect(fiche.getByRole('list', { name: 'Services' }).getByRole('listitem')).toContainText([titreService(cle)])
+    }
+    for (const cle of CLES_CACHEES) await expect(explorer.ficheDe(unique(cle))).toHaveCount(0)
   })
 
   test('/explorer/services liste les services des 6 vitrines explorables, aucun de ceux des 3 autres', async ({ page }) => {
