@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { Pool } from 'pg'
+import { fermerAdmin, libererLimitesOtp } from './helpers/admin'
 
 function lireEnv(nom: string): string {
   // L'environnement du process prime (CI, base jetable) : même source que le serveur testé.
@@ -52,6 +53,9 @@ async function attendreHydration(page: import('@playwright/test').Page): Promise
 }
 
 async function seConnecterParEmail(page: import('@playwright/test').Page, email: string): Promise<void> {
+  // Derrière `nuxt dev`, tous les POST partagent un compteur d'IP unique (10 envois / min) : la position de ce test dans une partie de la CI
+  // (découpage `--shard`) ne doit pas décider s'il reçoit un 429. Manipulation de test explicite, jamais en production.
+  await libererLimitesOtp()
   await page.goto('/connexion')
   await attendreHydration(page)
   await page.getByLabel('Adresse email').fill(email)
@@ -166,4 +170,5 @@ test('@username et [username] coexistent', async ({ page }) => {
 
 test.afterAll(async () => {
   await pool.end()
+  await fermerAdmin()
 })
