@@ -40,6 +40,14 @@ export const FICHE_REALISATIONS_MAX = 2
 export const FICHE_SERVICES_MAX = 2
 
 /**
+ * Accueil : au plus ce nombre d'éléments d'une MÊME vitrine dans une rangée (services, réalisations), et les éléments de vitrines
+ * différentes sont entrelacés (jamais deux services d'une même personne qui se suivent tant qu'une autre vitrine peut passer entre).
+ */
+export const ACCUEIL_PAR_VITRINE_MAX = 2
+/** Une rangée de l'accueil n'est affichée qu'à partir de ce nombre d'éléments (sinon elle paraît vide). */
+export const ACCUEIL_RANGEE_MIN = 3
+
+/**
  * Entrée « Explorer par besoin » : configuration éditoriale (shared/explorer-besoins.ts), PAS une table.
  * `nombre` = vitrines visibles des domaines liés. `visuel` = fichier de /explorer/besoins/<visuel>.webp.
  */
@@ -119,7 +127,8 @@ export interface CarteServiceExplorerDTO {
   tarif: 'gratuit' | 'payant' | 'devis'
   prixMontant: number | null
   prixDevise: string | null
-  image: MediaDTO
+  /** Image PROPRE du service ; null s'il n'en a pas (jamais la photo de profil : l'interface montre alors un fond de couleur). */
+  image: MediaDTO | null
   vitrine: VitrineLieeExplorerDTO
 }
 
