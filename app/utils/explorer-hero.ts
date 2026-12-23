@@ -1,5 +1,5 @@
 // Hero d'Explorer : réglages du dessin animé « les fils » (canvas 2D, côté client seulement).
-// Trois faisceaux de fils fins, nés à des endroits différents, qui ondulent par bruit et se croisent en nœuds qui dérivent.
+// Quatre faisceaux de fils fins, nés à des endroits différents (gauche, centre, droite), qui ondulent par bruit et se croisent en nœuds qui dérivent.
 
 export type CleCouleurFil = 'f1' | 'f2' | 'f3' | 'rose' | 'ocre'
 export type Rgb = [number, number, number]
@@ -40,10 +40,15 @@ export const FILS_HERO = {
 /** Repli si une variable CSS est illisible : mêmes valeurs que la palette par défaut. */
 export const COULEURS_REPLI: Record<CleCouleurFil, Rgb> = { f1: [180, 83, 47], f2: [138, 47, 69], f3: [148, 100, 9], rose: [227, 160, 140], ocre: [210, 160, 78] }
 
+/**
+ * Quatre faisceaux répartis sur toute la largeur : un né à gauche (bas), un au centre (haut), un à droite (le nœud principal, vers
+ * lequel la saisie attire), un né à gauche (haut). Les nœuds restent près des bords haut et bas, là où aucun texte ne les estompe.
+ */
 export const FAISCEAUX_HERO: readonly ReglageFaisceau[] = [
-  { nombre: 116, depart: [-0.06, 0.96], noeud: [0.7, 0.5], noeudMobile: [0.74, 0.055], arrivee: [1.06, 0.34], ecartDepart: 0.46, ecartArrivee: 0.4, couleurs: ['f1', 'rose', 'f1', 'f2'], alpha: 0.34 },
-  { nombre: 96, depart: [0.04, 1.1], noeud: [0.88, 0.2], noeudMobile: [0.22, 0.955], arrivee: [1.06, 0.06], ecartDepart: 0.34, ecartArrivee: 0.16, couleurs: ['f2', 'rose', 'f2', 'f1'], alpha: 0.3 },
-  { nombre: 84, depart: [-0.06, 0.05], noeud: [0.56, 0.9], noeudMobile: [0.8, 0.93], arrivee: [1.06, 0.96], ecartDepart: 0.3, ecartArrivee: 0.3, couleurs: ['f3', 'ocre', 'f3', 'f1'], alpha: 0.28 },
+  { nombre: 104, depart: [-0.06, 0.96], noeud: [0.78, 0.62], noeudMobile: [0.74, 0.055], arrivee: [1.06, 0.3], ecartDepart: 0.42, ecartArrivee: 0.36, couleurs: ['f1', 'rose', 'f1', 'f2'], alpha: 0.34 },
+  { nombre: 88, depart: [0.04, 1.1], noeud: [0.46, 0.92], noeudMobile: [0.22, 0.955], arrivee: [1.06, 0.08], ecartDepart: 0.34, ecartArrivee: 0.2, couleurs: ['f2', 'rose', 'f2', 'f1'], alpha: 0.3 },
+  { nombre: 80, depart: [-0.06, 0.05], noeud: [0.26, 0.1], noeudMobile: [0.8, 0.93], arrivee: [1.06, 0.96], ecartDepart: 0.3, ecartArrivee: 0.3, couleurs: ['f3', 'ocre', 'f3', 'f1'], alpha: 0.28 },
+  { nombre: 64, depart: [0.3, -0.1], noeud: [0.58, 0.08], noeudMobile: [0.3, 0.5], arrivee: [1.06, 0.62], ecartDepart: 0.24, ecartArrivee: 0.26, couleurs: ['f2', 'ocre', 'f3', 'rose'], alpha: 0.26 },
 ]
 
 /** Rouge-vert-bleu d'une couleur `#rrggbb` (les variables CSS des fils sont déclarées en hexadécimal). */

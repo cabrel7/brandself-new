@@ -1,4 +1,4 @@
-// Hero d'Explorer : trois faisceaux de fils fins qui ondulent par bruit et se croisent en nœuds qui dérivent, sur toute la largeur.
+// Hero d'Explorer : quatre faisceaux de fils fins qui ondulent par bruit et se croisent en nœuds qui dérivent, sur toute la largeur.
 // Canvas 2D, côté client seulement (rien au rendu serveur : le texte du hero reste lisible sans JavaScript). 30 images par seconde
 // au plus, pause hors écran (IntersectionObserver) et onglet caché, image fixe si `prefers-reduced-motion`. Les fils sont retirés
 // sous chaque ligne de texte marquée `data-masque` (masque flou) : contraste AA dans le pire cas.
@@ -196,7 +196,7 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
     let part = mobile ? FILS_HERO.partMobile : 1
     faisceaux.forEach((f, j) => {
       const r = f.reglage
-      if (mobile && j === 2) part = FILS_HERO.partMobileTroisieme
+      if (mobile && j >= 2) part = FILS_HERO.partMobileTroisieme
       const xd = (r.depart[0] + 0.03 * bruit(t * 0.05 + j * 9)) * largeur
       const yd = (r.depart[1] + 0.18 * bruit(t * 0.07 + j * 9 + 3)) * hauteur
       const xa = r.arrivee[0] * largeur
