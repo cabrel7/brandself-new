@@ -23,6 +23,7 @@ if (import.meta.server && erreur.value) {
 const lieux = computed(() => entreesLieux(accueil.value?.lieux ?? []))
 const paysRecherche = computed(() => paysPourRecherche(accueil.value?.lieux ?? []))
 const nouveautes = computed(() => accueil.value?.nouveautes ?? [])
+const domaines = computed(() => accueil.value?.domaines ?? [])
 const besoins = computed(() => accueil.value?.besoins ?? [])
 const aLaUne = computed(() => accueil.value?.aLaUne ?? null)
 const voisines = computed(() => accueil.value?.voisines ?? [])
@@ -65,6 +66,8 @@ useSeoExplorer({
     <ExplorerRailServices v-if="services.length > 0" :services="services" />
 
     <ExplorerBandeSelections v-if="selections.length > 0" :selections="selections" />
+
+    <ExplorerListeDomaines v-if="domaines.length > 0" :domaines="domaines" />
 
     <ExplorerVillesAExplorer v-if="lieux.length > 0" :lieux="accueil?.lieux ?? []" />
 

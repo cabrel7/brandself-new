@@ -54,6 +54,7 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
   let densite = 1
   let mobile = false
   let demarre = false
+  let detruit = false
   let visible = false
   let enCours = false
   let raf = 0
@@ -313,6 +314,7 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
   }
 
   function surTaille(): void {
+    if (detruit) return
     window.clearTimeout(attente)
     attente = window.setTimeout(() => {
       mesurer()
@@ -390,6 +392,7 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
   }, { flush: 'post' })
 
   onBeforeUnmount(() => {
+    detruit = true
     cancelAnimationFrame(raf)
     window.clearTimeout(attente)
     for (const nettoyer of nettoyages) nettoyer()

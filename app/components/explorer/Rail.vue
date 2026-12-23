@@ -37,13 +37,17 @@ const { actif, peutReculer, peutAvancer, aller } = useExplorerRail(rail)
         </template>
       </ExplorerTitreRubrique>
     </div>
-    <ul
+    <div
       ref="rail"
+      role="region"
       tabindex="0"
+      data-focus="interne"
       :aria-label="label"
-      class="m-0 flex list-none snap-x snap-proximity gap-3 overflow-x-auto px-(--g) pt-1 pb-4 [--g:max(1rem,calc((100%-72.5rem)/2+1.5rem))] [scrollbar-width:thin] scroll-px-(--g) md:gap-4 md:[--g:max(1.5rem,calc((100%-72.5rem)/2+1.5rem))]"
+      class="snap-x snap-proximity overflow-x-auto scroll-px-(--g) px-(--g) pt-1 pb-4 [--g:max(1rem,calc((100%-72.5rem)/2+1.5rem))] [scrollbar-width:thin] md:[--g:max(1.5rem,calc((100%-72.5rem)/2+1.5rem))]"
     >
-      <slot />
-    </ul>
+      <ul class="m-0 flex w-max list-none gap-3 p-0 md:gap-4">
+        <slot />
+      </ul>
+    </div>
   </section>
 </template>

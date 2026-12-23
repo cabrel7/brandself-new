@@ -54,7 +54,7 @@ const avecRealisations = computed(() => props.fiche.realisations.length > 0)
       </p>
       <ul class="m-0 grid list-none grid-cols-2 gap-3 p-0">
         <li v-for="realisation in fiche.realisations" :key="realisation.slug" class="group relative m-0 overflow-hidden rounded-(--rayon-interne) bg-accent-doux">
-          <ExplorerImage :media="realisation.image" sizes="(min-width: 1024px) 15vw, 45vw" class="aspect-square size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
+          <ExplorerImage :media="realisation.image" :alt="realisation.titre" sizes="(min-width: 1024px) 15vw, 45vw" class="aspect-square size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
           <p class="absolute inset-x-2 bottom-2 m-0 rounded-(--rayon-interne) bg-[color-mix(in_srgb,var(--nuit)_90%,transparent)] px-2.5 py-1.5 text-(length:--fs-12) leading-snug font-medium text-(--sur-nuit)">
             <NuxtLink :to="realisationDetailHref(fiche.username, realisation.slug)" class="text-(--sur-nuit) no-underline after:absolute after:inset-0 after:content-['']">
               {{ realisation.titre }}

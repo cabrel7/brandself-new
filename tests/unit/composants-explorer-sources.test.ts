@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 const RACINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const lire = (chemin: string): string => readFileSync(path.join(RACINE, chemin), 'utf8')
 
-const COMPOSANTS = ['ChampRecherche', 'CarteVitrine', 'ListeVitrines', 'FilAriane', 'ListeCategories', 'PageListe', 'Entete', 'BarreBasse', 'Cadre', 'Hero', 'Fils', 'Image', 'Portrait', 'Rail', 'RailBesoins', 'RailServices', 'ALaUne', 'MurRealisations', 'BandeSelections', 'FichePortrait', 'GroupeServices', 'Pied', 'EtatVide', 'Defilement', 'TetePage', 'TitreRubrique', 'VillesAExplorer', 'AppelCreer']
+const COMPOSANTS = ['ChampRecherche', 'CarteVitrine', 'ListeVitrines', 'FilAriane', 'ListeCategories', 'PageListe', 'Entete', 'BarreBasse', 'Cadre', 'Hero', 'Fils', 'Image', 'Portrait', 'Rail', 'RailBesoins', 'RailServices', 'ALaUne', 'MurRealisations', 'BandeSelections', 'FichePortrait', 'GroupeServices', 'ListeDomaines', 'Pied', 'EtatVide', 'Defilement', 'TetePage', 'TitreRubrique', 'VillesAExplorer', 'AppelCreer']
   .map((nom) => `app/components/explorer/${nom}.vue`)
 const PAGES = [
   'app/pages/explorer/index.vue',
@@ -63,7 +63,7 @@ describe('ExplorerCarteVitrine : une carte cliquable', () => {
 
 describe('Accueil hub : chaque rangée dépend de ses données', () => {
   const html = modele(lire('app/pages/explorer/index.vue'))
-  it.each(['ExplorerRailBesoins v-if', 'ExplorerALaUne v-if', 'v-if="realisations.length > 0"', 'ExplorerRailServices v-if', 'ExplorerBandeSelections v-if', 'ExplorerVillesAExplorer v-if'])('%s', (extrait) => {
+  it.each(['ExplorerRailBesoins v-if', 'ExplorerALaUne v-if', 'v-if="realisations.length > 0"', 'ExplorerRailServices v-if', 'ExplorerBandeSelections v-if', 'ExplorerListeDomaines v-if', 'ExplorerVillesAExplorer v-if'])('%s', (extrait) => {
     expect(html).toContain(extrait)
   })
   it('fiches : ni disponibilité ni créneau (non implémentés), pas de tableau', () => {

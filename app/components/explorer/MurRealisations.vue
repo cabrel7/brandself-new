@@ -15,6 +15,7 @@ const hrefVitrine = (username: string): string => `/${username}`
       <div class="overflow-hidden rounded-(--rayon-interne) bg-accent-doux">
         <ExplorerImage
           :media="realisation.image"
+          :alt="realisation.titre"
           sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw"
           class="h-auto w-full transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
         />

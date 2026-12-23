@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { MARQUE } from '#shared/brand'
 import { EXPLORER_CHEMIN } from '#shared/explorer'
-import { ANCRE_BESOINS, CHEMIN_CONNEXION, CHEMIN_CREER_VITRINE, CHEMIN_PROFESSIONNELS, CHEMIN_SERVICES } from '~/utils/explorer-nav'
+import { ANCRE_DOMAINES, CHEMIN_CONNEXION, CHEMIN_CREER_VITRINE, CHEMIN_PROFESSIONNELS, CHEMIN_SERVICES } from '~/utils/explorer-nav'
 
 // Pied de page d'Explorer : sombre, le logo et deux colonnes de liens. Aucun lien vers une page qui n'existe pas encore.
 const TEXTES = {
@@ -13,7 +13,7 @@ const TEXTES = {
 const COLONNE_EXPLORER = [
   { libelle: 'Professionnels', to: CHEMIN_PROFESSIONNELS },
   { libelle: 'Services', to: CHEMIN_SERVICES },
-  { libelle: 'Catégories', to: `${EXPLORER_CHEMIN}#${ANCRE_BESOINS}` },
+  { libelle: 'Catégories', to: `${EXPLORER_CHEMIN}#${ANCRE_DOMAINES}` },
   { libelle: 'Villes', to: `${EXPLORER_CHEMIN}#villes` },
 ] as const
 
