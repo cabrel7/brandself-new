@@ -26,6 +26,8 @@
     "db:generate": "node --env-file=.env node_modules/drizzle-kit/bin.cjs generate",
     "db:migrate": "node --env-file=.env node_modules/drizzle-kit/bin.cjs migrate",
     "db:seed": "node --env-file=.env node_modules/tsx/dist/cli.mjs server/db/seed.ts",
+    "db:seed:explorer": "node --env-file=.env node_modules/tsx/dist/cli.mjs server/db/seed-explorer-demo.ts",
+    "db:seed:explorer:vider": "node --env-file=.env node_modules/tsx/dist/cli.mjs server/db/seed-explorer-demo.ts --vider",
     "admin:creer": "node --env-file=.env node_modules/tsx/dist/cli.mjs scripts/admin-creer.ts",
     "admin:demo": "node --env-file=.env node_modules/tsx/dist/cli.mjs scripts/admin-demo.ts",
     "e2e:purger": "node --env-file=.env node_modules/tsx/dist/cli.mjs scripts/e2e-purger.ts",
