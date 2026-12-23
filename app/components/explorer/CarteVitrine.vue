@@ -13,7 +13,7 @@ const situation = computed(() => [props.vitrine.metier, props.vitrine.ville].fil
 
 <template>
   <li v-if="disposition === 'portrait'" class="group relative m-0 flex flex-col">
-    <div class="aspect-3/4 overflow-hidden rounded-(--rayon-carte) bg-accent-doux">
+    <div class="aspect-3/4 overflow-hidden rounded-(--rayon-carte) bg-surface">
       <ExplorerPortrait :vitrine="vitrine" sizes="(min-width: 1024px) 22vw, (min-width: 768px) 30vw, 50vw" class="transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100" />
     </div>
     <p class="m-0 mt-3 font-(family-name:--font-titre) text-(length:--fs-20) leading-tight font-medium text-encre">
@@ -29,7 +29,7 @@ const situation = computed(() => [props.vitrine.metier, props.vitrine.ville].fil
     </p>
   </li>
   <li v-else class="group relative m-0 flex items-center gap-4 rounded-(--rayon-carte) bg-surface p-3 md:gap-5 md:p-4">
-    <div class="aspect-3/4 w-20 shrink-0 overflow-hidden rounded-(--rayon-interne) bg-accent-doux md:w-24">
+    <div class="aspect-3/4 w-20 shrink-0 overflow-hidden rounded-(--rayon-interne) bg-surface md:w-24">
       <ExplorerPortrait :vitrine="vitrine" sizes="96px" />
     </div>
     <div class="min-w-0">

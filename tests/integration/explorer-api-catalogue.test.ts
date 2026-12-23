@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { EXPLORER_CHEMIN_PROFESSIONNELS, EXPLORER_CHEMIN_SERVICES, EXPLORER_SEUIL_INDEXATION, EXPLORER_LIMITE_PAR_MINUTE, EXPLORER_PAR_PAGE, EXPLORER_REALISATIONS_ACCUEIL } from '../../shared/explorer'
+import { ACCUEIL_PAR_VITRINE_MAX } from '../../shared/dto/explorer'
 import type { AccueilExplorerDTO, PageProfessionnelsExplorerDTO, PageServicesExplorerDTO } from '../../shared/dto/explorer'
 import { db } from '../../server/utils/db'
 import { services, vitrines } from '../../shared/db/schema'
@@ -69,16 +70,27 @@ describe('API Explorer : réalisations de l’accueil', () => {
     expect((await accueil()).realisations).toEqual([])
   })
 
-  it('should keep the 8 latest, the newest first, and never leak a contact', async () => {
+  it('should keep at most 2 realisations per vitrine, the newest first, and never leak a contact', async () => {
     const v = await creerVitrineExplorable()
     for (let i = 0; i < EXPLORER_REALISATIONS_ACCUEIL + 2; i++) {
       await realisationAvecImage(v.id, v.userId, { titre: `R${i}`, createdAt: new Date(Date.now() - (100 - i) * 60_000) })
     }
     const liste = (await accueil()).realisations
-    expect(liste).toHaveLength(EXPLORER_REALISATIONS_ACCUEIL)
-    expect(liste[0]?.titre).toBe('R9')
-    expect(liste.at(-1)?.titre).toBe('R2')
+    expect(liste.map((r) => r.titre)).toEqual(['R9', 'R8'])
     expect(JSON.stringify(liste)).not.toMatch(/secret-contact|\+237/)
+  })
+
+  it('should interleave vitrines and cap the row at 8', async () => {
+    for (let n = 0; n < 6; n++) {
+      const v = await creerVitrineExplorable({ username: `inter-${n}` })
+      for (let i = 0; i < 3; i++) await realisationAvecImage(v.id, v.userId, { titre: `V${n}R${i}`, createdAt: new Date(Date.now() - (n * 10 + i) * 60_000) })
+    }
+    const liste = (await accueil()).realisations
+    expect(liste).toHaveLength(EXPLORER_REALISATIONS_ACCUEIL)
+    for (let i = 1; i < liste.length; i++) expect(liste[i]?.vitrine.username).not.toBe(liste[i - 1]?.vitrine.username)
+    const parVitrine = new Map<string, number>()
+    for (const r of liste) parVitrine.set(r.vitrine.username, (parVitrine.get(r.vitrine.username) ?? 0) + 1)
+    expect(Math.max(...parVitrine.values())).toBeLessThanOrEqual(ACCUEIL_PAR_VITRINE_MAX)
   })
 })
 
@@ -191,21 +203,27 @@ describe('API Explorer : services', () => {
       titre: 'Payant', tarif: 'payant', prixMontant: 15000, prixDevise: 'XAF', dureeMin: 45, inclus: ['Bilan', 'Compte rendu'],
       vitrine: { username: 'pro-s', nomAffiche: expect.stringContaining('Cabrel'), metier: 'Cardiologue', ville: 'Douala' },
     })
-    expect(parSlug['payant']?.image.url).toMatch(/^\/medias\//)
+    expect(parSlug['payant']?.image).toBeNull()
     expect(JSON.stringify(page)).not.toMatch(/secret-contact|\+237|paiement/i)
   })
 
-  it('should use the service image when it has one, the photo of the vitrine otherwise', async () => {
+  it('should give the service image when it has one and null otherwise (never the profile photo)', async () => {
     const v = await creerVitrineExplorable({ username: 'pro-i' })
     await db.delete(services).where(eq(services.vitrineId, v.id))
     const image = await insertMediaRow(v.userId)
     await insertService(v.id, { slug: 'avec', titre: 'Avec image', imageMediaId: image.id })
     await insertService(v.id, { slug: 'sans', titre: 'Sans image' })
-    const [vitrine] = await db.select({ photo: vitrines.photoMediaId }).from(vitrines).where(eq(vitrines.id, v.id))
     const { services: liste } = await listeServices()
-    const urls = Object.fromEntries(liste.map((s) => [s.slug, s.image.id]))
-    expect(urls['avec']).toBe(image.id)
-    expect(urls['sans']).toBe(vitrine?.photo)
+    const images = Object.fromEntries(liste.map((s) => [s.slug, s.image?.id ?? null]))
+    expect(images['avec']).toBe(image.id)
+    expect(images['sans']).toBeNull()
+  })
+
+  it('should stay exhaustive in the full list: no limit per vitrine', async () => {
+    const v = await creerVitrineExplorable({ username: 'pro-long' })
+    for (let i = 0; i < 5; i++) await insertService(v.id, { slug: `long-${i}`, titre: `Long ${i}` })
+    const page = await listeServices()
+    expect(page.services.filter((s) => s.vitrine.username === 'pro-long').length).toBeGreaterThan(ACCUEIL_PAR_VITRINE_MAX)
   })
 
   it('should hide inactive services and services of vitrines that are not visible', async () => {

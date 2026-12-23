@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { rangeesAccueil } from '~/utils/explorer-accueil'
 import { entreesLieux, paysPourRecherche } from '~/utils/explorer-liste'
 import { CHEMIN_PROFESSIONNELS } from '~/utils/explorer-nav'
 
-// Accueil d'Explorer, le hub : « Les bonnes personnes. Pour les bons projets. ». Chaque rangée n'est rendue que si l'API lui
-// donne du contenu (jamais de rangée vide) ; le hero et la recherche, eux, sont toujours là.
+// Accueil d'Explorer, le hub : « Les bonnes personnes. Pour les bons projets. ». Une rangée n'est rendue que si l'API lui donne
+// assez de contenu (seuils dans `rangeesAccueil` : jamais une rangée à moitié vide) ; le hero, « À la une », les domaines et
+// l'appel aux professionnels gardent leurs propres règles.
 const TEXTES = {
   titre: 'Explorer : les bonnes personnes pour les bons projets',
   realisations: 'Le travail d’abord',
@@ -30,6 +32,13 @@ const voisines = computed(() => accueil.value?.voisines ?? [])
 const realisations = computed(() => accueil.value?.realisations ?? [])
 const services = computed(() => accueil.value?.services ?? [])
 const selections = computed(() => accueil.value?.selections ?? [])
+const rangees = computed(() => rangeesAccueil({
+  besoins: besoins.value.length,
+  realisations: realisations.value.length,
+  services: services.value.length,
+  lieux: accueil.value?.lieux ?? [],
+  selections: selections.value.length,
+}))
 const vide = computed(() => (accueil.value?.domaines.length ?? 0) === 0 && lieux.value.length === 0 && nouveautes.value.length === 0)
 
 // Sans contenu réel, la page n'a rien à offrir à un moteur : elle reste hors de l'index.
@@ -49,11 +58,11 @@ useSeoExplorer({
   <ExplorerCadre libre>
     <ExplorerHero :lieux="paysRecherche" />
 
-    <ExplorerRailBesoins v-if="besoins.length > 0" :besoins="besoins" />
+    <ExplorerRailBesoins v-if="rangees.besoins" :besoins="besoins" />
 
     <ExplorerALaUne v-if="aLaUne" :fiche="aLaUne" :voisines="voisines" />
 
-    <section v-if="realisations.length > 0" class="mx-auto w-full max-w-290 px-4 py-14 md:px-6 md:py-20" aria-labelledby="titre-realisations">
+    <section v-if="rangees.realisations" class="mx-auto w-full max-w-290 px-4 py-14 md:px-6 md:py-20" aria-labelledby="titre-realisations">
       <ExplorerTitreRubrique id="titre-realisations" :titre="TEXTES.realisations" :aide="TEXTES.realisationsAide">
         <NuxtLink :to="CHEMIN_PROFESSIONNELS" class="inline-flex min-h-(--cible-tactile) items-center gap-2 font-semibold text-accent-texte no-underline">
           {{ TEXTES.toutesVitrines }}
@@ -63,13 +72,13 @@ useSeoExplorer({
       <ExplorerMurRealisations :realisations="realisations" />
     </section>
 
-    <ExplorerRailServices v-if="services.length > 0" :services="services" />
+    <ExplorerRailServices v-if="rangees.services" :services="services" />
 
-    <ExplorerBandeSelections v-if="selections.length > 0" :selections="selections" />
+    <ExplorerBandeSelections v-if="rangees.selections" :selections="selections" />
 
     <ExplorerListeDomaines v-if="domaines.length > 0" :domaines="domaines" />
 
-    <ExplorerVillesAExplorer v-if="lieux.length > 0" :lieux="accueil?.lieux ?? []" />
+    <ExplorerVillesAExplorer v-if="rangees.villes" :lieux="accueil?.lieux ?? []" />
 
     <ExplorerAppelCreer />
   </ExplorerCadre>

@@ -63,7 +63,7 @@ describe('ExplorerCarteVitrine : une carte cliquable', () => {
 
 describe('Accueil hub : chaque rangée dépend de ses données', () => {
   const html = modele(lire('app/pages/explorer/index.vue'))
-  it.each(['ExplorerRailBesoins v-if', 'ExplorerALaUne v-if', 'v-if="realisations.length > 0"', 'ExplorerRailServices v-if', 'ExplorerBandeSelections v-if', 'ExplorerListeDomaines v-if', 'ExplorerVillesAExplorer v-if'])('%s', (extrait) => {
+  it.each(['ExplorerRailBesoins v-if="rangees.besoins"', 'ExplorerALaUne v-if="aLaUne"', 'v-if="rangees.realisations"', 'ExplorerRailServices v-if="rangees.services"', 'ExplorerBandeSelections v-if="rangees.selections"', 'ExplorerListeDomaines v-if="domaines.length > 0"', 'ExplorerVillesAExplorer v-if="rangees.villes"'])('%s', (extrait) => {
     expect(html).toContain(extrait)
   })
   it('fiches : ni disponibilité ni créneau (non implémentés), pas de tableau', () => {
@@ -73,6 +73,31 @@ describe('Accueil hub : chaque rangée dépend de ses données', () => {
   })
   it('les flèches des rails n’apparaissent qu’après le montage', () => {
     expect(modele(lire('app/components/explorer/Rail.vue'))).toContain('v-if="actif"')
+  })
+  it('un rail reste dans la colonne de la page, sans barre de défilement visible', () => {
+    const html = modele(lire('app/components/explorer/Rail.vue'))
+    expect(html).toContain('max-w-290 overflow-hidden')
+    expect(html).toContain('[scrollbar-width:none]')
+    expect(html).toContain('[&::-webkit-scrollbar]:hidden')
+    expect(html).toContain('tabindex="0"')
+  })
+  it('un service sans image prend une teinte de la palette, jamais la photo d’un autre', () => {
+    for (const nom of ['RailServices', 'GroupeServices']) {
+      const source = lire(`app/components/explorer/${nom}.vue`)
+      expect(source).toContain('teinteService(')
+      expect(modele(source)).toContain('--teinte-fond')
+      expect(modele(source)).toMatch(/v-(?:if|else-if)="(?:service|vedette)\.image"/)
+    }
+  })
+  it('les portraits sont recadrés (object-cover, haut du cadre), jamais contenus sur fond noir', () => {
+    expect(modele(lire('app/components/explorer/Portrait.vue'))).toContain('object-cover object-top')
+    for (const nom of ['FichePortrait', 'CarteVitrine', 'ALaUne', 'Portrait']) expect(modele(lire(`app/components/explorer/${nom}.vue`))).not.toContain('object-contain')
+  })
+  it('l’image de l’appel aux professionnels a ses dimensions et un fond de repli', () => {
+    const html = modele(lire('app/components/explorer/AppelCreer.vue'))
+    expect(html).toContain(':width="VISUEL.largeur"')
+    expect(html).toContain(':height="VISUEL.hauteur"')
+    expect(html).toContain('bg-(--nuit)')
   })
 })
 

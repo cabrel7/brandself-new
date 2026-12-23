@@ -19,7 +19,7 @@ const avecRealisations = computed(() => props.fiche.realisations.length > 0)
     class="relative grid gap-6 border-t border-bordure py-10 md:py-14 lg:items-start lg:gap-10"
     :class="avecRealisations ? 'lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)_minmax(0,0.95fr)]' : 'lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1.6fr)]'"
   >
-    <div class="aspect-4/5 overflow-hidden rounded-(--rayon-carte) bg-accent-doux md:max-w-md lg:max-w-none" :class="inverse ? 'lg:order-3' : ''">
+    <div class="aspect-4/5 overflow-hidden rounded-(--rayon-carte) bg-surface md:max-w-md lg:max-w-none" :class="inverse ? 'lg:order-3' : ''">
       <ExplorerPortrait :vitrine="fiche" sizes="(min-width: 1024px) 30vw, (min-width: 768px) 448px, 100vw" />
     </div>
 

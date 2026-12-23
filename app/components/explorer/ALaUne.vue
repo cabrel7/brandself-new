@@ -37,7 +37,7 @@ const href = (fiche: FicheProfessionnelExplorerDTO): string => `/${fiche.usernam
               <span class="sr-only">{{ TEXTES.realisation }} : </span>{{ realisation.titre }}
             </p>
           </div>
-          <div v-if="realisation" class="absolute bottom-0 left-4 aspect-3/4 w-28 overflow-hidden rounded-(--rayon-interne) border-4 border-surface bg-accent-doux md:left-6 md:w-36 lg:bottom-[-1.5rem]">
+          <div v-if="realisation" class="absolute bottom-0 left-4 aspect-3/4 w-28 overflow-hidden rounded-(--rayon-interne) border-4 border-surface bg-fond md:left-6 md:w-36 lg:bottom-[-1.5rem]">
             <ExplorerPortrait :vitrine="fiche" sizes="144px" />
           </div>
         </div>
@@ -70,7 +70,7 @@ const href = (fiche: FicheProfessionnelExplorerDTO): string => `/${fiche.usernam
 
       <ul v-if="voisines.length > 0" class="m-0 mt-14 grid list-none gap-4 p-0 md:grid-cols-2 lg:mt-16">
         <li v-for="voisine in voisines" :key="voisine.username" class="relative m-0 flex items-center gap-4 rounded-(--rayon-carte) border border-bordure bg-fond p-3 md:gap-5 md:p-4">
-          <div class="aspect-3/4 w-24 shrink-0 overflow-hidden rounded-(--rayon-interne) bg-accent-doux md:w-32">
+          <div class="aspect-3/4 w-24 shrink-0 overflow-hidden rounded-(--rayon-interne) bg-surface md:w-32">
             <ExplorerPortrait :vitrine="voisine" sizes="128px" />
           </div>
           <div class="min-w-0">

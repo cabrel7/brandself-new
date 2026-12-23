@@ -16,6 +16,7 @@ import {
   pagesExplorer,
 } from '../../../shared/explorer'
 import type { ExplorerTranche } from '../../../shared/explorer'
+import { ACCUEIL_PAR_VITRINE_MAX } from '../../../shared/dto/explorer'
 import type {
   CarteRealisationExplorerDTO,
   CarteServiceExplorerDTO,
@@ -28,6 +29,7 @@ import { medias, realisations, services, vitrines } from '../../../shared/db/sch
 import { toCarteRealisationResource, toCarteServiceResource } from '../../resources/explorer'
 import { db } from '../../utils/db'
 import { colonnesFiche } from './colonnes'
+import { ENTRELACEMENT_SURCHARGE, entrelacerParVitrine } from './entrelacement'
 import { chargerFiches } from './fiches'
 import { sqlVitrineExplorable } from './visibilite'
 
@@ -47,7 +49,7 @@ function cleTri(colonne: SQL | AnyPgColumn): SQL {
 
 // ─── Réalisations de l'accueil ──────────────────────────────────────────────────────────────────────────────────
 
-/** Dernières réalisations ACTIVES avec image, des vitrines visibles. */
+/** Dernières réalisations ACTIVES avec image, des vitrines visibles : au plus ACCUEIL_PAR_VITRINE_MAX par vitrine, entrelacées entre vitrines. */
 export async function listerRealisationsAccueil(now: Date): Promise<CarteRealisationExplorerDTO[]> {
   const lignes = await db
     .select({ slug: realisations.slug, titre: realisations.titre, image: getTableColumns(medias), vitrine: colonnesVitrineLiee })
@@ -56,8 +58,8 @@ export async function listerRealisationsAccueil(now: Date): Promise<CarteRealisa
     .innerJoin(medias, eq(medias.id, realisations.imageMediaId))
     .where(and(eq(realisations.actif, true), sqlVitrineExplorable(now)))
     .orderBy(desc(realisations.createdAt), desc(realisations.id))
-    .limit(EXPLORER_REALISATIONS_ACCUEIL)
-  return lignes.map(toCarteRealisationResource)
+    .limit(EXPLORER_REALISATIONS_ACCUEIL * ENTRELACEMENT_SURCHARGE)
+  return entrelacerParVitrine(lignes.map(toCarteRealisationResource), ACCUEIL_PAR_VITRINE_MAX, EXPLORER_REALISATIONS_ACCUEIL)
 }
 
 // ─── Professionnels ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -143,10 +145,9 @@ async function compterTranches(now: Date): Promise<TrancheBudgetExplorerDTO[]> {
   return EXPLORER_TRANCHES.map((cle) => ({ cle, nombre: nombres[cle] }))
 }
 
-/** Lignes de services actifs des vitrines visibles. Image : celle du service, sinon la photo de la vitrine (toujours présente). */
+/** Lignes de services actifs des vitrines visibles. Image : celle du service seulement, `null` sinon (jamais la photo de la vitrine). */
 async function lireCartesServices(where: SQL | undefined, ordre: SQL[], limite: number, decalage: number): Promise<CarteServiceExplorerDTO[]> {
   const mediaService = alias(medias, 'media_service')
-  const mediaVitrine = alias(medias, 'media_vitrine')
   const lignes = await db.select({
     slug: services.slug,
     titre: services.titre,
@@ -156,18 +157,16 @@ async function lireCartesServices(where: SQL | undefined, ordre: SQL[], limite: 
     prixMontant: services.prixMontant,
     prixDevise: services.prixDevise,
     imageService: getTableColumns(mediaService),
-    imageVitrine: getTableColumns(mediaVitrine),
     vitrine: colonnesVitrineLiee,
   })
     .from(services)
     .innerJoin(vitrines, eq(vitrines.id, services.vitrineId))
-    .innerJoin(mediaVitrine, eq(mediaVitrine.id, vitrines.photoMediaId))
     .leftJoin(mediaService, eq(mediaService.id, services.imageMediaId))
     .where(where)
     .orderBy(...ordre)
     .limit(limite)
     .offset(decalage)
-  return lignes.map(({ imageService, imageVitrine, ...ligne }) => toCarteServiceResource({ ...ligne, image: imageService?.id == null ? imageVitrine : imageService }))
+  return lignes.map(({ imageService, ...ligne }) => toCarteServiceResource({ ...ligne, image: imageService?.id == null ? null : imageService }))
 }
 
 /** Services actifs des vitrines visibles. */
@@ -186,9 +185,10 @@ export async function listerServices(requete: ServicesExplorerQuery, now: Date):
   return { services: cartes, total, page: requete.page, pages: pagesExplorer(total), tranches }
 }
 
-/** Les `limite` services actifs les plus récents des vitrines visibles (carrousel de l'accueil) : même lecture et même ordre que la liste « récents ». */
+/** Au plus `limite` services récents (carrousel de l'accueil) : même lecture et même ordre que « récents », ACCUEIL_PAR_VITRINE_MAX par vitrine, entrelacés. */
 export async function listerServicesRecents(now: Date, limite: number): Promise<CarteServiceExplorerDTO[]> {
-  return lireCartesServices(and(eq(services.actif, true), sqlVitrineExplorable(now)), ordreServices('recents'), limite, 0)
+  const cartes = await lireCartesServices(and(eq(services.actif, true), sqlVitrineExplorable(now)), ordreServices('recents'), limite * ENTRELACEMENT_SURCHARGE, 0)
+  return entrelacerParVitrine(cartes, ACCUEIL_PAR_VITRINE_MAX, limite)
 }
 
 /** Nombre de services actifs des vitrines visibles et date de leur dernière modification (sitemap). */
