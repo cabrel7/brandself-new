@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { useExplorerRail } from '~/composables/useExplorerRail'
 
-// Rubrique en rail horizontal : titre, aide, lien facultatif, flèches (page active seulement), puis la rangée qui défile
-// jusqu'au bord de l'écran (accrochage par tuile). Le contenu est une liste : les `li` viennent du slot.
+// Rubrique en rail horizontal : titre, aide, lien facultatif, flèches (page active seulement), puis la rangée qui défile DANS la
+// largeur de la page (même colonne que le titre), rognée à ses bords, sans barre de défilement visible (doigt, molette, clavier
+// et flèches suffisent). Sur mobile la carte suivante dépasse : on voit qu'on peut défiler. Le contenu est une liste : les `li`
+// viennent du slot.
 defineProps<{ id: string, titre: string, aide?: string, label: string, ancre?: string }>()
 
 const TEXTES = { precedent: 'Précédent', suivant: 'Suivant' } as const
@@ -37,17 +39,19 @@ const { actif, peutReculer, peutAvancer, aller } = useExplorerRail(rail)
         </template>
       </ExplorerTitreRubrique>
     </div>
-    <div
-      ref="rail"
-      role="region"
-      tabindex="0"
-      data-focus="interne"
-      :aria-label="label"
-      class="snap-x snap-proximity overflow-x-auto scroll-px-(--g) px-(--g) pt-1 pb-4 [--g:max(1rem,calc((100%-72.5rem)/2+1.5rem))] [scrollbar-width:thin] md:[--g:max(1.5rem,calc((100%-72.5rem)/2+1.5rem))]"
-    >
-      <ul class="m-0 flex w-max list-none gap-3 p-0 md:gap-4">
-        <slot />
-      </ul>
+    <div class="mx-auto w-full max-w-290 overflow-hidden px-4 md:px-6">
+      <div
+        ref="rail"
+        role="region"
+        tabindex="0"
+        data-focus="interne"
+        :aria-label="label"
+        class="snap-x snap-proximity overflow-x-auto overscroll-x-contain pt-1 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        <ul class="m-0 flex w-max list-none gap-3 p-0 md:gap-4">
+          <slot />
+        </ul>
+      </div>
     </div>
   </section>
 </template>
