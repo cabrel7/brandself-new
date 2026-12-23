@@ -165,16 +165,16 @@ test.describe('vitrines explorables et non explorables', () => {
   const attendues = CLES_EXPLORABLES.map(unique)
   const cachees = CLES_CACHEES.map(unique)
 
-  // L'accueil ne dresse pas la liste des professionnels (c'est le rôle de /explorer/professionnels) : il ne lie que les vitrines de ses
-  // services (« Pour quel budget ? ») et de ses réalisations. On vérifie donc que tout lien vers une vitrine est un vrai <a href="/username">
-  // d'une vitrine explorable, qu'il y en a au moins un, et qu'aucune des 3 autres n'apparaît.
-  test('l’accueil ne lie que des vitrines explorables par de vrais liens <a href="/username">, jamais l’une des 3 autres', async ({ page }) => {
+  // L'accueil ne dresse pas la liste des professionnels (c'est le rôle de /explorer/professionnels) : il lie les vitrines par leurs services
+  // (carrousel), leurs réalisations et « À la une ». On vérifie donc que tout lien vers une vitrine (quelle que soit la profondeur du chemin)
+  // mène à une vitrine explorable, qu'il y en a au moins un, et qu'aucune des 3 autres n'apparaît.
+  test('l’accueil ne lie que des vitrines explorables, jamais l’une des 3 autres', async ({ page }) => {
     const explorer = new ExplorerPage(page, T)
     await explorer.goto('/explorer')
-    const visibles = await explorer.vitrinesVisibles()
-    expect(visibles.length).toBeGreaterThan(0)
-    for (const nom of visibles) expect(attendues, `${nom} ne doit pas apparaître : vitrine non explorable`).toContain(nom)
-    for (const nom of cachees) await expect(page.locator(`a[href="/${nom}"]`)).toHaveCount(0)
+    const liees = await explorer.vitrinesLiees()
+    expect(liees.length).toBeGreaterThan(0)
+    for (const nom of liees) expect(attendues, `${nom} ne doit pas apparaître : vitrine non explorable`).toContain(nom)
+    for (const nom of cachees) await expect(page.locator(`a[href^="/${nom}"]`)).toHaveCount(0)
   })
 
   test('la recherche trouve les 6 vitrines explorables et aucune des 3 autres', async ({ page }) => {

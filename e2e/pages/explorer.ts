@@ -21,6 +21,21 @@ export class ExplorerPage {
     return noms
   }
 
+  /**
+   * Usernames semés dont la page porte N'IMPORTE QUEL lien (`/username`, `/username/services/slug`, `/username/realisations/slug`…),
+   * sans doublon, dans l'ordre. Sert à l'accueil, qui lie les vitrines par leurs services et leurs réalisations, pas par un portrait.
+   */
+  async vitrinesLiees(): Promise<string[]> {
+    const hrefs = await this.page.locator('main a[href^="/e2e-xp-"]').evaluateAll((liens) => liens.map((lien) => lien.getAttribute('href') ?? ''))
+    const motif = new RegExp(`^/(e2e-xp-${this.jeton}-[a-z0-9]+)(?:/|$)`)
+    const noms: string[] = []
+    for (const href of hrefs) {
+      const nom = motif.exec(href)?.[1]
+      if (nom && !noms.includes(nom)) noms.push(nom)
+    }
+    return noms
+  }
+
   /** Chemins `/username/services/slug` des services semés listés dans la page, sans doublon, dans l'ordre. */
   async servicesVisibles(): Promise<string[]> {
     const hrefs = await this.page.locator('main a[href^="/e2e-xp-"]').evaluateAll((liens) => liens.map((lien) => lien.getAttribute('href') ?? ''))
@@ -28,10 +43,10 @@ export class ExplorerPage {
     return [...new Set(hrefs.filter((href) => motif.test(href)))]
   }
 
-  /** Titres (h2) des groupes de la liste, espaces normalisés, numéro d'ordre retiré. */
+  /** Titres (h2) des groupes de la liste, espaces normalisés. Les titres ne portent plus de numéro d'ordre : ne rien retirer en tête (« 25 000 à 100 000 » commence par deux chiffres). */
   async titresGroupes(): Promise<string[]> {
     const textes = await this.page.locator('main').getByRole('heading', { level: 2 }).allTextContents()
-    return textes.map((texte) => espacesNormaux(texte).replace(/^\d{2}\s*/, ''))
+    return textes.map((texte) => espacesNormaux(texte))
   }
 
   /**
