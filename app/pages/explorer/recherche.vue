@@ -76,6 +76,7 @@ useSeoExplorer({
 
       <ExplorerListeVitrines
         :vitrines="defilement.items"
+        mise="cartes"
         :defilement="defilement"
         :href-suivant="hrefSuivant"
         :erreur="erreur"

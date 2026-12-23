@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { EXPLORER_SEUIL_INDEXATION } from '#shared/explorer'
-import { serviceDetailHref } from '#shared/services'
 import type { CarteServiceExplorerDTO } from '#shared/dto/explorer'
-import { TRANCHES_BUDGET, delaiService, estCleTranche, grouperServices, hrefServices, libelleSansPrix, prixAffiche } from '~/utils/explorer-budget'
+import { TRANCHES_BUDGET, estCleTranche, grouperServices, hrefServices } from '~/utils/explorer-budget'
 import { hrefPageExplorer } from '~/utils/explorer-liste'
 import { CHEMIN_SERVICES } from '~/utils/explorer-nav'
 import { construireFilExplorer } from '~/utils/explorer-seo'
 
 // Services : ce qu'un professionnel propose, avec un prix de départ, un délai et ce qui est inclus. Tranches de budget en tête,
-// tableau Service / Inclus / Délai / Prix, défilement infini. Les prix sont ceux affichés sur chaque vitrine.
+// groupes de services en deux dispositions qui alternent (cartes, vedette + lignes), défilement infini. Les prix sont ceux affichés sur chaque vitrine.
 definePageMeta({ key: (route) => route.fullPath })
 
 const TEXTES = {
@@ -17,11 +16,6 @@ const TEXTES = {
   note: 'Choisissez une tranche de budget ; la liste se resserre. Les prix sont ceux que chaque professionnel affiche sur sa vitrine.',
   budget: 'Votre budget',
   unite: 'services',
-  service: 'Service',
-  inclus: 'Ce qui est inclus',
-  delai: 'Délai',
-  prix: 'Prix',
-  depart: 'à partir de',
   monnaie: 'Le franc CFA d’Afrique centrale (XAF) et celui d’Afrique de l’Ouest (XOF) ont la même valeur : une tranche de budget s’applique aux deux.',
   vide: 'Aucun service dans cette tranche pour le moment',
   videMessage: 'Essayez une autre tranche, ou créez votre vitrine pour y publier vos services.',
@@ -59,7 +53,6 @@ useSeoExplorer({
   fil,
 })
 
-const classeColonnes = 'md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.5fr)_7rem_11rem] md:gap-6'
 </script>
 
 <template>
@@ -98,43 +91,10 @@ const classeColonnes = 'md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.5fr)_7r
       />
       <template v-else>
         <section v-for="(groupe, index) in groupes" :key="`${groupe.cle}-${index}`" class="mb-12" :aria-labelledby="`tranche-${index}`">
-          <h2 :id="`tranche-${index}`" class="m-0 mb-4 flex items-baseline gap-3 font-(family-name:--font-titre) text-[clamp(1.5rem,3vw,2.25rem)] leading-tight font-medium tracking-[-0.02em]">
-            <span class="font-(family-name:--font-texte) text-(length:--fs-12) font-bold tracking-widest text-texte-secondaire">{{ String(index + 1).padStart(2, '0') }}</span>
+          <h2 :id="`tranche-${index}`" class="m-0 mb-5 font-(family-name:--font-titre) text-[clamp(1.5rem,3vw,2.25rem)] leading-tight font-medium tracking-[-0.02em]">
             {{ groupe.titre }}
           </h2>
-          <div class="hidden border-b border-bordure pb-2 text-(length:--fs-12) font-bold tracking-widest text-texte-secondaire uppercase md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.5fr)_7rem_11rem] md:gap-6" aria-hidden="true">
-            <span>{{ TEXTES.service }}</span>
-            <span>{{ TEXTES.inclus }}</span>
-            <span>{{ TEXTES.delai }}</span>
-            <span class="text-right">{{ TEXTES.prix }}</span>
-          </div>
-          <ul class="m-0 list-none p-0">
-            <li v-for="service in groupe.services" :key="`${service.vitrine.username}-${service.slug}`" class="group relative m-0 flex flex-col gap-2 border-b border-bordure py-4 transition-colors hover:bg-surface md:px-0" :class="classeColonnes">
-              <div class="min-w-0">
-                <NuxtLink :to="serviceDetailHref(service.vitrine.username, service.slug)" class="font-semibold text-encre no-underline after:absolute after:inset-0 after:content-['']">
-                  {{ service.titre }}
-                </NuxtLink>
-                <p class="m-0 text-(length:--fs-14) text-texte-secondaire">
-                  {{ service.vitrine.nomAffiche }}{{ service.vitrine.ville ? ` · ${service.vitrine.ville}` : '' }}
-                </p>
-              </div>
-              <p class="m-0 text-(length:--fs-14) text-texte-secondaire">
-                {{ service.inclus.join(', ') }}
-              </p>
-              <p class="m-0 text-(length:--fs-14)">
-                {{ delaiService(service.dureeMin) }}
-              </p>
-              <p v-if="prixAffiche(service)" class="m-0 flex flex-col items-start md:items-end">
-                <span class="text-(length:--fs-12) text-texte-secondaire">{{ TEXTES.depart }}</span>
-                <span class="font-(family-name:--font-titre) text-(length:--fs-32) leading-none font-medium">
-                  {{ prixAffiche(service)?.nombre }} <span class="font-(family-name:--font-texte) text-(length:--fs-12) font-bold">{{ prixAffiche(service)?.devise }}</span>
-                </span>
-              </p>
-              <p v-else class="m-0 font-semibold md:text-right">
-                {{ libelleSansPrix(service.tarif) }}
-              </p>
-            </li>
-          </ul>
+          <ExplorerGroupeServices :services="groupe.services" :disposition="index % 2 === 0 ? 'cartes' : 'vedette'" />
         </section>
         <ExplorerDefilement :etat="defilement" :href-suivant="hrefSuivant" :unite="TEXTES.unite" />
         <p class="m-0 mt-8 text-(length:--fs-14) text-texte-secondaire">

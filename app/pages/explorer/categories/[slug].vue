@@ -41,7 +41,6 @@ useSeoExplorer({
       :vitrines="defilement.items"
       :defilement="defilement"
       :href-suivant="hrefSuivant"
-      conseils
     />
   </ExplorerCadre>
 </template>

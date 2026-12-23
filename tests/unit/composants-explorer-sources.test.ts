@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 const RACINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const lire = (chemin: string): string => readFileSync(path.join(RACINE, chemin), 'utf8')
 
-const COMPOSANTS = ['ChampRecherche', 'LigneProfessionnel', 'ListeVitrines', 'FilAriane', 'ListeCategories', 'PageListe', 'Entete', 'BarreBasse', 'Cadre', 'Hero', 'Fils', 'IndexBesoins', 'EtatVide', 'Defilement', 'TetePage', 'TitreRubrique', 'BandeauMetiers', 'MosaiqueRealisations', 'VillesAExplorer', 'BudgetAccueil', 'AppelCreer', 'CommentChoisir']
+const COMPOSANTS = ['ChampRecherche', 'CarteVitrine', 'ListeVitrines', 'FilAriane', 'ListeCategories', 'PageListe', 'Entete', 'BarreBasse', 'Cadre', 'Hero', 'Fils', 'Image', 'Portrait', 'Rail', 'RailBesoins', 'RailServices', 'ALaUne', 'MurRealisations', 'BandeSelections', 'FichePortrait', 'GroupeServices', 'Pied', 'EtatVide', 'Defilement', 'TetePage', 'TitreRubrique', 'VillesAExplorer', 'AppelCreer']
   .map((nom) => `app/components/explorer/${nom}.vue`)
 const PAGES = [
   'app/pages/explorer/index.vue',
@@ -46,30 +46,33 @@ describe('ExplorerChampRecherche : formulaire sans JavaScript', () => {
   })
 })
 
-describe('ExplorerLigneProfessionnel : une ligne cliquable', () => {
-  const source = lire('app/components/explorer/LigneProfessionnel.vue')
+describe('ExplorerCarteVitrine : une carte cliquable', () => {
+  const source = lire('app/components/explorer/CarteVitrine.vue')
   const html = modele(source)
-  it('lien natif <a :href="/username">, ligne de 44 px minimum, photo modérée de 56 px avec initiales de repli', () => {
-    expect(html).toMatch(/<a\s[^>]*:href="href"/)
-    expect(html).toContain('min-h-(--cible-tactile)')
+  it('lien natif vers /username étiré sur la carte, monogramme de repli via le portrait', () => {
+    expect(html).toContain('<NuxtLink :to="href"')
     expect(source).toContain('`/${props.vitrine.username}`')
-    expect(html).toMatch(/width="56"/)
-    expect(html).toContain('loading="lazy"')
-    expect(html).toContain('initialesDe')
+    expect(html).toContain('after:absolute after:inset-0')
+    expect(html).toContain('<ExplorerPortrait')
+    expect(modele(lire('app/components/explorer/Portrait.vue'))).toContain('initiales')
   })
   it('aucune note, aucun badge « vérifié »', () => {
     expect(html).not.toMatch(/avis|vérifi|star|i-ph-seal-check|i-ph-check-circle/i)
   })
 })
 
-describe('Index des besoins et table des besoins', () => {
-  it('chaque ligne est un lien, la teinte vient de variables, le compteur seulement au-dessus de zéro', () => {
-    const html = modele(lire('app/components/explorer/IndexBesoins.vue'))
-    expect(html).toContain('<NuxtLink')
-    expect(html).toContain('bg-(--teinte-fond)')
-    expect(html).toContain('v-if="carte.nombre"')
-    const table = lire('app/utils/explorer-besoins.ts')
-    expect((table.match(/teinte: '/g) ?? []).length).toBeGreaterThanOrEqual(13)
+describe('Accueil hub : chaque rangée dépend de ses données', () => {
+  const html = modele(lire('app/pages/explorer/index.vue'))
+  it.each(['ExplorerRailBesoins v-if', 'ExplorerALaUne v-if', 'v-if="realisations.length > 0"', 'ExplorerRailServices v-if', 'ExplorerBandeSelections v-if', 'ExplorerVillesAExplorer v-if'])('%s', (extrait) => {
+    expect(html).toContain(extrait)
+  })
+  it('fiches : ni disponibilité ni créneau (non implémentés), pas de tableau', () => {
+    for (const nom of ['FichePortrait', 'GroupeServices', 'ALaUne']) {
+      expect(modele(lire(`app/components/explorer/${nom}.vue`))).not.toMatch(/créneau|Disponible cette semaine|<table|<thead/i)
+    }
+  })
+  it('les flèches des rails n’apparaissent qu’après le montage', () => {
+    expect(modele(lire('app/components/explorer/Rail.vue'))).toContain('v-if="actif"')
   })
 })
 

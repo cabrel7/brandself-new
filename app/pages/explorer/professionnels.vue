@@ -6,7 +6,7 @@ import { VUE_PAR_DEFAUT, VUES_PROFESSIONNELS, estTriProfessionnels, grouperProfe
 import type { LigneProfessionnel } from '~/utils/explorer-professionnels'
 import { construireFilExplorer, libelleNombreProfessionnels } from '~/utils/explorer-seo'
 
-// Professionnels : trois vues (par métier, par ville, de A à Z), regroupées sous de grands titres, défilement infini.
+// Professionnels : fiches portrait grand format (sens alterné), trois vues (par métier, par ville, de A à Z), défilement infini.
 // Rendu serveur de la première page ; l'adresse (`?tri=`) décide de la vue. Hors de l'index tant que la liste est courte (règle commune).
 definePageMeta({ key: (route) => route.fullPath })
 
@@ -75,17 +75,14 @@ useSeoExplorer({
       </div>
     </div>
 
-    <div class="mx-auto w-full max-w-290 px-4 py-10 md:px-6 md:py-14">
+    <div class="mx-auto w-full max-w-290 px-4 py-6 md:px-6 md:py-10">
       <ExplorerListeVitrines v-if="defilement.items.length === 0" :vitrines="[]" />
       <template v-else>
-        <section v-for="(groupe, index) in groupes" :key="groupe.cle" class="mb-12 md:mb-16" :aria-labelledby="`groupe-${index}`">
-          <h2 :id="`groupe-${index}`" class="m-0 mb-4 flex items-baseline gap-4 font-(family-name:--font-titre) text-[clamp(2rem,4.6vw,3.5rem)] leading-[1.05] font-medium tracking-[-0.02em]">
-            <span class="font-(family-name:--font-texte) text-(length:--fs-12) font-bold tracking-widest text-texte-secondaire">{{ String(index + 1).padStart(2, '0') }}</span>
+        <section v-for="(groupe, index) in groupes" :key="groupe.cle" class="mb-6" :aria-labelledby="`groupe-${index}`">
+          <h2 :id="`groupe-${index}`" class="m-0 mt-8 mb-2 font-(family-name:--font-titre) text-[clamp(1.5rem,3vw,2.25rem)] leading-tight font-medium tracking-[-0.02em]">
             {{ groupe.titre }}
           </h2>
-          <ul class="m-0 list-none border-t border-bordure p-0">
-            <ExplorerLigneProfessionnel v-for="vitrine in groupe.vitrines" :key="vitrine.username" :vitrine="vitrine" />
-          </ul>
+          <ExplorerFichePortrait v-for="(fiche, rang) in groupe.vitrines" :key="fiche.username" :fiche="fiche" :inverse="rang % 2 === 1" />
         </section>
         <ExplorerDefilement :etat="defilement" :href-suivant="hrefSuivant" :unite="TEXTES.unite" />
       </template>

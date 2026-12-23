@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Cadre commun des pages d'Explorer : barre du haut, contenu, pied de page marketing, barre d'onglets du bas (mobile).
+// Cadre commun des pages d'Explorer : barre du haut, contenu, pied de page sombre, barre d'onglets du bas (mobile).
 // `libre` : le contenu gère lui-même ses largeurs (accueil, avec son hero pleine largeur) ; sinon colonne centrée.
 withDefaults(defineProps<{ libre?: boolean }>(), { libre: false })
 </script>
@@ -10,7 +10,7 @@ withDefaults(defineProps<{ libre?: boolean }>(), { libre: false })
     <main id="haut" :class="libre ? '' : 'mx-auto w-full max-w-290 px-4 py-8 md:px-6 md:py-12'">
       <slot />
     </main>
-    <MarketingPied />
+    <ExplorerPied />
     <ExplorerBarreBasse />
   </div>
 </template>

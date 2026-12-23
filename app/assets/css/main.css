@@ -76,6 +76,9 @@
   --fil-1: #B4532F;
   --fil-2: #8A2F45;
   --fil-3: #946409;
+  /* Deux nuances proches, réservées aux fils animés du hero sombre (exception accordée à la palette). */
+  --fil-rose: #E3A08C;
+  --fil-ocre: #D2A04E;
   --fil-opacite: 0.55;
   --nuit: #231F1C;
   --sur-nuit: #FBF7F0;
