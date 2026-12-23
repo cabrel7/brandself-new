@@ -65,7 +65,7 @@ export interface SelectionExplorerDTO {
 
 export interface ElementFilDTO {
   slug: string
-  libelle
+  libelle: string
 }
 
 export interface EnfantExplorerDTO extends ElementFilDTO {
