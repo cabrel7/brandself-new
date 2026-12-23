@@ -14,7 +14,10 @@ import { explorerCategories, explorerVilles, medias, pays, vitrines } from '../.
 import { NotFoundError } from '../../exceptions/http'
 import { toCarteVitrineResource } from '../../resources/explorer'
 import { db } from '../../utils/db'
-import { listerRealisationsAccueil } from './catalogue'
+import { EXPLORER_SERVICES_ACCUEIL } from '../../../shared/explorer-besoins'
+import { lireALaUne } from './a-la-une'
+import { lireEditorial } from './besoins'
+import { listerRealisationsAccueil, listerServicesRecents } from './catalogue'
 import { colonnesCarte } from './colonnes'
 import { compteurDe, lireCompteurs } from './compteurs'
 import type { Compteurs } from './compteurs'
@@ -80,10 +83,11 @@ function lieuxDe(compteurs: Compteurs, paysOuverts: Array<{ code: string, libell
   return [...parPays, ...parVille]
 }
 
-/** Accueil : domaines et lieux qui ont au moins une vitrine, nouveautés (dernières ouvertures). */
+/** Accueil : domaines et lieux qui ont au moins une vitrine, nouveautés, réalisations, besoins, « À la une », services récents et sélections. */
 export async function lireAccueil(now: Date): Promise<AccueilExplorerDTO> {
-  const [compteurs, domaines, paysOuverts, villes, nouveautes, realisations] = await Promise.all([
-    lireCompteurs(now),
+  const compteursPrets = lireCompteurs(now)
+  const [compteurs, domaines, paysOuverts, villes, nouveautes, realisations, uneEtVoisines, servicesRecents, editorial] = await Promise.all([
+    compteursPrets,
     db.select({ id: explorerCategories.id, slug: explorerCategories.slug, libelle: explorerCategories.libelle })
       .from(explorerCategories)
       .where(and(eq(explorerCategories.niveau, NIVEAU_DOMAINE), eq(explorerCategories.actif, true)))
@@ -93,12 +97,20 @@ export async function lireAccueil(now: Date): Promise<AccueilExplorerDTO> {
       .from(explorerVilles).where(eq(explorerVilles.actif, true)),
     listerCartes(undefined, 1, now, 'nouveautes', EXPLORER_NOUVEAUTES),
     listerRealisationsAccueil(now),
+    lireALaUne(now, jourRotation(now)),
+    listerServicesRecents(now, EXPLORER_SERVICES_ACCUEIL),
+    compteursPrets.then(lireEditorial),
   ])
   return {
     domaines: enfants(domaines, (d) => compteurDe(compteurs.categories, d.id).nombre),
     lieux: lieuxDe(compteurs, paysOuverts, villes),
     nouveautes: nouveautes.cartes,
     realisations,
+    besoins: editorial.besoins,
+    aLaUne: uneEtVoisines.aLaUne,
+    voisines: uneEtVoisines.voisines,
+    services: servicesRecents,
+    selections: editorial.selections,
   }
 }
 

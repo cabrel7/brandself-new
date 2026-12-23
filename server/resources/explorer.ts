@@ -1,4 +1,12 @@
-import type { CarteRealisationExplorerDTO, CarteServiceExplorerDTO, CarteVitrineDTO, VitrineLieeExplorerDTO } from '../../shared/dto/explorer'
+import type {
+  CarteRealisationExplorerDTO,
+  CarteServiceExplorerDTO,
+  CarteVitrineDTO,
+  FicheProfessionnelExplorerDTO,
+  MiniRealisationExplorerDTO,
+  MiniServiceExplorerDTO,
+  VitrineLieeExplorerDTO,
+} from '../../shared/dto/explorer'
 import { displayName } from '../../shared/vitrine'
 import type { MediaRow } from '../services/medias'
 import { toMediaResource } from './media'
@@ -70,6 +78,33 @@ export interface LigneServiceExplorer {
 }
 
 const TARIFS: ReadonlyArray<CarteServiceExplorerDTO['tarif']> = ['gratuit', 'payant', 'devis']
+
+export interface LigneMiniRealisationExplorer { slug: string, titre: string, image: MediaRow }
+
+export function toMiniRealisationResource(ligne: LigneMiniRealisationExplorer): MiniRealisationExplorerDTO {
+  return { slug: ligne.slug, titre: ligne.titre, image: toMediaResource(ligne.image) }
+}
+
+export interface LigneMiniServiceExplorer { titre: string, tarif: string, prixMontant: number | null, prixDevise: string | null }
+
+export function toMiniServiceResource(ligne: LigneMiniServiceExplorer): MiniServiceExplorerDTO {
+  const tarif = TARIFS.find((t) => t === ligne.tarif) ?? 'devis'
+  const payant = tarif === 'payant'
+  return { titre: ligne.titre, tarif, prixMontant: payant ? ligne.prixMontant : null, prixDevise: payant ? ligne.prixDevise : null }
+}
+
+/** Fiche = carte + ses réalisations et ses services (déjà bornés par l'appelant). Aucune colonne privée n'y entre. */
+export function toFicheProfessionnelResource(
+  ligne: LigneCarteExplorer,
+  realisations: LigneMiniRealisationExplorer[],
+  services: LigneMiniServiceExplorer[],
+): FicheProfessionnelExplorerDTO {
+  return {
+    ...toCarteVitrineResource(ligne),
+    realisations: realisations.map(toMiniRealisationResource),
+    services: services.map(toMiniServiceResource),
+  }
+}
 
 export function toCarteServiceResource(ligne: LigneServiceExplorer): CarteServiceExplorerDTO {
   const tarif = TARIFS.find((t) => t === ligne.tarif) ?? 'devis'

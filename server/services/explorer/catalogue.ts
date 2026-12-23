@@ -18,15 +18,17 @@ import {
 import type { ExplorerTranche } from '../../../shared/explorer'
 import type {
   CarteRealisationExplorerDTO,
+  CarteServiceExplorerDTO,
   PageProfessionnelsExplorerDTO,
   PageServicesExplorerDTO,
   TrancheBudgetExplorerDTO,
 } from '../../../shared/dto/explorer'
 import type { ProfessionnelsExplorerQuery, ServicesExplorerQuery } from '../../../shared/schemas/explorer'
 import { medias, realisations, services, vitrines } from '../../../shared/db/schema'
-import { toCarteRealisationResource, toCarteServiceResource, toCarteVitrineResource } from '../../resources/explorer'
+import { toCarteRealisationResource, toCarteServiceResource } from '../../resources/explorer'
 import { db } from '../../utils/db'
-import { colonnesCarte } from './colonnes'
+import { colonnesFiche } from './colonnes'
+import { chargerFiches } from './fiches'
 import { sqlVitrineExplorable } from './visibilite'
 
 const colonnesVitrineLiee = {
@@ -89,7 +91,7 @@ export async function listerProfessionnels(requete: ProfessionnelsExplorerQuery,
   const where = sqlVitrineExplorable(now)
   const [[comptage], lignes] = await Promise.all([
     db.select({ total: sql<number>`count(*)::int` }).from(vitrines).where(where),
-    db.select(colonnesCarte)
+    db.select(colonnesFiche)
       .from(vitrines)
       .innerJoin(medias, eq(medias.id, vitrines.photoMediaId))
       .where(where)
@@ -98,7 +100,7 @@ export async function listerProfessionnels(requete: ProfessionnelsExplorerQuery,
       .offset((requete.page - 1) * EXPLORER_PAR_PAGE),
   ])
   const total = comptage?.total ?? 0
-  return { vitrines: lignes.map(toCarteVitrineResource), groupes: lignes.map((l) => groupeDe(requete.tri, l)), total, page: requete.page, pages: pagesExplorer(total) }
+  return { vitrines: await chargerFiches(lignes), groupes: lignes.map((l) => groupeDe(requete.tri, l)), total, page: requete.page, pages: pagesExplorer(total) }
 }
 
 // ─── Services ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -141,47 +143,52 @@ async function compterTranches(now: Date): Promise<TrancheBudgetExplorerDTO[]> {
   return EXPLORER_TRANCHES.map((cle) => ({ cle, nombre: nombres[cle] }))
 }
 
-/** Services actifs des vitrines visibles. Image : celle du service, sinon la photo de la vitrine (toujours présente). */
-export async function listerServices(requete: ServicesExplorerQuery, now: Date): Promise<PageServicesExplorerDTO> {
+/** Lignes de services actifs des vitrines visibles. Image : celle du service, sinon la photo de la vitrine (toujours présente). */
+async function lireCartesServices(where: SQL | undefined, ordre: SQL[], limite: number, decalage: number): Promise<CarteServiceExplorerDTO[]> {
   const mediaService = alias(medias, 'media_service')
   const mediaVitrine = alias(medias, 'media_vitrine')
+  const lignes = await db.select({
+    slug: services.slug,
+    titre: services.titre,
+    inclus: services.inclus,
+    dureeMin: services.dureeMin,
+    tarif: services.tarif,
+    prixMontant: services.prixMontant,
+    prixDevise: services.prixDevise,
+    imageService: getTableColumns(mediaService),
+    imageVitrine: getTableColumns(mediaVitrine),
+    vitrine: colonnesVitrineLiee,
+  })
+    .from(services)
+    .innerJoin(vitrines, eq(vitrines.id, services.vitrineId))
+    .innerJoin(mediaVitrine, eq(mediaVitrine.id, vitrines.photoMediaId))
+    .leftJoin(mediaService, eq(mediaService.id, services.imageMediaId))
+    .where(where)
+    .orderBy(...ordre)
+    .limit(limite)
+    .offset(decalage)
+  return lignes.map(({ imageService, imageVitrine, ...ligne }) => toCarteServiceResource({ ...ligne, image: imageService?.id == null ? imageVitrine : imageService }))
+}
+
+/** Services actifs des vitrines visibles. */
+export async function listerServices(requete: ServicesExplorerQuery, now: Date): Promise<PageServicesExplorerDTO> {
   const where = and(eq(services.actif, true), sqlVitrineExplorable(now), requete.tranche === undefined ? undefined : sqlTranche(requete.tranche))
-  const [[comptage], lignes, tranches] = await Promise.all([
+  const [[comptage], cartes, tranches] = await Promise.all([
     db.select({ total: sql<number>`count(*)::int` })
       .from(services)
       .innerJoin(vitrines, eq(vitrines.id, services.vitrineId))
       .where(where),
-    db.select({
-      slug: services.slug,
-      titre: services.titre,
-      inclus: services.inclus,
-      dureeMin: services.dureeMin,
-      tarif: services.tarif,
-      prixMontant: services.prixMontant,
-      prixDevise: services.prixDevise,
-      imageService: getTableColumns(mediaService),
-      imageVitrine: getTableColumns(mediaVitrine),
-      vitrine: colonnesVitrineLiee,
-    })
-      .from(services)
-      .innerJoin(vitrines, eq(vitrines.id, services.vitrineId))
-      .innerJoin(mediaVitrine, eq(mediaVitrine.id, vitrines.photoMediaId))
-      .leftJoin(mediaService, eq(mediaService.id, services.imageMediaId))
-      .where(where)
-      .orderBy(...ordreServices(requete.tri))
-      .limit(EXPLORER_PAR_PAGE)
-      .offset((requete.page - 1) * EXPLORER_PAR_PAGE),
+    lireCartesServices(where, ordreServices(requete.tri), EXPLORER_PAR_PAGE, (requete.page - 1) * EXPLORER_PAR_PAGE),
     // Les tranches ne servent qu'à la première page : le client garde celles qu'il a déjà pour les suivantes (`[]`).
     requete.page === 1 ? compterTranches(now) : Promise.resolve([]),
   ])
   const total = comptage?.total ?? 0
-  return {
-    services: lignes.map(({ imageService, imageVitrine, ...ligne }) => toCarteServiceResource({ ...ligne, image: imageService?.id == null ? imageVitrine : imageService })),
-    total,
-    page: requete.page,
-    pages: pagesExplorer(total),
-    tranches,
-  }
+  return { services: cartes, total, page: requete.page, pages: pagesExplorer(total), tranches }
+}
+
+/** Les `limite` services actifs les plus récents des vitrines visibles (carrousel de l'accueil) : même lecture et même ordre que la liste « récents ». */
+export async function listerServicesRecents(now: Date, limite: number): Promise<CarteServiceExplorerDTO[]> {
+  return lireCartesServices(and(eq(services.actif, true), sqlVitrineExplorable(now)), ordreServices('recents'), limite, 0)
 }
 
 /** Nombre de services actifs des vitrines visibles et date de leur dernière modification (sitemap). */
