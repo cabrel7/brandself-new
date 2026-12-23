@@ -34,8 +34,21 @@ export class ExplorerPage {
     return textes.map((texte) => espacesNormaux(texte).replace(/^\d{2}\s*/, ''))
   }
 
-  /** Ligne d'un service (la liste est un tableau Service / Inclus / Délai / Prix) retrouvée par son titre. */
+  /**
+   * Carte d'un service retrouvée par son titre. Un groupe de services est soit une grille de cartes (`ul > li`), soit une vedette
+   * (`article`, hors de toute `li`) suivie de lignes (`ul > li`) : on cherche donc dans les deux balisages.
+   */
   ligneService(titre: string) {
-    return this.page.locator('main li').filter({ hasText: titre })
+    return this.page.locator('main').locator('li, article').filter({ hasText: titre })
+  }
+
+  /** Fiches portrait (`article`) des professionnels listées dans la page. */
+  fichesProfessionnels() {
+    return this.page.locator('main article')
+  }
+
+  /** La fiche portrait (`article`) qui porte le lien vers la vitrine `/username`. */
+  ficheDe(username: string) {
+    return this.fichesProfessionnels().filter({ has: this.page.locator(`a[href="/${username}"]`) })
   }
 }

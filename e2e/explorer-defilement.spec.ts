@@ -54,7 +54,7 @@ async function defilerJusqua(page: Page, compter: () => Promise<number>, attendu
 }
 
 test.describe('défilement infini', () => {
-  test('/explorer/professionnels : 24 lignes au rendu serveur, la sentinelle charge les 6 suivantes sans doublon, « 30 sur 30 », aucun bouton', async ({ page }) => {
+  test('/explorer/professionnels : 24 fiches au rendu serveur, la sentinelle charge les 6 suivantes sans doublon, « 30 sur 30 », aucun bouton', async ({ page }) => {
     const explorer = new ExplorerPage(page, T)
     const pagesDemandees: string[] = []
     page.on('request', (requete) => {
@@ -121,7 +121,7 @@ test.describe('console propre à l’hydratation', () => {
       await attendreHydration(page)
       // Les listes ont plus d'une page : le lien « Page suivante » (visible avant l'hydratation, masqué après) est celui qui a déjà posé problème.
       if (chemin !== '/explorer') await expect(page.locator('main a[rel="next"]')).toHaveCount(1)
-      // L'accueil doit être entièrement rendu (index des besoins) avant de lire la console.
+      // L'accueil (hero sombre et son canvas de fils, monté après l'hydratation) doit être rendu avant de lire la console.
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
       await page.waitForLoadState('networkidle')
       const hydratation = ecoute.avertissements.filter((texte) => /hydrat|mismatch|\[Vue warn\]/i.test(texte))
