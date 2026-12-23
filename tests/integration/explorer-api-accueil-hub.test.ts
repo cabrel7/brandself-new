@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { FICHE_REALISATIONS_MAX, FICHE_SERVICES_MAX } from '../../shared/dto/explorer'
+import { ACCUEIL_PAR_VITRINE_MAX, FICHE_REALISATIONS_MAX, FICHE_SERVICES_MAX } from '../../shared/dto/explorer'
 import type { AccueilExplorerDTO, PageProfessionnelsExplorerDTO } from '../../shared/dto/explorer'
 import { EXPLORER_SERVICES_ACCUEIL, EXPLORER_VOISINES } from '../../shared/explorer-besoins'
 import { lireALaUne } from '../../server/services/explorer/a-la-une'
@@ -96,15 +96,34 @@ describe('Explorer accueil : À la une et voisines', () => {
 })
 
 describe('Explorer accueil : services récents', () => {
-  it('should list at most 12 recent active services of visible vitrines', async () => {
+  it('should keep at most 2 recent active services per vitrine, newest first, without inactive ones', async () => {
     const v = await creerVitrineExplorable({ username: 'serv' })
-    for (let i = 0; i < EXPLORER_SERVICES_ACCUEIL + 3; i++) await insertService(v.id, { titre: `S${i}`, createdAt: new Date(Date.now() - (100 - i) * 60_000) })
+    for (let i = 0; i < 6; i++) await insertService(v.id, { slug: `s-${i}`, titre: `S${i}`, createdAt: new Date(Date.now() - (100 - i) * 60_000) })
     await insertService(v.id, { titre: 'Inactif', actif: false, createdAt: new Date() })
     const liste = (await accueil()).services
+    expect(liste.map((s) => s.titre)).toEqual(['Consultation', 'S5'])
+  })
+
+  it('should interleave vitrines, cap the row at 12 and never chain two services of a same vitrine', async () => {
+    for (let n = 0; n < 8; n++) {
+      const v = await creerVitrineExplorable({ username: `ent-${n}` })
+      for (let i = 0; i < 3; i++) await insertService(v.id, { slug: `e-${i}`, titre: `V${n}S${i}`, createdAt: new Date(Date.now() - (n * 10 + i) * 60_000) })
+    }
+    const liste = (await accueil()).services
     expect(liste).toHaveLength(EXPLORER_SERVICES_ACCUEIL)
-    // Le service créé par la fabrique de vitrine est le plus récent ; le suivant est le dernier ajouté.
-    expect(liste.slice(0, 2).map((s) => s.titre)).toEqual(['Consultation', `S${EXPLORER_SERVICES_ACCUEIL + 2}`])
-    expect(liste.map((s) => s.titre)).not.toContain('Inactif')
+    for (let i = 1; i < liste.length; i++) expect(liste[i]?.vitrine.username).not.toBe(liste[i - 1]?.vitrine.username)
+    const parVitrine = new Map<string, number>()
+    for (const s of liste) parVitrine.set(s.vitrine.username, (parVitrine.get(s.vitrine.username) ?? 0) + 1)
+    expect(Math.max(...parVitrine.values())).toBeLessThanOrEqual(ACCUEIL_PAR_VITRINE_MAX)
+  })
+
+  it('should answer image null for a service without its own image, and its image otherwise', async () => {
+    const v = await creerVitrineExplorable({ username: 'img' })
+    const image = await insertMediaRow(v.userId)
+    await insertService(v.id, { slug: 'avec', titre: 'Avec', imageMediaId: image.id, createdAt: new Date(Date.now() + 60_000) })
+    const liste = (await accueil()).services
+    expect(liste.find((s) => s.slug === 'avec')?.image?.id).toBe(image.id)
+    expect(liste.find((s) => s.titre === 'Consultation')?.image).toBeNull()
   })
 })
 

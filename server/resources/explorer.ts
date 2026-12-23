@@ -73,7 +73,8 @@ export interface LigneServiceExplorer {
   tarif: string
   prixMontant: number | null
   prixDevise: string | null
-  image: MediaRow
+  /** Image propre du service ; `null` s'il n'en a pas. */
+  image: MediaRow | null
   vitrine: LigneVitrineLieeExplorer
 }
 
@@ -117,7 +118,7 @@ export function toCarteServiceResource(ligne: LigneServiceExplorer): CarteServic
     tarif,
     prixMontant: payant ? ligne.prixMontant : null,
     prixDevise: payant ? ligne.prixDevise : null,
-    image: toMediaResource(ligne.image),
+    image: ligne.image === null ? null : toMediaResource(ligne.image),
     vitrine: toVitrineLieeResource(ligne.vitrine),
   }
 }
