@@ -58,8 +58,13 @@ jobs:
           [ -s "$liste" ] || conclure true "Diff vide : tout est lancé."
 
           while IFS= read -r -d '' fichier; do
+            # Dans un `case`, `*` traverse les `/` : `*.md` accepterait un README.md rangé dans un dossier que des tests listent
+            # en entier (server/api/admin, public/landing, deploy/nginx...). Les .md ne comptent donc qu'à la racine du dépôt,
+            # et seul docs/ est accepté en profondeur. L'ordre des motifs est significatif.
             case "$fichier" in
-              *.md | docs/* | LICENSE | ISSUES.log) ;;
+              docs/* | LICENSE | ISSUES.log) ;;
+              */*) conclure true "$(printf 'Hors documentation (%q) : tout est lancé.' "$fichier")" ;;
+              *.md) ;;
               *) conclure true "$(printf 'Hors documentation (%q) : tout est lancé.' "$fichier")" ;;
             esac
             # Des tests lisent certains documents (ex. docs/deploiement-test.md) : un document dont le nom est cité en fin de
@@ -71,6 +76,8 @@ jobs:
           done < "$liste"
 
           # Le code de la PR est celui de l'ancêtre commun : on ne l'ignore que si CE commit a déjà une CI réussie.
+          # Limite assumée : sur un push de main, seo-perf n'a pas tourné ; une PR de documentation ne rejoue donc plus SEO,
+          # axe et Lighthouse sur l'état fusionné (ils tournent pour toute PR qui touche du code).
           n="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$ancetre" --status success --json databaseId --jq 'length')" || n=0
           [ "${n:-0}" -ge 1 ] || conclure true "Documentation seule, mais pas de CI réussie pour $ancetre : tout est lancé."
           conclure false "Documentation seule, code déjà vérifié ($ancetre) : les autres jobs sont ignorés."

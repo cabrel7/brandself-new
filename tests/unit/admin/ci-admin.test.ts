@@ -40,13 +40,22 @@ describe('CI : les tests de l\'administration sont lancés', () => {
   })
 
   it('should set ADMIN_HOST for the production builds, as an apex-distinct host', () => {
-    for (const nom of ['verification', 'seo-perf']) {
+    // `statique` porte le build de production (lint + typecheck + build), `seo-perf` son propre build.
+    for (const nom of ['statique', 'seo-perf']) {
       const texte = job(ci, nom)
       expect(texte, nom).toMatch(/ADMIN_HOST: [a-z0-9.-]+\.[a-z]+/)
       const adminHost = /ADMIN_HOST: ([^\s]+)/.exec(texte)?.[1]
       const siteUrl = /NUXT_PUBLIC_SITE_URL: https:\/\/([^\s/]+)/.exec(texte)?.[1]
       expect(adminHost, nom).not.toBe(siteUrl)
     }
+  })
+
+  it('should keep lint, typecheck and the production build in the statique job (they ran once, in verification, before the split)', () => {
+    const statique = job(ci, 'statique')
+
+    expect(statique).toContain('run: pnpm lint')
+    expect(statique).toContain('run: pnpm typecheck')
+    expect(statique).toContain('run: pnpm build')
   })
 
   it('should run the Playwright specs in the e2e job without filtering the administration ones out', () => {
