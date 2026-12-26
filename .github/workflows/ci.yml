@@ -8,11 +8,85 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Permissions minimales : lecture du code. Le job `changes` ajoute la lecture des exécutions de CI.
+permissions:
+  contents: read
+
+# Un nouvel envoi sur une PR annule le lancement précédent de CETTE PR. Hors PR, le groupe est unique (`run_id`) : un
+# lancement de `main` n'est ni annulé, ni remplacé dans la file d'attente (image.yml exige une CI réussie par commit).
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  verification:
+  # TOUJOURS exécuté : une PR de documentation seule donne une CI réussie, les autres jobs étant ignorés. Ne pas remplacer par
+  # `paths-ignore` : sans aucune exécution de ci.yml, image.yml refuserait le commit.
+  # Dans le doute, `code=true` (tout lancer). Tout push (main, sprint/**) et tout lancement manuel lancent TOUT : sinon un commit
+  # de documentation posé sur un commit rouge deviendrait vert, donc publiable par image.yml.
+  changes:
     runs-on: ubuntu-latest
-    # La suite complète (unitaires, intégration parallèle par worker, migrations en série) dépasse 25 minutes.
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      # Historique complet : le calcul part de l'ancêtre commun de la PR et de sa base.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Documentation seule ?
+        id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          conclure() {
+            echo "code=$1" >> "$GITHUB_OUTPUT"
+            echo "$2" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+
+          [ "$GITHUB_EVENT_NAME" = pull_request ] || conclure true "Hors PR ($GITHUB_EVENT_NAME) : tout est lancé."
+
+          # HEAD est le commit de fusion de la PR : HEAD^1 = base, HEAD^2 = tête de la PR.
+          ancetre="$(git merge-base HEAD^1 HEAD^2)" || conclure true "Ancêtre commun introuvable : tout est lancé."
+          liste="$RUNNER_TEMP/fichiers-modifies"
+          # --no-renames : un fichier de code renommé en .md apparaît aussi comme supprimé.
+          git diff --no-renames --name-only -z "$ancetre" HEAD^2 > "$liste" || conclure true "Diff introuvable : tout est lancé."
+          [ -s "$liste" ] || conclure true "Diff vide : tout est lancé."
+
+          while IFS= read -r -d '' fichier; do
+            case "$fichier" in
+              *.md | docs/* | LICENSE | ISSUES.log) ;;
+              *) conclure true "$(printf 'Hors documentation (%q) : tout est lancé.' "$fichier")" ;;
+            esac
+            # Des tests lisent certains documents (ex. docs/deploiement-test.md) : un document dont le nom est cité en fin de
+            # chaîne dans le code compte comme du code. Code retour 1 = non cité ; tout autre code = tout lancer.
+            nom="${fichier##*/}"
+            rc=0
+            git grep -qF -e "$nom'" -e "$nom\"" -e "$nom\`" -- '*.ts' '*.js' '*.mjs' '*.cjs' '*.vue' '*.json' ':!docs' || rc=$?
+            [ "$rc" -eq 1 ] || conclure true "$(printf 'Document lu par le code ou les tests (%q) : tout est lancé.' "$fichier")"
+          done < "$liste"
+
+          # Le code de la PR est celui de l'ancêtre commun : on ne l'ignore que si CE commit a déjà une CI réussie.
+          n="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$ancetre" --status success --json databaseId --jq 'length')" || n=0
+          [ "${n:-0}" -ge 1 ] || conclure true "Documentation seule, mais pas de CI réussie pour $ancetre : tout est lancé."
+          conclure false "Documentation seule, code déjà vérifié ($ancetre) : les autres jobs sont ignorés."
+
+  # Tests unitaires, d'intégration et migrations (projets Vitest `unit`, `integration`, `serie`), répartis en 3 parties par
+  # fichier : chacune a SA base PostgreSQL et SON Redis. L'identifiant `verification` est lu par tests/unit/admin/ci-admin.test.ts.
+  verification:
+    name: tests (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/3', '2/3', '3/3']
     # Les tests d'intégration (vrai PostgreSQL, vrai Redis, vrai disque) tournent ici : sans ces
     # services, `pnpm test` échoue (le globalSetup exige une base `*_test` et Redis /15).
     services:
@@ -76,40 +150,77 @@ jobs:
             echo "NUXT_BETTER_AUTH_SECRET=$NUXT_BETTER_AUTH_SECRET"
           } > .env
 
-      - run: pnpm lint
-
-      - run: pnpm typecheck
-
       # Unitaires + intégration (les migrations sont appliquées par le globalSetup d'intégration).
       # Le rapport JSON alimente la vérification des tests sautés juste après.
-      - name: Tests (unitaires et intégration)
-        run: pnpm test --reporter=default --reporter=json --outputFile=test-results/vitest.json
+      - name: Tests (partie ${{ matrix.shard }})
+        run: pnpm test --shard=${{ matrix.shard }} --reporter=default --reporter=json --outputFile=test-results/vitest.json
 
-      # Un test sauté (skip/todo) n'est pas un test réussi : le job échoue s'il y en a un.
+      # Un test sauté (skip/todo) n'est pas un test réussi : chaque partie contrôle son propre rapport.
       - name: Aucun test sauté
         run: node scripts/verifier-tests-sautes.mjs test-results/vitest.json
-
-      # Le build doit passer : valide la compilation Nuxt/Nitro de production.
-      - run: pnpm build
 
       - name: Rapport Vitest en cas d'échec
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: vitest-results
+          name: vitest-results-${{ strategy.job-index }}
           path: test-results/
           if-no-files-found: ignore
 
+  # Lint, typecheck et build de production : une seule fois, sans base ni Redis (le build valide les variables, sans s'y connecter).
+  statique:
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
+    timeout-minutes: 30
+    env:
+      # Valeurs factices de test, non secrètes (jamais de vrai secret en CI).
+      DATABASE_URL: postgresql://brandself:brandself@localhost:5432/brandself_test
+      REDIS_URL: redis://localhost:6379/15
+      NUXT_BETTER_AUTH_SECRET: secret-de-test-au-moins-trente-deux-caracteres
+      RESEND_API_KEY: re_ci_test_non_secret
+      # Requises par le build de production depuis S9 (expéditeur vérifié, liens absolus des e-mails).
+      EMAIL_EXPEDITEUR: Brandself <noreply@example.test>
+      NUXT_PUBLIC_SITE_URL: https://ci.example.test
+      # A1 : ADMIN_HOST obligatoire en production, hôte seul, différent de celui de NUXT_PUBLIC_SITE_URL.
+      ADMIN_HOST: admin.ci.example
+      # Obligatoire en production (éviction du cache d'images d'un compte suspendu) : valeur factice, 32 caractères ou plus.
+      MEDIAS_CACHE_REFRESH_SECRET: 0000000000000000000000000000000000000000000000000000000000ci0001
+      # E1 : secret dédié des empreintes de l'essai gratuit, obligatoire en production : valeur factice, 32 caractères ou plus.
+      ESSAI_EMPREINTE_SECRET: 00000000000000000000000000000000000000000000000000000000ci-essai1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm lint
+
+      - run: pnpm typecheck
+
+      # Le build doit passer : valide la compilation Nuxt/Nitro de production.
+      - run: pnpm build
+
   e2e:
     runs-on: ubuntu-latest
-    needs: verification
-    # 682 tests avec un seul worker (base et comptes de test partagés) : plus de 20 minutes sur un seul job. Répartis en 4 parties
-    # indépendantes, chacune avec SA base PostgreSQL et SON Redis (services du job), donc aucun partage entre parties.
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
+    # 701 tests avec un seul worker (base et comptes de test partagés) : plus de 20 minutes sur un seul job. Répartis en 6 parties
+    # indépendantes (à partir de 7, une partie est vide : Playwright ne coupe pas un fichier), chacune avec SA
+    # base PostgreSQL et SON Redis (services du job), donc aucun partage entre parties.
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/4', '2/4', '3/4', '4/4']
+        shard: ['1/6', '2/6', '3/6', '4/6', '5/6', '6/6']
     services:
       postgres:
         image: postgres:18-alpine
@@ -187,9 +298,9 @@ jobs:
 
   seo-perf:
     runs-on: ubuntu-latest
-    needs: [verification]
+    needs: changes
     timeout-minutes: 30
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.base.ref == 'main'
+    if: needs.changes.outputs.code != 'false' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.base.ref == 'main')
     services:
       postgres:
         image: postgres:18-alpine
