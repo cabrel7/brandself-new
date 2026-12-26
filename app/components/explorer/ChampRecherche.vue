@@ -55,11 +55,11 @@ const filtres = computed(() => [
     method="get"
     :action="ACTION"
     role="search"
-    class="flex w-full flex-col gap-2 rounded-(--rayon-carte) border p-2 lg:flex-row lg:items-center lg:gap-0 lg:rounded-full lg:p-1.5"
+    class="flex w-full flex-wrap items-center gap-2 rounded-(--rayon-carte) border p-2 lg:flex-nowrap lg:gap-0"
     :class="classes.formulaire"
   >
     <label :for="idChamp" class="sr-only">{{ TEXTES.libelle }}</label>
-    <div class="flex min-h-(--hauteur-controle) min-w-0 flex-1 items-center gap-3 px-3">
+    <div class="flex min-h-(--hauteur-controle) min-w-0 items-center gap-3 px-3 lg:flex-1" :class="avecLieux ? 'basis-full lg:basis-auto' : 'flex-1'">
       <UIcon name="i-ph-magnifying-glass" class="size-6 shrink-0" :class="classes.doux" aria-hidden="true" />
       <input
         :id="idChamp"
@@ -80,11 +80,11 @@ const filtres = computed(() => [
 
     <div
       v-if="avecLieux"
-      class="relative flex min-h-(--cible-tactile) items-center gap-2 border-t px-3 lg:border-t-0 lg:border-l"
+      class="relative flex min-h-(--hauteur-controle) min-w-0 flex-1 items-center gap-2 px-3 lg:flex-none lg:border-l"
       :class="classes.separation"
     >
       <label :for="idLieu" class="sr-only">{{ TEXTES.lieu }}</label>
-      <UIcon name="i-ph-map-pin" class="size-5 shrink-0 text-accent" aria-hidden="true" />
+      <UIcon name="i-ph-map-pin" class="size-5 shrink-0" :class="sombre ? 'text-accent-doux' : 'text-accent'" aria-hidden="true" />
       <select
         :id="idLieu"
         name="pays"
@@ -101,7 +101,7 @@ const filtres = computed(() => [
       <UIcon name="i-ph-caret-down" class="pointer-events-none absolute right-3 size-4" :class="classes.doux" aria-hidden="true" />
     </div>
 
-    <BsButton type="submit" class="w-full lg:w-auto lg:shrink-0 lg:rounded-full!">
+    <BsButton type="submit" class="shrink-0">
       {{ TEXTES.action }}
       <UIcon name="i-ph-arrow-right" class="size-5" aria-hidden="true" />
     </BsButton>

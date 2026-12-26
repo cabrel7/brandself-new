@@ -1,39 +1,49 @@
 <script setup lang="ts">
+import type { CarteVitrineDTO } from '#shared/dto/explorer'
 import { CHEMIN_CREER_VITRINE } from '~/utils/explorer-nav'
 
-// État vide soigné : grand titre explicite, icône dans un cercle teinté, phrase honnête, appel à créer sa vitrine (jamais de faux contenu).
+// Rien à montrer ici : une phrase honnête, une sortie utile pour quelqu'un qui CHERCHE (l'action principale), et de vraies vitrines à découvrir.
+// « Créer ma vitrine » n'est qu'un lien discret, pour les professionnels de passage.
 withDefaults(defineProps<{
   titre: string
   message: string
-  icone?: string
-  /** Lien secondaire facultatif (ex. parcourir les catégories). */
-  hrefSecondaire?: string
-  libelleSecondaire?: string
-  /** Affiche « Créer ma vitrine » (vrai par défaut). */
+  href: string
+  libelle: string
+  /** Vitrines existantes à montrer sous le message. */
+  vitrines?: readonly CarteVitrineDTO[]
+  titreVitrines?: string
   appel?: boolean
-}>(), { appel: true, icone: 'i-ph-binoculars', hrefSecondaire: undefined, libelleSecondaire: undefined })
+}>(), { vitrines: () => [], titreVitrines: 'En attendant, découvrez', appel: false })
 
-const TEXTES = { creer: 'Créer ma vitrine' } as const
+const TEXTES = { pro: 'Vous êtes professionnel ?', creer: 'Créer ma vitrine' } as const
 </script>
 
 <template>
-  <div class="flex flex-col items-start gap-4 rounded-(--rayon-carte) bg-surface px-6 py-10 md:px-12 md:py-14">
-    <span class="grid size-16 place-items-center rounded-full bg-accent-doux text-accent-texte" aria-hidden="true">
-      <UIcon :name="icone" class="size-8" />
-    </span>
-    <p class="m-0 max-w-2xl text-balance font-(family-name:--font-titre) text-[clamp(1.75rem,4vw,3rem)] leading-[1.08] font-medium tracking-[-0.02em]">
-      {{ titre }}
-    </p>
-    <p class="m-0 max-w-xl text-texte-secondaire">
-      {{ message }}
-    </p>
-    <div class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
-      <BsButton v-if="appel" :to="CHEMIN_CREER_VITRINE">
-        {{ TEXTES.creer }}
+  <div>
+    <div class="flex flex-col items-start gap-4 border-l-4 border-accent py-2 pl-6 md:pl-10">
+      <p class="m-0 max-w-2xl text-balance font-(family-name:--font-titre) text-[clamp(1.75rem,4vw,2.75rem)] leading-[1.1] font-medium tracking-[-0.02em]">
+        {{ titre }}
+      </p>
+      <p class="m-0 max-w-xl text-texte-secondaire">
+        {{ message }}
+      </p>
+      <BsButton :to="href" class="mt-2">
+        {{ libelle }}
       </BsButton>
-      <BsButton v-if="hrefSecondaire && libelleSecondaire" :to="hrefSecondaire" variant="contour">
-        {{ libelleSecondaire }}
-      </BsButton>
+      <p v-if="appel" class="m-0 text-(length:--fs-14) text-texte-secondaire">
+        {{ TEXTES.pro }}
+        <NuxtLink :to="CHEMIN_CREER_VITRINE" class="inline-flex min-h-(--cible-tactile) items-center font-semibold text-accent-texte underline underline-offset-4">
+          {{ TEXTES.creer }}
+        </NuxtLink>
+      </p>
     </div>
+    <section v-if="vitrines.length > 0" class="mt-14" aria-labelledby="titre-vitrines-existantes">
+      <h2 id="titre-vitrines-existantes" class="m-0 mb-6 text-(length:--fs-24) leading-tight font-medium text-encre">
+        {{ titreVitrines }}
+      </h2>
+      <ul class="m-0 grid list-none grid-cols-2 gap-x-4 gap-y-8 p-0 lg:grid-cols-4">
+        <ExplorerCarteVitrine v-for="vitrine in vitrines" :key="vitrine.username" :vitrine="vitrine" />
+      </ul>
+    </section>
   </div>
 </template>

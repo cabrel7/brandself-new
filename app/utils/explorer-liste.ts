@@ -2,6 +2,7 @@
 
 import type { ElementFilDTO, EnfantExplorerDTO, LieuExplorerDTO } from '#shared/dto/explorer'
 import { EXPLORER_CHEMIN, cheminCategorie, cheminLieu } from '#shared/explorer'
+import { localisationPays } from './explorer-seo'
 
 /** Pages voisines de la page courante proposées en liens. */
 const PAGES_VOISINES = 2
@@ -96,4 +97,22 @@ export function paysPourRecherche(lieux: readonly LieuExplorerDTO[]): EntreeLieu
 /** Adresse de la recherche, avec ses paramètres. */
 export function hrefRecherche(params: ParamsExplorer, page = 1): string {
   return hrefPageExplorer(`${EXPLORER_CHEMIN}/recherche`, params, page)
+}
+
+export interface LieuCherche {
+  /** « Abidjan », « Cameroun ». */
+  libelle: string
+  /** « à Abidjan », « au Cameroun » : la suite du titre d'une recherche. */
+  formule: string
+}
+
+/** Lieu d'une recherche filtrée. Une ville inconnue des lieux ouverts garde son slug lisible : un filtre actif n'est jamais passé sous silence. */
+export function lieuCherche(lieux: readonly LieuExplorerDTO[], pays: string | undefined, ville: string | undefined): LieuCherche | null {
+  if (ville !== undefined) {
+    const libelle = lieux.find((lieu) => lieu.ville === ville && (pays === undefined || lieu.pays.toLowerCase() === pays))?.libelle ?? ville.replaceAll('-', ' ')
+    return { libelle, formule: `à ${libelle}` }
+  }
+  if (pays === undefined) return null
+  const libelle = lieux.find((lieu) => lieu.ville === null && lieu.pays.toLowerCase() === pays)?.libelle ?? pays.toUpperCase()
+  return { libelle, formule: localisationPays(pays) ?? `: ${libelle}` }
 }
