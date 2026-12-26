@@ -23,6 +23,7 @@
     "e2e:local": "bash scripts/e2e-local/lancer.sh e2e",
     "test:integration:local": "bash scripts/e2e-local/lancer.sh integration",
     "test:migrations:local": "bash scripts/e2e-local/lancer.sh migrations",
+    "demo:local": "bash scripts/e2e-local/lancer.sh demo",
     "perf": "lhci autorun --config=lighthouserc.cjs",
     "perf:local": "pnpm build && pnpm perf",
     "worker": "node --env-file=.env node_modules/tsx/dist/cli.mjs worker/index.ts",

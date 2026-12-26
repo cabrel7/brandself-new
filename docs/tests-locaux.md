@@ -19,6 +19,15 @@ toujours, mais une variable présente seulement dans `.env.test` s'ajoute : en c
 
 Les options de Playwright et de Vitest se placent après les fichiers (`-g "titre"`, `-t "titre"`).
 
+## Voir Explorer rempli : `pnpm demo:local`
+
+Même lanceur, sans test : services privés, migrations, vitrines fictives (`server/db/seed-explorer-demo.ts`), `nuxt dev` et worker.
+Quand le message « Démonstration prête » s'affiche, ouvrir http://localhost:3000/explorer. La première visite de chaque autre
+page est lente (compilation à la demande). Ctrl+C arrête tout et efface la base et les images (dossier temporaire, jamais le dépôt) :
+rien n'est conservé d'un lancement à l'autre.
+
+Tant que la démonstration tourne, les autres commandes de cette page sont refusées (un seul lancement à la fois).
+
 ## Prérequis et réglages
 
 PostgreSQL 18 (`postgresql-18`), Redis (`redis-server`), un Chromium de Playwright, et les ports libres. Un seul lancement à la

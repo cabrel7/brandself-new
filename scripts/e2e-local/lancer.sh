@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lance des tests contre un PostgreSQL et un Redis PRIVÉS et jetables, créés au début et effacés à la fin.
+# Lance des tests, ou l'application avec des vitrines de démonstration, contre un PostgreSQL et un Redis PRIVÉS et jetables, créés au début et effacés à la fin.
 # Aucun `.env` n'est lu ni créé ; le PostgreSQL et le Redis du système ne sont pas utilisés. (`vitest.config.ts` charge `.env.test`
 # s'il existe, sans remplacer les valeurs posées ici.)
 #
@@ -7,6 +7,7 @@
 #   pnpm e2e:local e2e/<fichier>.spec.ts [autres fichiers ou options Playwright]
 #   pnpm test:integration:local [fichiers ou options Vitest]
 #   pnpm test:migrations:local [fichiers ou options Vitest]
+#   pnpm demo:local                 Explorer rempli de vitrines fictives sur http://localhost:3000/explorer, jusqu'à Ctrl+C
 #
 # Réglages : E2E_PORT_PG, E2E_PORT_REDIS, E2E_PG_BIN, E2E_CHROMIUM_PATH, E2E_RESULTATS_DIR, TESTS_WORKERS.
 set -euo pipefail
@@ -25,6 +26,8 @@ readonly BASE=brandself_test
 readonly DELAI_ARRET_S=20
 readonly DELAI_REDIS_S=10
 readonly LIGNES_JOURNAL=40
+readonly URL_DEMO="http://localhost:$PORT_APP/explorer"
+readonly DELAI_DEMO_S=300
 
 readonly CODE_USAGE=2 CODE_VERROU=3 CODE_PORT=4 CODE_OUTIL=5 CODE_RACINE=6 CODE_SERVICE=7
 
@@ -75,6 +78,9 @@ verifier_outils() {
   for outil in node flock ss setsid; do
     command -v "$outil" > /dev/null || arreter "$CODE_OUTIL" "$outil introuvable (paquets : nodejs, util-linux, iproute2)."
   done
+  if [ "$1" = demo ]; then
+    command -v curl > /dev/null || arreter "$CODE_OUTIL" 'curl introuvable. Installez-le : sudo apt install curl.'
+  fi
   trouver_postgres
 }
 
@@ -127,7 +133,7 @@ nettoyer() {
 interrompre() {
   local code="$1" i
   trap '' INT TERM HUP
-  info 'Interruption : arrêt des tests...'
+  info 'Interruption : arrêt en cours...'
   if [ -n "$ENFANT" ]; then
     # SIGINT au groupe : Playwright et Vitest ferment alors eux-mêmes serveur, navigateur et bases clonées.
     kill -INT -- "-$ENFANT" 2> /dev/null || true
@@ -203,13 +209,21 @@ composer_environnement() {
 }
 
 # Session séparée : le script reçoit seul Ctrl+C et décide de l'ordre d'arrêt.
-executer() {
-  local code=0
+lancer_enfant() {
   setsid env -i "${ENVIRONNEMENT[@]}" "$@" < /dev/null 9>&- &
   ENFANT=$!
+}
+
+attendre_enfant() {
+  local code=0
   wait "$ENFANT" || code=$?
   ENFANT=''
   return "$code"
+}
+
+executer() {
+  lancer_enfant "$@"
+  attendre_enfant
 }
 
 executer_en_silence() {
@@ -219,20 +233,27 @@ executer_en_silence() {
   executer "$@" > "$journal" 2>&1 || { tail -n "$LIGNES_JOURNAL" "$journal" >&2; arreter "$CODE_SERVICE" "$libelle : échec."; }
 }
 
-lancer_e2e() {
-  local resultats="${E2E_RESULTATS_DIR:-$DONNEES/resultats}" code=0
-  mkdir -p "$resultats"
-  resultats="$(cd "$resultats" && pwd)"
+# Application en développement (modes e2e et demo). Les médias vont dans le dossier temporaire, jamais dans ./storage du dépôt.
+composer_environnement_app() {
   composer_environnement ''
   ENVIRONNEMENT+=(
     NODE_ENV=development
     "MEDIAS_DIR=$DONNEES/medias"
-    "E2E_BASE_URL=http://localhost:$PORT_APP"
-    "E2E_CAPTURES_DIR=$resultats/captures"
-    "E2E_LOCAL_RESULTATS=$resultats"
     KPAY_API_KEY=kpay_test_ci
     KPAY_SECRET_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
     KPAY_WEBHOOK_SECRET=secret-webhook-de-test-ci
+  )
+}
+
+lancer_e2e() {
+  local resultats="${E2E_RESULTATS_DIR:-$DONNEES/resultats}" code=0
+  mkdir -p "$resultats"
+  resultats="$(cd "$resultats" && pwd)"
+  composer_environnement_app
+  ENVIRONNEMENT+=(
+    "E2E_BASE_URL=http://localhost:$PORT_APP"
+    "E2E_CAPTURES_DIR=$resultats/captures"
+    "E2E_LOCAL_RESULTATS=$resultats"
   )
   executer_en_silence 'Migrations' node node_modules/drizzle-kit/bin.cjs migrate
   executer_en_silence 'Vitrines de démonstration (seed)' node node_modules/tsx/dist/cli.mjs server/db/seed.ts
@@ -243,6 +264,47 @@ lancer_e2e() {
     tail -n "$LIGNES_JOURNAL" "$resultats/serveur.log" >&2
   fi
   return "$code"
+}
+
+echec_serveur_demo() {
+  tail -n "$LIGNES_JOURNAL" "$DONNEES/serveur.log" >&2 || true
+  arreter "$CODE_SERVICE" "$1 (dernières lignes du journal ci-dessus)."
+}
+
+# Prête quand la page répond 200 : le lien affiché s'ouvre donc sans attendre la compilation de cette page-là.
+attendre_demo() {
+  local limite=$((SECONDS + DELAI_DEMO_S))
+  while ((SECONDS < limite)); do
+    kill -0 "$ENFANT" 2> /dev/null || echec_serveur_demo "Le serveur de développement s'est arrêté pendant son démarrage"
+    # `-L` : en développement, /explorer redirige vers /explorer/ (dossier public/explorer).
+    # En arrière-plan puis `wait` : Ctrl+C agit tout de suite. La variable permet au nettoyage de retrouver ce processus.
+    E2E_LOCAL_DONNEES="$DONNEES" curl -fsSL -o /dev/null --max-time "$DELAI_DEMO_S" "$URL_DEMO" 2> /dev/null 9>&- &
+    if wait $!; then return; fi
+    sleep 1
+  done
+  echec_serveur_demo "$URL_DEMO ne répond pas après $DELAI_DEMO_S secondes"
+}
+
+lancer_demo() {
+  composer_environnement_app
+  executer_en_silence 'Migrations' node node_modules/drizzle-kit/bin.cjs migrate
+  executer_en_silence 'Vitrines de démonstration (seed Explorer)' node node_modules/tsx/dist/cli.mjs server/db/seed-explorer-demo.ts
+  info "$(grep -m1 'créé' "$DONNEES/preparation.log" || echo 'Seed terminé.')"
+  info 'Démarrage du serveur de développement (1 à 3 minutes)...'
+  # Mêmes commandes que playwright.local.config.ts : `--dotenv /dev/null` empêche `nuxt dev` de charger un `.env`.
+  lancer_enfant node_modules/.bin/concurrently -k -n app,worker \
+    'node_modules/.bin/nuxt dev --dotenv /dev/null' 'node node_modules/tsx/dist/cli.mjs worker/index.ts' > "$DONNEES/serveur.log" 2>&1
+  attendre_demo
+  # Ctrl+C est la fin normale de ce mode, pas un échec.
+  trap 'interrompre 0' INT
+  info '------------------------------------------------------------'
+  info "Démonstration prête : $URL_DEMO"
+  info 'La première visite de chaque autre page est lente (compilation à la demande) ; les suivantes sont rapides.'
+  info "Journal du serveur : $DONNEES/serveur.log"
+  info 'Ctrl+C pour tout arrêter et tout effacer.'
+  info '------------------------------------------------------------'
+  attendre_enfant || true
+  echec_serveur_demo "Le serveur de développement s'est arrêté"
 }
 
 # Les bases (modèle migré, clones par worker) sont préparées par tests/integration/global-setup.ts, comme en CI.
@@ -264,7 +326,7 @@ lancer_vitest() {
   executer node_modules/.bin/vitest run --project "$projet" "$@"
 }
 
-usage() { arreter "$CODE_USAGE" 'Usage : pnpm e2e:local e2e/<fichier>.spec.ts... | pnpm test:integration:local [fichiers] | pnpm test:migrations:local [fichiers]'; }
+usage() { arreter "$CODE_USAGE" 'Usage : pnpm e2e:local e2e/<fichier>.spec.ts... | pnpm test:integration:local [fichiers] | pnpm test:migrations:local [fichiers] | pnpm demo:local'; }
 
 main() {
   local mode="${1:-}"
@@ -272,16 +334,17 @@ main() {
   case "$mode" in
     e2e) [ $# -ge 1 ] || usage ;;
     integration | migrations) ;;
+    demo) [ $# -eq 0 ] || usage ;;
     *) usage ;;
   esac
 
   verifier_racine
-  verifier_outils
+  verifier_outils "$mode"
   exec 9> "${XDG_RUNTIME_DIR:-/tmp}/brandself-tests-locaux-$(id -u).lock"
   flock -n 9 || arreter "$CODE_VERROU" 'Un autre lancement local est en cours : attendez sa fin.'
   verifier_port "$PORT_PG" 'PostgreSQL privé, E2E_PORT_PG'
   verifier_port "$PORT_REDIS" 'Redis privé, E2E_PORT_REDIS'
-  [ "$mode" != e2e ] || verifier_port "$PORT_APP" 'serveur de développement, non configurable'
+  [[ "$mode" != e2e && "$mode" != demo ]] || verifier_port "$PORT_APP" 'serveur de développement, non configurable'
 
   trap nettoyer EXIT
   trap 'interrompre 130' INT
@@ -296,6 +359,7 @@ main() {
 
   case "$mode" in
     e2e) lancer_e2e "$@" ;;
+    demo) lancer_demo ;;
     integration) lancer_vitest integration "$@" ;;
     migrations) lancer_vitest serie "$@" ;;
   esac
