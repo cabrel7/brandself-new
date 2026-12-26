@@ -1,20 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { eq, like } from 'drizzle-orm'
+import { and, eq, inArray, like, notLike } from 'drizzle-orm'
 import { db } from '../../server/utils/db'
-import { medias, realisations, services, users, vitrines } from '../../shared/db/schema'
-import type { AccueilExplorerDTO, PageProfessionnelsExplorerDTO } from '../../shared/dto/explorer'
+import { explorerCategories, explorerVilles, medias, pays, realisations, services, users, vitrines } from '../../shared/db/schema'
+import type { AccueilExplorerDTO, PageListeDTO, PageProfessionnelsExplorerDTO, PageServicesExplorerDTO } from '../../shared/dto/explorer'
 import {
-  DOMAINE_EMAIL_DEMO, OPTION_PRODUCTION, PREFIXE_ID_DEMO, PREFIXE_USERNAME_DEMO, compterComptesReels, creerDemo, verifierBaseDeDeveloppement, verifierGardeFou, viderDemo,
+  DOMAINE_EMAIL_DEMO, OPTION_PRODUCTION, PREFIXE_ID_DEMO, PREFIXE_ID_VILLE_DEMO, PREFIXE_USERNAME_DEMO, compterComptesReels, creerDemo, verifierBaseDeDeveloppement, verifierGardeFou, viderDemo,
 } from '../../server/db/seed-explorer-demo'
-import { PROFESSIONNELS_DEMO } from '../../server/db/seed-explorer-demo-donnees'
+import { PAYS_A_OUVRIR_DEMO, PROFESSIONNELS_DEMO, VILLES_DEMO } from '../../server/db/seed-explorer-demo-donnees'
 import { createUser } from './support/fabriques'
 import { appelerExplorer, creerVitrineExplorable, viderCompteurs } from './explorer-api-support'
 import { fichiersSous, mediasDir } from './support/disque'
 
+const NB_VITRINES = PROFESSIONNELS_DEMO.length
+/** Le seed encode plusieurs centaines d'images (3 variantes chacune). */
+const DELAI_SEED_MS = 300_000
+const DOMAINES = 13
+const VITRINES_PAR_DOMAINE_MIN = 2
 const NB_SERVICES = PROFESSIONNELS_DEMO.reduce((n, p) => n + p.services.length, 0)
 const NB_REALISATIONS = PROFESSIONNELS_DEMO.reduce((n, p) => n + p.realisations.length, 0)
 // photo + image de chaque service + image de chaque réalisation
-const NB_MEDIAS = PROFESSIONNELS_DEMO.length + NB_SERVICES + NB_REALISATIONS
+const NB_MEDIAS = NB_VITRINES + NB_SERVICES + NB_REALISATIONS
 
 async function lignesDemo() {
   const [u, v, s, r, m] = await Promise.all([
@@ -30,20 +35,22 @@ async function lignesDemo() {
 beforeEach(async () => {
   await viderDemo()
   await viderCompteurs()
-})
+}, DELAI_SEED_MS)
 afterEach(async () => {
   await viderDemo()
-})
+}, DELAI_SEED_MS)
 
+// Une création complète encode ~340 images (≈ 40 s sur un poste lent) : deux créations seulement, une pour ce qui est créé, une pour le vidage.
 describe('seed de démonstration d’Explorer', () => {
-  it('should create the fictitious vitrines, all visible in Explorer, and fill the hub', async () => {
+  it('should create visible vitrines that fill the hub, the 13 domains and the 7 countries, and create nothing more on a second run', async () => {
     const cree = await creerDemo()
-    expect(cree).toEqual({ utilisateurs: 15, vitrines: 15, services: NB_SERVICES, realisations: NB_REALISATIONS, medias: NB_MEDIAS })
+    expect(cree).toEqual({ utilisateurs: NB_VITRINES, vitrines: NB_VITRINES, services: NB_SERVICES, realisations: NB_REALISATIONS, medias: NB_MEDIAS })
     expect(await lignesDemo()).toEqual(cree)
     await viderCompteurs()
 
     const pros = (await appelerExplorer('professionnels')).corps as PageProfessionnelsExplorerDTO
-    expect(pros.total).toBe(15)
+    expect(NB_VITRINES).toBeGreaterThanOrEqual(44)
+    expect(pros.total).toBe(NB_VITRINES)
     expect(pros.vitrines.every((f) => f.photo.url.startsWith('/medias/') && f.services.length >= 1)).toBe(true)
     const accueil = (await appelerExplorer('accueil')).corps as AccueilExplorerDTO
     expect(accueil.besoins).toHaveLength(9)
@@ -55,31 +62,74 @@ describe('seed de démonstration d’Explorer', () => {
 
     const [une] = await db.select({ email: vitrines.emailContact, tel: vitrines.telephone, wa: vitrines.whatsapp }).from(vitrines).where(eq(vitrines.username, 'demo-yannick'))
     expect(une).toEqual({ email: null, tel: null, wa: null })
-  })
 
-  it('should be idempotent: a second run creates nothing and duplicates nothing', async () => {
-    const premiere = await creerDemo()
+    // Domaines, pays et villes.
+    expect(accueil.domaines).toHaveLength(DOMAINES)
+    expect(accueil.domaines.filter((d) => d.nombre < VITRINES_PAR_DOMAINE_MIN)).toEqual([])
+    const parPays = accueil.lieux.filter((l) => l.ville === null && l.nombre > 0).map((l) => l.pays)
+    expect(parPays.sort()).toEqual(['BJ', 'CG', 'CI', 'CM', 'FR', 'GA', 'SN'])
+    const france = (await appelerExplorer('lieux-pays', { pays: 'fr' })).corps as PageListeDTO
+    expect(france.enfants.filter((e) => e.nombre > 0).map((e) => e.slug)).toEqual(expect.arrayContaining(['paris', 'lyon']))
+
+    // Rattachement complet : toutes ont leur ville ; seuls les métiers absents de la taxonomie (déclarés `null`) restent sans catégorie.
+    const lignes = await db.select({ metier: explorerCategories.slug, ville: explorerVilles.slug }).from(vitrines)
+      .leftJoin(explorerCategories, eq(explorerCategories.id, vitrines.explorerMetierId)).leftJoin(explorerVilles, eq(explorerVilles.id, vitrines.explorerVilleId))
+      .where(like(vitrines.username, `${PREFIXE_USERNAME_DEMO}%`))
+    expect(lignes.filter((l) => l.ville === null)).toEqual([])
+    expect(lignes.filter((l) => l.metier === null)).toHaveLength(PROFESSIONNELS_DEMO.filter((p) => p.metierSlug === null).length)
+
+    const prix = await db.selectDistinct({ pays: vitrines.pays, devise: services.prixDevise }).from(services).innerJoin(vitrines, eq(vitrines.id, services.vitrineId))
+      .where(and(like(services.id, `${PREFIXE_ID_DEMO}%`), eq(services.tarif, 'payant')))
+    expect(prix.every((p) => p.devise === (p.pays === 'FR' ? 'EUR' : 'XAF'))).toBe(true)
+    // Un prix en euros est stocké en centimes (unité mineure), un prix en francs tel quel.
+    const parisien = PROFESSIONNELS_DEMO.find((p) => p.pays === 'FR')!
+    const service = parisien.services.find((s) => s.prix !== null && s.prix > 0)!
+    const [enBase] = await db.select({ montant: services.prixMontant }).from(services).where(eq(services.id, `${PREFIXE_ID_DEMO}service-${parisien.id}-${service.cle}`))
+    expect(enBase?.montant).toBe(service.prix! * 100)
+
+    const page = (await appelerExplorer('services')).corps as PageServicesExplorerDTO
+    expect(page.total).toBe(NB_SERVICES)
+    expect(page.services.every((s) => s.image !== null)).toBe(true)
+    expect(page.tranches.every((t) => t.nombre > 0)).toBe(true)
+
+    // Rejeu : rien de créé, rien en double.
     const secondeFois = await creerDemo()
     expect(secondeFois).toEqual({ utilisateurs: 0, vitrines: 0, services: 0, realisations: 0, medias: 0 })
-    expect(await lignesDemo()).toEqual(premiere)
-  })
+    expect(await lignesDemo()).toEqual(cree)
+  }, DELAI_SEED_MS)
 
-  it('should empty exactly what it created (rows and files) and leave every other row alone', async () => {
+  const paysOuverts = async () => (await db.select({ code: pays.code }).from(pays).where(and(inArray(pays.code, [...PAYS_A_OUVRIR_DEMO]), eq(pays.explorerOuvert, true)))).length
+  const villesDemo = async () => (await db.select({ id: explorerVilles.id }).from(explorerVilles).where(like(explorerVilles.id, `${PREFIXE_ID_VILLE_DEMO}%`))).map((v) => v.id)
+  const villesReference = () => db.$count(explorerVilles, notLike(explorerVilles.id, `${PREFIXE_ID_VILLE_DEMO}%`))
+
+  it('should empty exactly what it created (rows, files, cities) and leave every other row alone, even a city that a remaining vitrine uses', async () => {
     const intrus = await creerVitrineExplorable({ username: 'demo-vrai-compte' })
     // Même préfixe d'identifiant, mais pas l'adresse réservée : jamais supprimé.
     const faux = await createUser({ id: `${PREFIXE_ID_DEMO}intrus`, email: 'intrus@example.test' })
+    const reference = await villesReference()
+    expect(await paysOuverts()).toBe(0)
+    expect(await villesDemo()).toEqual([])
     await creerDemo()
+    expect(await paysOuverts()).toBe(PAYS_A_OUVRIR_DEMO.length)
+    expect(await villesDemo()).toHaveLength(VILLES_DEMO.length)
+    // Une vraie vitrine s'installe dans une ville ajoutée par le seed : le vidage ne lui retire pas sa ville.
+    const paris = `${PREFIXE_ID_VILLE_DEMO}fr-paris`
+    const parisienne = await creerVitrineExplorable({ username: 'vraie-parisienne', pays: 'FR', ville: 'Paris', villeId: paris })
     expect(await fichiersSous(mediasDir())).toSatisfy((f: string[]) => f.some((chemin) => chemin.includes(`${PREFIXE_ID_DEMO}yannick`)))
 
     const supprime = await viderDemo()
-    expect(supprime).toEqual({ utilisateurs: 15, vitrines: 15, services: NB_SERVICES, realisations: NB_REALISATIONS, medias: NB_MEDIAS })
+    expect(supprime).toEqual({ utilisateurs: NB_VITRINES, vitrines: NB_VITRINES, services: NB_SERVICES, realisations: NB_REALISATIONS, medias: NB_MEDIAS })
     // Restent : le faux compte (même préfixe d'identifiant) et la vitrine d'un vrai compte nommée « demo-… ».
     expect(await lignesDemo()).toEqual({ utilisateurs: 1, vitrines: 1, services: 0, realisations: 0, medias: 0 })
     expect((await fichiersSous(mediasDir())).filter((chemin) => chemin.includes(`${PREFIXE_ID_DEMO}yannick`))).toEqual([])
     expect(await db.$count(vitrines, eq(vitrines.id, intrus.id))).toBe(1)
     expect(await db.$count(users, eq(users.id, faux.id))).toBe(1)
+    expect(await villesDemo()).toEqual([paris])
+    await db.delete(users).where(eq(users.id, parisienne.userId))
     expect(await viderDemo()).toEqual({ utilisateurs: 0, vitrines: 0, services: 0, realisations: 0, medias: 0 })
-  })
+    expect(await villesDemo()).toEqual([])
+    expect(await villesReference()).toBe(reference)
+  }, DELAI_SEED_MS)
 })
 
 describe('garde-fou du seed de démonstration', () => {

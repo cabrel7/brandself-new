@@ -3,22 +3,28 @@
 //   pnpm db:seed:explorer:vider    supprime exactement ce que le seed a créé (comptes `seed-demo-…`, e-mails `…@demo.jesuis.invalid`) et rien d'autre
 // Garde-fous : refus si NODE_ENV=production, si la base n'est pas locale (hôte), ou si elle contient un compte à adresse réelle
 // (une base de production derrière un tunnel ou sans NODE_ENV), sauf `--je-sais-ce-que-je-fais-en-production`.
+// La France (FR) : la migration 0039 ne l'ouvre pas et n'a aucune ville française. Le seed ouvre donc le pays s'il est fermé (décision du
+// propriétaire, déjà appliquée en production) et ajoute des villes de démonstration (`seed-demo-ville-…`), retirées au vidage ; le pays reste ouvert.
 // Les images passent par le service médias (sharp : WebP, 3 variantes, EXIF retiré), comme toute image de l'application.
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { and, eq, inArray, like, sql } from 'drizzle-orm'
+import { and, eq, inArray, like, notExists, sql } from 'drizzle-orm'
+import { DEVISE_DECIMALES } from '../../shared/devises'
 import { env } from '../../shared/env'
 import { db } from '../utils/db'
+import { redis } from '../utils/redis'
 import { deleteAllUserMediaFiles, uploadMedia } from '../services/medias'
 import { invaliderCompteursExplorer } from '../services/explorer/compteurs'
-import { explorerCategories, explorerVilles, medias, realisations, services, users, vitrines } from '../../shared/db/schema'
-import { FUSEAUX_DEMO, PROFESSIONNELS_DEMO } from './seed-explorer-demo-donnees'
-import type { ProfessionnelDemo } from './seed-explorer-demo-donnees'
+import { explorerCategories, explorerVilles, medias, pays, realisations, services, users, vitrines } from '../../shared/db/schema'
+import { DEVISES_DEMO, FUSEAUX_DEMO, PAYS_A_OUVRIR_DEMO, PROFESSIONNELS_DEMO, VILLES_DEMO } from './seed-explorer-demo-donnees'
+import type { DeviseDemo, ProfessionnelDemo } from './seed-explorer-demo-donnees'
 
 export const OPTION_PRODUCTION = '--je-sais-ce-que-je-fais-en-production'
 export const OPTION_VIDER = '--vider'
 /** Préfixe des identifiants de compte, de vitrine, de service et de réalisation créés ici. */
 export const PREFIXE_ID_DEMO = 'seed-demo-'
+/** Préfixe des villes ajoutées ici (pays sans ville de référence). */
+export const PREFIXE_ID_VILLE_DEMO = `${PREFIXE_ID_DEMO}ville-`
 /** Préfixe des noms de vitrine. */
 export const PREFIXE_USERNAME_DEMO = 'demo-'
 /** Domaine réservé (RFC 2606) : aucune adresse de démonstration n'est joignable. */
@@ -32,9 +38,12 @@ const HOTES_LOCAUX: readonly string[] = ['localhost', '127.0.0.1', '::1']
 const SUFFIXES_EMAIL_FICTIFS: readonly string[] = ['.test', '.invalid', '.example', '.localhost']
 const DOSSIER_IMAGES = fileURLToPath(new URL('./seed-images/', import.meta.url))
 const PALETTES = ['terracotta', 'sauge', 'indigo', 'ocre', 'bordeaux'] as const
-const DEVISE_DEMO = 'XAF'
 const MODE_PAIEMENT_DEMO = 'sur_place'
 const DUREE_SERVICE_MIN = 60
+/** Professionnels créés en même temps : l'encodage des images (3 variantes chacune) domine la durée du seed. */
+const LOT_CREATION = 5
+/** Clé Redis du compteur d'envoi d'images d'un compte (`uploadMedia` → `enforceLimit`). */
+const CLE_LIMITE_ENVOI = 'limite:media-upload:'
 const MS_PAR_JOUR = 86_400_000
 const MS_PAR_HEURE = 3_600_000
 /** La vitrine est publiée depuis ce nombre de jours ; la i-ème est ouverte à Explorer depuis i jours (nouveautés étalées). */
@@ -99,6 +108,34 @@ async function assurerMedia(userId: string, existantId: string | null | undefine
   return { id: (await uploadMedia(userId, await lireImage(image))).id, cree: true }
 }
 
+/** Ouvre à Explorer les pays de la démonstration qui ne le sont pas, et ajoute leurs villes si le référentiel ne les a pas. Rejouable. */
+async function assurerLieux(): Promise<void> {
+  await db.update(pays).set({ explorerOuvert: true, modifieLe: new Date() }).where(and(inArray(pays.code, [...PAYS_A_OUVRIR_DEMO]), eq(pays.explorerOuvert, false)))
+  await db.insert(explorerVilles)
+    .values(VILLES_DEMO.map((v) => ({ id: `${PREFIXE_ID_VILLE_DEMO}${v.pays.toLowerCase()}-${v.slug}`, paysCode: v.pays, slug: v.slug, libelle: v.libelle })))
+    .onConflictDoNothing()
+}
+
+/** Retire les villes ajoutées par le seed, sauf celles qu'une vitrine restante utilise (une vraie vitrine garde son rattachement). */
+async function retirerLieux(): Promise<void> {
+  await db.delete(explorerVilles).where(and(
+    like(explorerVilles.id, `${PREFIXE_ID_VILLE_DEMO}%`),
+    notExists(db.select({ id: vitrines.id }).from(vitrines).where(eq(vitrines.explorerVilleId, explorerVilles.id))),
+  ))
+}
+
+/**
+ * Oublie les compteurs d'envoi d'images des SEULS comptes de démonstration supprimés (MEDIA_UPLOAD_LIMIT, par compte et par heure) : sans
+ * cela, vider puis recréer plusieurs fois dans l'heure finirait en refus. Une panne de Redis est journalisée : les compteurs expirent seuls.
+ */
+async function oublierEnvois(userIds: readonly string[]): Promise<void> {
+  try {
+    await redis.del(...userIds.map((id) => `${CLE_LIMITE_ENVOI}${id}`))
+  } catch (erreur) {
+    console.error({ seed: 'compteurs d’envoi non oubliés', nom: erreur instanceof Error ? erreur.name : typeof erreur })
+  }
+}
+
 async function rattachement(pro: ProfessionnelDemo): Promise<{ explorerMetierId: string | null, explorerVilleId: string | null }> {
   const [metier] = pro.metierSlug === null
     ? []
@@ -113,9 +150,10 @@ async function creerProfessionnel(pro: ProfessionnelDemo, rang: number, maintena
   const vitrineId = `${PREFIXE_ID_DEMO}vitrine-${pro.id}`
   const ouvertLe = new Date(maintenant.getTime() - (rang + 1) * MS_PAR_JOUR)
   const fuseau = FUSEAUX_DEMO[pro.pays]
+  const devise = DEVISES_DEMO[pro.pays]
 
   const insere = await db.insert(users).values({
-    id: userId, name: `${pro.prenom} ${pro.nom}`, email: emailDe(pro.id), emailVerified: true, nom: pro.nom, locale: 'fr', devise: DEVISE_DEMO, fuseau,
+    id: userId, name: `${pro.prenom} ${pro.nom}`, email: emailDe(pro.id), emailVerified: true, nom: pro.nom, locale: 'fr', devise, fuseau,
   }).onConflictDoNothing().returning({ id: users.id })
   compte.utilisateurs += insere.length
 
@@ -149,11 +187,13 @@ async function creerProfessionnel(pro: ProfessionnelDemo, rang: number, maintena
     const [avant] = await db.select({ imageMediaId: services.imageMediaId }).from(services).where(eq(services.id, id)).limit(1)
     const image = await assurerMedia(userId, avant?.imageMediaId, s.image)
     if (image.cree) compte.medias += 1
-    const payant = s.prix !== null
+    const payant = s.prix !== null && s.prix > 0
+    const surDevis = s.prix === null
     const contenu = {
       vitrineId, slug: s.cle, titre: s.titre, description: s.description, imageMediaId: image.id,
-      type: payant ? 'rdv' : 'devis', dureeMin: payant ? DUREE_SERVICE_MIN : null,
-      tarif: payant ? 'payant' : 'devis', prixMontant: s.prix, prixDevise: payant ? DEVISE_DEMO : null, paiementMode: payant ? MODE_PAIEMENT_DEMO : null,
+      type: surDevis ? 'devis' : 'rdv', dureeMin: surDevis ? null : s.duree ?? DUREE_SERVICE_MIN,
+      tarif: surDevis ? 'devis' : payant ? 'payant' : 'gratuit',
+      prixMontant: payant ? prixMineur(s.prix, devise) : null, prixDevise: payant ? devise : null, paiementMode: payant ? MODE_PAIEMENT_DEMO : null,
       ordre: i, actif: true,
     }
     // Étalement des dates de création : le carrousel « récents » mêle les professionnels au lieu de suivre leur ordre d'insertion.
@@ -177,6 +217,11 @@ async function creerProfessionnel(pro: ProfessionnelDemo, rang: number, maintena
   return compte
 }
 
+/** Prix saisi dans l'unité courante (francs, euros) vers l'unité mineure de la base (francs, centimes). */
+function prixMineur(prix: number | null, devise: DeviseDemo): number | null {
+  return prix === null ? null : prix * 10 ** DEVISE_DECIMALES[devise]
+}
+
 function additionner(a: Compte, b: Compte): Compte {
   return {
     utilisateurs: a.utilisateurs + b.utilisateurs, vitrines: a.vitrines + b.vitrines, services: a.services + b.services,
@@ -187,7 +232,12 @@ function additionner(a: Compte, b: Compte): Compte {
 /** Crée (ou complète) les vitrines de démonstration. Rejouable : une seconde exécution ne crée rien. Renvoie ce qui a été CRÉÉ. */
 export async function creerDemo(maintenant: Date = new Date()): Promise<Compte> {
   let total = { ...AUCUN }
-  for (const [rang, pro] of PROFESSIONNELS_DEMO.entries()) total = additionner(total, await creerProfessionnel(pro, rang, maintenant))
+  await assurerLieux()
+  for (let debut = 0; debut < PROFESSIONNELS_DEMO.length; debut += LOT_CREATION) {
+    const lot = PROFESSIONNELS_DEMO.slice(debut, debut + LOT_CREATION)
+    const comptes = await Promise.all(lot.map((pro, i) => creerProfessionnel(pro, debut + i, maintenant)))
+    total = comptes.reduce(additionner, total)
+  }
   await invaliderCompteursExplorer()
   return total
 }
@@ -203,7 +253,10 @@ function sqlCompteDemo() {
  */
 export async function viderDemo(): Promise<Compte> {
   const comptes = await db.select({ id: users.id }).from(users).where(sqlCompteDemo())
-  if (comptes.length === 0) return { ...AUCUN }
+  if (comptes.length === 0) {
+    await retirerLieux()
+    return { ...AUCUN }
+  }
   const userIds = comptes.map((c) => c.id)
   const vitrineIds = (await db.select({ id: vitrines.id }).from(vitrines).where(inArray(vitrines.userId, userIds))).map((v) => v.id)
   const [nbServices, nbRealisations, nbMedias] = await Promise.all([
@@ -213,6 +266,8 @@ export async function viderDemo(): Promise<Compte> {
   ])
   const supprimes = await db.delete(users).where(and(sqlCompteDemo(), inArray(users.id, userIds))).returning({ id: users.id })
   for (const { id } of supprimes) await deleteAllUserMediaFiles(id)
+  await oublierEnvois(userIds)
+  await retirerLieux()
   await invaliderCompteursExplorer()
   return { utilisateurs: supprimes.length, vitrines: vitrineIds.length, services: nbServices, realisations: nbRealisations, medias: nbMedias }
 }
