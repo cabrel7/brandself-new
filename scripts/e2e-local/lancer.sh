@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lance des tests, ou l'application avec des vitrines de démonstration, contre un PostgreSQL et un Redis PRIVÉS et jetables, créés au début et effacés à la fin.
-# Aucun `.env` n'est lu ni créé ; le PostgreSQL et le Redis du système ne sont pas utilisés. (`vitest.config.ts` charge `.env.test`
-# s'il existe, sans remplacer les valeurs posées ici.)
+# Aucun `.env` n'est nécessaire ni créé ; le PostgreSQL et le Redis du système ne sont pas utilisés. `drizzle-kit` (migrations) charge `.env` et
+# `vitest.config.ts` charge `.env.test` s'ils existent, sans remplacer les valeurs posées ici (DATABASE_URL compris).
 #
 # Usage (voir docs/tests-locaux.md) :
 #   pnpm e2e:local e2e/<fichier>.spec.ts [autres fichiers ou options Playwright]

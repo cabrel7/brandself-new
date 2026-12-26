@@ -3,7 +3,8 @@
 Pour trouver un échec sur le poste, avant d'envoyer la branche à la CI. Le lanceur (`scripts/e2e-local/lancer.sh`) crée un
 PostgreSQL 18 et un Redis **privés**, lance les tests, puis arrête et efface tout, même après un échec ou un Ctrl+C.
 
-Aucun `.env` n'est nécessaire, lu ni créé. Le PostgreSQL (5432) et le Redis (6379) du système ne sont pas utilisés. Les
+Aucun `.env` n'est nécessaire ni créé. S'il en existe un, `drizzle-kit` (migrations) le charge par `dotenv`, sans danger : une
+variable déjà posée par le lanceur, `DATABASE_URL` comprise, n'est jamais remplacée. Le PostgreSQL (5432) et le Redis (6379) du système ne sont pas utilisés. Les
 variables exportées dans le terminal (clés d'e-mail, de paiement, d'IA) ne sont pas transmises aux tests.
 
 Exception : `vitest.config.ts` charge `.env.test` s'il existe. Les valeurs du lanceur (base, Redis, secrets factices) gagnent

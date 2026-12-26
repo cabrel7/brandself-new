@@ -123,7 +123,7 @@ describe('Explorer : page existante sans vitrine', () => {
   })
 })
 
-// Migration 0041. explorer-api-support referme la France autour de chaque test : elle est rouverte ici (l'ouverture par la migration est
+// Migration 0041. La France fait partie des pays ouverts rétablis par explorer-api-support autour de chaque test (son ouverture par la migration est
 // prouvée par migration-0041-explorer-france.test.ts) ; les villes, elles, viennent de la migration.
 describe('Explorer : la France et ses villes', () => {
   const VILLES_FR = [
