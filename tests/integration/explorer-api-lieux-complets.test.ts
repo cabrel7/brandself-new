@@ -28,12 +28,12 @@ describe('Explorer accueil : listes complètes', () => {
     const lieux = (await accueil()).lieux.filter((l) => l.ville === null)
     expect(lieux.map((l) => l.pays).sort()).toEqual(ouverts.map((p) => p.code).sort())
     expect(lieux).toContainEqual({ pays: 'SN', ville: null, slug: 'sn', libelle: 'Sénégal', nombre: 0 })
-    expect(lieux.map((l) => l.pays)).not.toContain('FR')
+    expect(lieux.map((l) => l.pays)).not.toContain('BF')
   })
 
   it('should list a country as soon as it opens, and drop it with its cities when it closes', async () => {
-    await rouvrirPays('FR')
-    expect((await accueil()).lieux).toContainEqual({ pays: 'FR', ville: null, slug: 'fr', libelle: 'France', nombre: 0 })
+    await rouvrirPays('BF')
+    expect((await accueil()).lieux).toContainEqual({ pays: 'BF', ville: null, slug: 'bf', libelle: 'Burkina Faso', nombre: 0 })
     await fermerPays('SN')
     expect((await accueil()).lieux.filter((l) => l.pays === 'SN')).toEqual([])
   })
@@ -110,7 +110,7 @@ describe('Explorer : page existante sans vitrine', () => {
     expect(await appelerExplorer('categories', { slug: 'nexiste-pas' })).toMatchObject({ status: 404, code: 'CATEGORIE_INTROUVABLE' })
     expect(await appelerExplorer('categories', { slug: 'droit-justice' }, { page: '2' })).toMatchObject({ status: 404, code: 'CATEGORIE_INTROUVABLE' })
     expect(await appelerExplorer('lieux-pays', { pays: 'zz' })).toMatchObject({ status: 404, code: 'LIEU_INTROUVABLE' })
-    expect(await appelerExplorer('lieux-pays', { pays: 'fr' })).toMatchObject({ status: 404, code: 'LIEU_INTROUVABLE' })
+    expect(await appelerExplorer('lieux-pays', { pays: 'bf' })).toMatchObject({ status: 404, code: 'LIEU_INTROUVABLE' })
     expect(await appelerExplorer('lieux-pays', { pays: 'ga' }, { page: '2' })).toMatchObject({ status: 404, code: 'LIEU_INTROUVABLE' })
     expect(await appelerExplorer('lieux-ville', { pays: 'cm', ville: 'nulle-part' })).toMatchObject({ status: 404, code: 'LIEU_INTROUVABLE' })
     expect(await appelerExplorer('lieux-ville', { pays: 'ga', ville: 'douala' })).toMatchObject({ status: 404, code: 'LIEU_INTROUVABLE' })
@@ -120,6 +120,33 @@ describe('Explorer : page existante sans vitrine', () => {
     } finally {
       await basculerVille('ville-cm-bafoussam', true)
     }
+  })
+})
+
+// Migration 0041. explorer-api-support referme la France autour de chaque test : elle est rouverte ici (l'ouverture par la migration est
+// prouvée par migration-0041-explorer-france.test.ts) ; les villes, elles, viennent de la migration.
+describe('Explorer : la France et ses villes', () => {
+  const VILLES_FR = [
+    'bordeaux', 'fresnes', 'grenoble', 'lille', 'livry-gargan', 'lyon', 'marseille', 'montpellier', 'nantes', 'nice', 'paris', 'rennes', 'strasbourg', 'toulouse',
+  ]
+  beforeEach(() => rouvrirPays('FR'))
+
+  it('should answer 200 with every French city, even without vitrine, on the country page and on the home page', async () => {
+    const reponse = await appelerExplorer('lieux-pays', { pays: 'fr' })
+    expect(reponse.status).toBe(200)
+    expect(reponse.corps).toMatchObject({ titre: 'France', ...PAGE_VIDE })
+    expect((reponse.corps as PageListeDTO).enfants.map((e) => e.slug)).toEqual(VILLES_FR)
+    expect((await accueil()).lieux.filter((l) => l.pays === 'FR' && l.ville !== null).map((l) => l.slug)).toEqual(VILLES_FR)
+  })
+
+  it('should answer 200 for each French city, and list the vitrine attached to it', async () => {
+    for (const ville of VILLES_FR) expect((await appelerExplorer('lieux-ville', { pays: 'fr', ville })).status, ville).toBe(200)
+    await creerVitrineExplorable({ username: 'pro-livry', pays: 'FR', ville: 'Livry-Gargan', villeId: 'ville-fr-livry-gargan' })
+    await viderCompteurs()
+    const page = (await appelerExplorer('lieux-ville', { pays: 'fr', ville: 'livry-gargan' })).corps as PageListeDTO
+    expect(page).toMatchObject({ titre: 'Livry-Gargan', fil: [{ slug: 'fr', libelle: 'France' }], total: 1 })
+    expect(page.vitrines.map((v) => v.username)).toEqual(['pro-livry'])
+    expect(((await appelerExplorer('lieux-pays', { pays: 'fr' })).corps as PageListeDTO).enfants[0]).toEqual({ slug: 'livry-gargan', libelle: 'Livry-Gargan', nombre: 1 })
   })
 })
 

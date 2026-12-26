@@ -3,10 +3,13 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import path from 'node:path'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
-import { FUSEAUX_DEMO, PROFESSIONNELS_DEMO, VILLES_DEMO } from '../../server/db/seed-explorer-demo-donnees'
+import { FUSEAUX_DEMO, PROFESSIONNELS_DEMO } from '../../server/db/seed-explorer-demo-donnees'
 import { EXPLORER_SLUG_FORMAT } from '../../shared/explorer'
 
 const DOSSIER = path.resolve(import.meta.dirname, '../../server/db/seed-images')
+const DOSSIER_MIGRATIONS = path.resolve(import.meta.dirname, '../../server/db/migrations')
+/** `('ville-fr-paris','FR','paris','Paris')` : les villes du référentiel, telles que les migrations les insèrent. */
+const LIGNE_VILLE = /^\s*\('ville-[a-z]{2}-[^']+','([A-Z]{2})','([^']+)','([^']+)'\)/gm
 const IMAGE_MAX_OCTETS = 120 * 1024
 const DOSSIER_MAX_OCTETS = 9.5 * 1024 * 1024
 const MIN_PAR_LISTE = 3
@@ -57,9 +60,10 @@ describe('vitrines de démonstration : volumes et variété', () => {
     expect(services.every((s) => s.prix === null || Number.isInteger(s.prix))).toBe(true)
   })
 
-  it('should only declare extra cities for a country, once each', () => {
-    expect(doublons(VILLES_DEMO.map((v) => `${v.pays}/${v.slug}`))).toEqual([])
-    expect(VILLES_DEMO.map((v) => v.pays).every((p) => p === 'FR')).toBe(true)
+  it('should only use cities inserted by the migrations, under their exact name', () => {
+    const migrations = readdirSync(DOSSIER_MIGRATIONS).filter((f) => f.endsWith('.sql')).map((f) => readFileSync(path.join(DOSSIER_MIGRATIONS, f), 'utf8')).join('\n')
+    const referentiel = new Set([...migrations.matchAll(LIGNE_VILLE)].map(([, pays, slug, libelle]) => `${pays}/${slug}/${libelle}`))
+    expect(PROFESSIONNELS_DEMO.map((p) => `${p.pays}/${p.villeSlug}/${p.ville}`).filter((v) => !referentiel.has(v))).toEqual([])
   })
 })
 

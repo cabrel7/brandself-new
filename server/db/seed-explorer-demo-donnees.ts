@@ -36,6 +36,7 @@ export interface ProfessionnelDemo {
   /** Slug d'un métier (niveau 3) de la taxonomie ; null quand elle n'a pas encore ce métier. */
   metierSlug: string | null
   ville: string
+  /** Slug d'une ville du référentiel (migrations 0039 et 0041) : le seed n'en crée aucune. */
   villeSlug: string
   pays: PaysDemo
   /** Fichier de server/db/seed-images, sans extension. */
@@ -43,12 +44,6 @@ export interface ProfessionnelDemo {
   accroche: string
   services: readonly ServiceDemo[]
   realisations: readonly RealisationDemo[]
-}
-
-export interface VilleDemo {
-  pays: PaysDemo
-  slug: string
-  libelle: string
 }
 
 export const FUSEAUX_DEMO: Record<PaysDemo, string> = {
@@ -62,21 +57,6 @@ export const FUSEAUX_DEMO: Record<PaysDemo, string> = {
 }
 
 export const DEVISES_DEMO: Record<PaysDemo, DeviseDemo> = { CM: 'XAF', CI: 'XAF', SN: 'XAF', GA: 'XAF', CG: 'XAF', BJ: 'XAF', FR: 'EUR' }
-
-/** Pays que la migration 0039 n'ouvre pas à Explorer et que la démonstration utilise. */
-export const PAYS_A_OUVRIR_DEMO: readonly PaysDemo[] = ['FR']
-
-/** Villes absentes du référentiel de la migration 0039 (aucune ville française n'y figure). */
-export const VILLES_DEMO: readonly VilleDemo[] = [
-  { pays: 'FR', slug: 'paris', libelle: 'Paris' },
-  { pays: 'FR', slug: 'lyon', libelle: 'Lyon' },
-  { pays: 'FR', slug: 'marseille', libelle: 'Marseille' },
-  { pays: 'FR', slug: 'toulouse', libelle: 'Toulouse' },
-  { pays: 'FR', slug: 'bordeaux', libelle: 'Bordeaux' },
-  { pays: 'FR', slug: 'lille', libelle: 'Lille' },
-  { pays: 'FR', slug: 'nantes', libelle: 'Nantes' },
-  { pays: 'FR', slug: 'strasbourg', libelle: 'Strasbourg' },
-]
 
 // L'ordre du tableau est celui des « nouveautés » (la première est la plus récente) : pays et domaines y alternent.
 export const PROFESSIONNELS_DEMO: readonly ProfessionnelDemo[] = [

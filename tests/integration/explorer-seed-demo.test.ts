@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { and, eq, inArray, like, notLike } from 'drizzle-orm'
+import { and, eq, like } from 'drizzle-orm'
 import { db } from '../../server/utils/db'
 import { explorerCategories, explorerVilles, medias, pays, realisations, services, users, vitrines } from '../../shared/db/schema'
 import type { AccueilExplorerDTO, PageListeDTO, PageProfessionnelsExplorerDTO, PageServicesExplorerDTO } from '../../shared/dto/explorer'
 import {
-  DOMAINE_EMAIL_DEMO, OPTION_PRODUCTION, PREFIXE_ID_DEMO, PREFIXE_ID_VILLE_DEMO, PREFIXE_USERNAME_DEMO, compterComptesReels, creerDemo, verifierBaseDeDeveloppement, verifierGardeFou, viderDemo,
+  DOMAINE_EMAIL_DEMO, OPTION_PRODUCTION, PREFIXE_ID_DEMO, PREFIXE_USERNAME_DEMO, compterComptesReels, creerDemo, verifierBaseDeDeveloppement, verifierGardeFou, viderDemo,
 } from '../../server/db/seed-explorer-demo'
-import { PAYS_A_OUVRIR_DEMO, PROFESSIONNELS_DEMO, VILLES_DEMO } from '../../server/db/seed-explorer-demo-donnees'
+import { PROFESSIONNELS_DEMO } from '../../server/db/seed-explorer-demo-donnees'
 import { createUser } from './support/fabriques'
-import { appelerExplorer, creerVitrineExplorable, viderCompteurs } from './explorer-api-support'
+import { appelerExplorer, creerVitrineExplorable, fermerPays, rouvrirPays, viderCompteurs } from './explorer-api-support'
 import { fichiersSous, mediasDir } from './support/disque'
 
 const NB_VITRINES = PROFESSIONNELS_DEMO.length
@@ -34,7 +34,8 @@ async function lignesDemo() {
 
 beforeEach(async () => {
   await viderDemo()
-  await viderCompteurs()
+  // Ouverte par la migration 0041, mais refermée par explorer-api-support autour de chaque test. `rouvrirPays` vide aussi les compteurs.
+  await rouvrirPays('FR')
 }, DELAI_SEED_MS)
 afterEach(async () => {
   await viderDemo()
@@ -98,23 +99,36 @@ describe('seed de démonstration d’Explorer', () => {
     expect(await lignesDemo()).toEqual(cree)
   }, DELAI_SEED_MS)
 
-  const paysOuverts = async () => (await db.select({ code: pays.code }).from(pays).where(and(inArray(pays.code, [...PAYS_A_OUVRIR_DEMO]), eq(pays.explorerOuvert, true)))).length
-  const villesDemo = async () => (await db.select({ id: explorerVilles.id }).from(explorerVilles).where(like(explorerVilles.id, `${PREFIXE_ID_VILLE_DEMO}%`))).map((v) => v.id)
-  const villesReference = () => db.$count(explorerVilles, notLike(explorerVilles.id, `${PREFIXE_ID_VILLE_DEMO}%`))
+  /** Référentiel des lieux (migrations 0039 et 0041) : le seed le lit et n'y écrit jamais. */
+  const referentiel = async () => ({
+    villes: await db.select().from(explorerVilles).orderBy(explorerVilles.id),
+    pays: await db.select().from(pays).orderBy(pays.code),
+  })
 
-  it('should empty exactly what it created (rows, files, cities) and leave every other row alone, even a city that a remaining vitrine uses', async () => {
+  it('should refuse to run, creating nothing, when a country of the demo is closed or one of its cities is missing', async () => {
+    await fermerPays('FR')
+    await expect(creerDemo()).rejects.toThrow(/FR\/lyon.*FR\/paris/)
+    await rouvrirPays('FR')
+    await db.update(explorerVilles).set({ actif: false }).where(eq(explorerVilles.id, 'ville-fr-lyon'))
+    try {
+      await expect(creerDemo()).rejects.toThrow(/: FR\/lyon\./)
+    } finally {
+      await db.update(explorerVilles).set({ actif: true }).where(eq(explorerVilles.id, 'ville-fr-lyon'))
+    }
+    expect(await lignesDemo()).toEqual({ utilisateurs: 0, vitrines: 0, services: 0, realisations: 0, medias: 0 })
+  })
+
+  it('should empty exactly what it created (rows, files) and leave every other row alone, the cities and countries of the migrations included', async () => {
     const intrus = await creerVitrineExplorable({ username: 'demo-vrai-compte' })
     // Même préfixe d'identifiant, mais pas l'adresse réservée : jamais supprimé.
     const faux = await createUser({ id: `${PREFIXE_ID_DEMO}intrus`, email: 'intrus@example.test' })
-    const reference = await villesReference()
-    expect(await paysOuverts()).toBe(0)
-    expect(await villesDemo()).toEqual([])
+    const parisienne = await creerVitrineExplorable({ username: 'vraie-parisienne', pays: 'FR', ville: 'Paris', villeId: 'ville-fr-paris' })
+    const reference = await referentiel()
     await creerDemo()
-    expect(await paysOuverts()).toBe(PAYS_A_OUVRIR_DEMO.length)
-    expect(await villesDemo()).toHaveLength(VILLES_DEMO.length)
-    // Une vraie vitrine s'installe dans une ville ajoutée par le seed : le vidage ne lui retire pas sa ville.
-    const paris = `${PREFIXE_ID_VILLE_DEMO}fr-paris`
-    const parisienne = await creerVitrineExplorable({ username: 'vraie-parisienne', pays: 'FR', ville: 'Paris', villeId: paris })
+    // Aucune ville en double, aucun pays modifié : les vitrines de démonstration utilisent les villes de la migration.
+    expect(await referentiel()).toEqual(reference)
+    const parisiens = await db.$count(vitrines, and(like(vitrines.id, `${PREFIXE_ID_DEMO}%`), eq(vitrines.explorerVilleId, 'ville-fr-paris')))
+    expect(parisiens).toBe(PROFESSIONNELS_DEMO.filter((p) => p.villeSlug === 'paris').length)
     expect(await fichiersSous(mediasDir())).toSatisfy((f: string[]) => f.some((chemin) => chemin.includes(`${PREFIXE_ID_DEMO}yannick`)))
 
     const supprime = await viderDemo()
@@ -124,11 +138,11 @@ describe('seed de démonstration d’Explorer', () => {
     expect((await fichiersSous(mediasDir())).filter((chemin) => chemin.includes(`${PREFIXE_ID_DEMO}yannick`))).toEqual([])
     expect(await db.$count(vitrines, eq(vitrines.id, intrus.id))).toBe(1)
     expect(await db.$count(users, eq(users.id, faux.id))).toBe(1)
-    expect(await villesDemo()).toEqual([paris])
-    await db.delete(users).where(eq(users.id, parisienne.userId))
+    // La vraie Parisienne garde sa ville, et le référentiel est intact.
+    expect(await db.select({ ville: vitrines.explorerVilleId }).from(vitrines).where(eq(vitrines.id, parisienne.id))).toEqual([{ ville: 'ville-fr-paris' }])
+    expect(await referentiel()).toEqual(reference)
     expect(await viderDemo()).toEqual({ utilisateurs: 0, vitrines: 0, services: 0, realisations: 0, medias: 0 })
-    expect(await villesDemo()).toEqual([])
-    expect(await villesReference()).toBe(reference)
+    expect(await referentiel()).toEqual(reference)
   }, DELAI_SEED_MS)
 })
 

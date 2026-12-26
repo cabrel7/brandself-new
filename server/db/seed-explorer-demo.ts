@@ -3,12 +3,12 @@
 //   pnpm db:seed:explorer:vider    supprime exactement ce que le seed a créé (comptes `seed-demo-…`, e-mails `…@demo.jesuis.invalid`) et rien d'autre
 // Garde-fous : refus si NODE_ENV=production, si la base n'est pas locale (hôte), ou si elle contient un compte à adresse réelle
 // (une base de production derrière un tunnel ou sans NODE_ENV), sauf `--je-sais-ce-que-je-fais-en-production`.
-// La France (FR) : la migration 0039 ne l'ouvre pas et n'a aucune ville française. Le seed ouvre donc le pays s'il est fermé (décision du
-// propriétaire, déjà appliquée en production) et ajoute des villes de démonstration (`seed-demo-ville-…`), retirées au vidage ; le pays reste ouvert.
+// Les pays ouverts et leurs villes viennent des migrations (0039, et 0041 pour la France) : le seed les lit, n'y écrit jamais, et refuse de
+// commencer s'il en manque.
 // Les images passent par le service médias (sharp : WebP, 3 variantes, EXIF retiré), comme toute image de l'application.
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { and, eq, inArray, like, notExists, sql } from 'drizzle-orm'
+import { and, eq, inArray, like, sql } from 'drizzle-orm'
 import { DEVISE_DECIMALES } from '../../shared/devises'
 import { env } from '../../shared/env'
 import { db } from '../utils/db'
@@ -16,15 +16,13 @@ import { redis } from '../utils/redis'
 import { deleteAllUserMediaFiles, uploadMedia } from '../services/medias'
 import { invaliderCompteursExplorer } from '../services/explorer/compteurs'
 import { explorerCategories, explorerVilles, medias, pays, realisations, services, users, vitrines } from '../../shared/db/schema'
-import { DEVISES_DEMO, FUSEAUX_DEMO, PAYS_A_OUVRIR_DEMO, PROFESSIONNELS_DEMO, VILLES_DEMO } from './seed-explorer-demo-donnees'
+import { DEVISES_DEMO, FUSEAUX_DEMO, PROFESSIONNELS_DEMO } from './seed-explorer-demo-donnees'
 import type { DeviseDemo, ProfessionnelDemo } from './seed-explorer-demo-donnees'
 
 export const OPTION_PRODUCTION = '--je-sais-ce-que-je-fais-en-production'
 export const OPTION_VIDER = '--vider'
 /** Préfixe des identifiants de compte, de vitrine, de service et de réalisation créés ici. */
 export const PREFIXE_ID_DEMO = 'seed-demo-'
-/** Préfixe des villes ajoutées ici (pays sans ville de référence). */
-export const PREFIXE_ID_VILLE_DEMO = `${PREFIXE_ID_DEMO}ville-`
 /** Préfixe des noms de vitrine. */
 export const PREFIXE_USERNAME_DEMO = 'demo-'
 /** Domaine réservé (RFC 2606) : aucune adresse de démonstration n'est joignable. */
@@ -108,20 +106,15 @@ async function assurerMedia(userId: string, existantId: string | null | undefine
   return { id: (await uploadMedia(userId, await lireImage(image))).id, cree: true }
 }
 
-/** Ouvre à Explorer les pays de la démonstration qui ne le sont pas, et ajoute leurs villes si le référentiel ne les a pas. Rejouable. */
-async function assurerLieux(): Promise<void> {
-  await db.update(pays).set({ explorerOuvert: true, modifieLe: new Date() }).where(and(inArray(pays.code, [...PAYS_A_OUVRIR_DEMO]), eq(pays.explorerOuvert, false)))
-  await db.insert(explorerVilles)
-    .values(VILLES_DEMO.map((v) => ({ id: `${PREFIXE_ID_VILLE_DEMO}${v.pays.toLowerCase()}-${v.slug}`, paysCode: v.pays, slug: v.slug, libelle: v.libelle })))
-    .onConflictDoNothing()
-}
-
-/** Retire les villes ajoutées par le seed, sauf celles qu'une vitrine restante utilise (une vraie vitrine garde son rattachement). */
-async function retirerLieux(): Promise<void> {
-  await db.delete(explorerVilles).where(and(
-    like(explorerVilles.id, `${PREFIXE_ID_VILLE_DEMO}%`),
-    notExists(db.select({ id: vitrines.id }).from(vitrines).where(eq(vitrines.explorerVilleId, explorerVilles.id))),
-  ))
+/** Refuse de commencer si une ville de la démonstration manque, est inactive, ou si son pays est fermé : la vitrine serait invisible ou sans ville. */
+async function verifierLieux(): Promise<void> {
+  const lignes = await db.select({ pays: explorerVilles.paysCode, slug: explorerVilles.slug }).from(explorerVilles)
+    .innerJoin(pays, eq(pays.code, explorerVilles.paysCode)).where(and(eq(explorerVilles.actif, true), eq(pays.explorerOuvert, true)))
+  const disponibles = new Set(lignes.map((v) => `${v.pays}/${v.slug}`))
+  const manquants = [...new Set(PROFESSIONNELS_DEMO.map((p) => `${p.pays}/${p.villeSlug}`))].filter((lieu) => !disponibles.has(lieu)).sort()
+  if (manquants.length > 0) {
+    throw new Error(`Refusé : lieux absents ou fermés dans Explorer : ${manquants.join(', ')}. Jouez les migrations (pnpm db:migrate), ou rouvrez ces lieux.`)
+  }
 }
 
 /**
@@ -232,7 +225,7 @@ function additionner(a: Compte, b: Compte): Compte {
 /** Crée (ou complète) les vitrines de démonstration. Rejouable : une seconde exécution ne crée rien. Renvoie ce qui a été CRÉÉ. */
 export async function creerDemo(maintenant: Date = new Date()): Promise<Compte> {
   let total = { ...AUCUN }
-  await assurerLieux()
+  await verifierLieux()
   for (let debut = 0; debut < PROFESSIONNELS_DEMO.length; debut += LOT_CREATION) {
     const lot = PROFESSIONNELS_DEMO.slice(debut, debut + LOT_CREATION)
     const comptes = await Promise.all(lot.map((pro, i) => creerProfessionnel(pro, debut + i, maintenant)))
@@ -253,10 +246,7 @@ function sqlCompteDemo() {
  */
 export async function viderDemo(): Promise<Compte> {
   const comptes = await db.select({ id: users.id }).from(users).where(sqlCompteDemo())
-  if (comptes.length === 0) {
-    await retirerLieux()
-    return { ...AUCUN }
-  }
+  if (comptes.length === 0) return { ...AUCUN }
   const userIds = comptes.map((c) => c.id)
   const vitrineIds = (await db.select({ id: vitrines.id }).from(vitrines).where(inArray(vitrines.userId, userIds))).map((v) => v.id)
   const [nbServices, nbRealisations, nbMedias] = await Promise.all([
@@ -267,7 +257,6 @@ export async function viderDemo(): Promise<Compte> {
   const supprimes = await db.delete(users).where(and(sqlCompteDemo(), inArray(users.id, userIds))).returning({ id: users.id })
   for (const { id } of supprimes) await deleteAllUserMediaFiles(id)
   await oublierEnvois(userIds)
-  await retirerLieux()
   await invaliderCompteursExplorer()
   return { utilisateurs: supprimes.length, vitrines: vitrineIds.length, services: nbServices, realisations: nbRealisations, medias: nbMedias }
 }
