@@ -36,9 +36,24 @@ export class ExplorerPage {
     return noms
   }
 
+  /**
+   * Liste complète de la page Services : « Tout le catalogue » sur la page sans filtre (la couverture au-dessus en montre une sélection), la page
+   * entière quand un filtre est actif.
+   */
+  private async listeServices() {
+    const catalogue = this.page.locator('main #catalogue')
+    return (await catalogue.count()) > 0 ? catalogue : this.page.locator('main')
+  }
+
+  /** Titres des tranches de prix du catalogue, dans l'ordre, espaces normalisés. */
+  async titresTranches(): Promise<string[]> {
+    const textes = await this.page.locator('main #catalogue h3[id^="tranche-"]').allTextContents()
+    return textes.map((texte) => espacesNormaux(texte))
+  }
+
   /** Chemins `/username/services/slug` des services semés listés dans la page, sans doublon, dans l'ordre. */
   async servicesVisibles(): Promise<string[]> {
-    const hrefs = await this.page.locator('main a[href^="/e2e-xp-"]').evaluateAll((liens) => liens.map((lien) => lien.getAttribute('href') ?? ''))
+    const hrefs = await (await this.listeServices()).locator('a[href^="/e2e-xp-"]').evaluateAll((liens) => liens.map((lien) => lien.getAttribute('href') ?? ''))
     const motif = new RegExp(`^/e2e-xp-${this.jeton}-[a-z0-9]+/services/[a-z0-9-]+$`)
     return [...new Set(hrefs.filter((href) => motif.test(href)))]
   }
@@ -49,12 +64,9 @@ export class ExplorerPage {
     return textes.map((texte) => espacesNormaux(texte))
   }
 
-  /**
-   * Carte d'un service retrouvée par son titre. Un groupe de services est soit une grille de cartes (`ul > li`), soit une vedette
-   * (`article`, hors de toute `li`) suivie de lignes (`ul > li`) : on cherche donc dans les deux balisages.
-   */
+  /** Carte d'un service (`article`) retrouvée par son titre dans « Tout le catalogue ». */
   ligneService(titre: string) {
-    return this.page.locator('main').locator('li, article').filter({ hasText: titre })
+    return this.page.locator('main #catalogue article').filter({ hasText: titre })
   }
 
   /** Fiches portrait (`article`) des professionnels listées dans la page. */

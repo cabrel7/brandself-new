@@ -66,7 +66,7 @@ async function pageSansJavaScript(browser: Browser) {
 }
 
 test.describe('rendu serveur de /explorer (sans JavaScript)', () => {
-  test('répond 200 avec un seul h1, un titre, une canonique et la liste des domaines qui ont des vitrines', async ({ browser }) => {
+  test('répond 200 avec un seul h1, un titre, une canonique et la liste de tous les domaines, sans « 0 vitrine »', async ({ browser }) => {
     const { contexte, page } = await pageSansJavaScript(browser)
     const reponse = await page.goto('/explorer')
     expect(reponse?.status()).toBe(200)
@@ -74,10 +74,12 @@ test.describe('rendu serveur de /explorer (sans JavaScript)', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Les bonnes personnes. Pour les bons projets.')
     await expect(page).toHaveTitle(/^Explorer : trouvez le bon professionnel \| /)
     expect(await canoniqueChemin(page)).toBe('/explorer')
-    // « Tous les domaines » (#domaines) ne liste que les domaines qui ont des vitrines visibles : photographe, avocat et développeur web
-    // sont semés, donc au moins 3 domaines, chacun mène à sa page catégorie (liens simples, présents sans JavaScript).
+    // « Tous les domaines » (#domaines) liste TOUS les domaines ouverts (la taxonomie en compte 13), y compris ceux qui n'ont aucune vitrine :
+    // chacun mène à sa page catégorie (liens simples, présents sans JavaScript), et seuls les 3 domaines semés portent un compteur.
     const domaines = page.locator('#domaines li a')
-    expect(await domaines.count()).toBeGreaterThanOrEqual(3)
+    expect(await domaines.count()).toBeGreaterThanOrEqual(13)
+    await expect(domaines.filter({ hasText: /\d+ vitrines?/ })).toHaveCount(3)
+    expect(await page.locator('main').innerText()).not.toMatch(/(^|\D)0 vitrine/)
     for (const lien of await domaines.all()) {
       await expect(lien).toHaveAttribute('href', /^\/explorer\/categories\/[a-z0-9-]+$/)
     }
@@ -102,7 +104,7 @@ test.describe('rendu serveur de /explorer (sans JavaScript)', () => {
     const html = await page.content()
     expect(html).not.toMatch(/>\s*Studio\s*</)
     await expect(page.getByRole('banner').getByRole('link', { name: 'Studio' })).toHaveCount(0)
-    await expect(page.getByRole('banner').getByRole('link', { name: 'Se connecter' })).toBeVisible()
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Connexion' })).toBeVisible()
     await contexte.close()
   })
 
@@ -122,7 +124,19 @@ test.describe('rendu serveur de /explorer (sans JavaScript)', () => {
     await expect(hero.getByText(/Explorez les vitrines de professionnels/)).toBeVisible()
     await expect(page.locator('main canvas')).toHaveCount(0)
     // Recherches fréquentes : de simples liens GET vers la recherche.
-    await expect(hero.getByRole('link', { name: 'photographe à Douala' })).toHaveAttribute('href', /^\/explorer\/recherche\?q=photographe&ville=douala$/)
+    // Tirées des vitrines présentes (métier, ville) : aucune ne mène à une recherche sans résultat.
+    const frequentes = await hero.locator('p', { hasText: 'Souvent cherché' }).getByRole('link').evaluateAll((liens) => liens.map((lien) => lien.getAttribute('href') ?? ''))
+    expect(frequentes.length).toBeGreaterThan(0)
+    for (const href of frequentes) {
+      expect(href).toMatch(/^\/explorer\/recherche\?q=[^&]+(&pays=[a-z]{2}&ville=[a-z0-9-]+)?$/)
+      const resultats = await request.get(href)
+      expect(resultats.status(), href).toBe(200)
+      expect(await resultats.text(), href).not.toContain('Aucun professionnel trouvé')
+    }
+    // Des visages réels sous le champ : chaque portrait mène à une vitrine explorable.
+    const visages = await hero.getByRole('list', { name: 'Des professionnels à découvrir' }).getByRole('link').evaluateAll((liens) => liens.map((lien) => lien.getAttribute('href') ?? ''))
+    expect(visages).toHaveLength(5)
+    for (const href of visages) expect(CLES_EXPLORABLES.map((cle) => `/${unique(cle)}`)).toContain(href)
 
     // La recherche du hero (formulaire GET natif) : la requête voyage dans l'adresse.
     const recherche = hero.getByRole('search')
@@ -137,25 +151,25 @@ test.describe('rendu serveur de /explorer (sans JavaScript)', () => {
 })
 
 test.describe('visiteur et utilisateur connecté', () => {
-  test('un visiteur voit « Se connecter » et « Créer ma vitrine », pas « Studio »', async ({ page }) => {
+  test('un visiteur voit « Connexion » et « Créer ma vitrine », pas « Studio »', async ({ page }) => {
     await page.setViewportSize(BUREAU)
     await page.goto('/explorer')
     await attendreHydration(page)
     const entete = page.getByRole('banner')
-    await expect(entete.getByRole('link', { name: 'Se connecter' })).toBeVisible()
+    await expect(entete.getByRole('link', { name: 'Connexion' })).toBeVisible()
     await expect(entete.getByRole('link', { name: 'Créer ma vitrine' })).toBeVisible()
     await expect(entete.getByRole('link', { name: 'Studio' })).toHaveCount(0)
   })
 
-  test('après connexion, l’en-tête montre « Studio » et plus « Se connecter »', async ({ browser }) => {
+  test('après connexion, l’en-tête montre « Studio » et plus « Connexion »', async ({ browser }) => {
     const contexte = await ouvrirContexte(browser, session, { viewport: BUREAU })
     const page = await contexte.newPage()
     await page.goto('/explorer')
     const entete = page.getByRole('banner')
-    // L'état connecté se lit après l'hydratation : on attend « Studio » avant de contrôler l'absence de « Se connecter ».
+    // L'état connecté se lit après l'hydratation : on attend « Studio » avant de contrôler l'absence de « Connexion ».
     await expect(entete.getByRole('link', { name: 'Studio', exact: true })).toBeVisible({ timeout: 60_000 })
     await expect(entete.getByRole('link', { name: 'Studio', exact: true })).toHaveAttribute('href', '/studio')
-    await expect(entete.getByRole('link', { name: 'Se connecter' })).toHaveCount(0)
+    await expect(entete.getByRole('link', { name: 'Connexion' })).toHaveCount(0)
     await expect(entete.getByRole('link', { name: 'Créer ma vitrine' })).toHaveCount(0)
     await contexte.close()
   })
@@ -306,12 +320,116 @@ test.describe('/explorer/services : tranches de budget (XAF)', () => {
     expect(await prix('q2')).not.toContain('XAF')
     expect(await prix('r1')).toContain('Sur devis')
     expect(await prix('r1')).not.toContain('XAF')
-    expect(await explorer.titresGroupes()).toEqual(['Moins de 25 000', '25 000 à 100 000', 'Plus de 100 000', 'Gratuit ou sur devis'])
+    expect(await explorer.titresTranches()).toEqual(['Moins de 25 000', '25 000 à 100 000', 'Plus de 100 000', 'Gratuit ou sur devis'])
     const budget = page.getByRole('navigation', { name: 'Votre budget' })
     await expect(budget.getByRole('link', { name: /Moins de 25 000/ })).toContainText('1 service')
     await expect(budget.getByRole('link', { name: /25 000 à 100 000/ })).toContainText('2 services')
     await expect(budget.getByRole('link', { name: /Plus de 100 000/ })).toContainText('1 service')
   })
+})
+
+test.describe('/explorer/services : filtres par domaine et par lieu', () => {
+  test('domaine et ville resserrent la liste, un choix sans résultat est désactivé, chaque filtre se retire', async ({ page }) => {
+    const explorer = new ExplorerPage(page, T)
+    await explorer.goto('/explorer/services')
+    await attendreHydration(page)
+    await page.getByLabel('Domaine').selectOption('droit-justice')
+    await page.getByLabel('Ville ou pays').selectOption('cm-yaounde')
+    await page.getByRole('button', { name: 'Voir les services' }).click()
+    await expect(page).toHaveURL('/explorer/services?domaine=droit-justice&lieu=cm-yaounde')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Droit et justice à Yaoundé')
+    expect((await explorer.servicesVisibles()).sort()).toEqual(['q1', 'q2'].map((cle) => `/${unique(cle)}/services/svc-${cle}`).sort())
+    // q1 vaut 100 001 XAF et q2 est gratuit : les deux tranches du bas seraient des impasses.
+    const budget = page.getByLabel('Budget, en XAF ou XOF')
+    await expect(budget.locator('option[value="moins-25000"]')).toBeDisabled()
+    await expect(budget.locator('option[value="25000-100000"]')).toBeDisabled()
+    await expect(budget.locator('option[value="plus-100000"]')).toBeEnabled()
+    expect(await directivesRobots(page)).toContain(NOINDEX_SUIVRE)
+
+    await page.getByRole('link', { name: 'Retirer le filtre : Droit et justice' }).click()
+    await expect(page).toHaveURL('/explorer/services?lieu=cm-yaounde')
+  })
+
+  test('« Votre budget » montre une tranche sur place, sans quitter la page', async ({ page }) => {
+    await new ExplorerPage(page, T).goto('/explorer/services')
+    await attendreHydration(page)
+    const rubrique = page.getByRole('region', { name: 'Votre budget' })
+    await expect(rubrique.getByRole('article')).toContainText([titreService('p1')])
+    await rubrique.getByRole('link', { name: /Plus de 100 000/ }).first().click()
+    await expect(rubrique.getByRole('article')).toHaveCount(1)
+    await expect(rubrique.getByRole('article')).toContainText(titreService('q1'))
+    await expect(page).toHaveURL('/explorer/services')
+  })
+})
+
+test.describe('jamais une impasse', () => {
+  test('recherche filtrée : le titre dit la ville, le filtre se retire, « Chercher partout » mène à des résultats', async ({ page }) => {
+    const explorer = new ExplorerPage(page, T)
+    await explorer.goto(`/explorer/recherche?q=Eyenga${T}&ville=douala`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Résultats pour « Eyenga${T} » à Douala`)
+    const main = page.getByRole('main')
+    await expect(main.getByText('Aucun professionnel trouvé')).toBeVisible()
+    await expect(main.getByRole('link', { name: 'Retirer le filtre : Douala' })).toHaveAttribute('href', `/explorer/recherche?q=Eyenga${T}`)
+    await main.getByRole('link', { name: /^Chercher partout \(1 professionnel\)/ }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Résultats pour « Eyenga${T} »`)
+    expect(await explorer.vitrinesVisibles()).toEqual([unique('q1')])
+  })
+
+  test('recherche sans résultat nulle part : « Voir les professionnels » d’abord, et de vraies vitrines', async ({ page }) => {
+    const explorer = new ExplorerPage(page, T)
+    await explorer.goto('/explorer/recherche?q=zzqxwv')
+    await expect(page.getByRole('main').getByRole('link', { name: 'Voir les professionnels' })).toHaveAttribute('href', '/explorer/professionnels')
+    expect((await explorer.vitrinesVisibles()).length).toBeGreaterThan(0)
+  })
+
+  test('une ville ouverte sans vitrine répond 200 avec « Bientôt » et ses voisines', async ({ page }) => {
+    const reponse = await page.goto('/explorer/lieux/cm/bertoua')
+    expect(reponse?.status()).toBe(200)
+    await expect(page.getByText('Bientôt à Bertoua')).toBeVisible()
+    await expect(page.getByRole('main').getByRole('link', { name: /^Douala/ })).toHaveAttribute('href', '/explorer/lieux/cm/douala')
+    await expect(page.getByRole('main').getByText(/(^|\D)0 vitrine/)).toHaveCount(0)
+  })
+
+  for (const chemin of ['/explorer/categories/nexiste-pas', '/explorer/realisations']) {
+    test(`${chemin} : 404, mais avec l’en-tête, la recherche et le pied de page d’Explorer`, async ({ page }) => {
+      const reponse = await page.goto(chemin)
+      expect(reponse?.status()).toBe(404)
+      await expect(page.getByRole('banner').getByRole('link', { name: 'jesuis.pro, Explorer' })).toBeVisible()
+      await expect(page.getByRole('search')).toBeVisible()
+      await expect(page.getByRole('contentinfo')).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+    })
+  }
+
+  test('/explorer/professionnels : la photo mène à la vitrine, comme toute la fiche', async ({ page }) => {
+    const explorer = new ExplorerPage(page, T)
+    await explorer.goto('/explorer/professionnels')
+    const photo = explorer.ficheDe(unique('q1')).locator('img').first()
+    await photo.scrollIntoViewIfNeeded()
+    const cible = await photo.evaluate((image) => {
+      const boite = image.getBoundingClientRect()
+      return document.elementFromPoint(boite.x + boite.width / 2, boite.y + boite.height / 2)?.closest('a')?.getAttribute('href')
+    })
+    expect(cible).toBe(`/${unique('q1')}`)
+  })
+})
+
+test.describe('barre du haut entre téléphone et grand écran', () => {
+  for (const largeur of [768, 900, 1000, 1024]) {
+    test(`${largeur} px : logo visible, « Créer ma vitrine » sur une ligne, aucun débordement`, async ({ page }) => {
+      await page.setViewportSize({ width: largeur, height: 900 })
+      await page.goto('/explorer')
+      const entete = page.getByRole('banner')
+      const logo = await entete.getByRole('link', { name: 'jesuis.pro, Explorer' }).boundingBox()
+      expect(logo?.width ?? 0).toBeGreaterThan(80)
+      const bouton = await entete.getByRole('link', { name: 'Créer ma vitrine' }).boundingBox()
+      expect(bouton?.height ?? 99).toBeLessThanOrEqual(48)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+      // Une seule navigation à la fois : en haut à partir de 1024 px, en bas en dessous.
+      await expect(page.getByRole('navigation', { name: 'Navigation d’Explorer', exact: true })).toBeVisible({ visible: largeur >= 1024 })
+      await expect(page.getByRole('navigation', { name: 'Navigation d’Explorer, mobile' })).toBeVisible({ visible: largeur < 1024 })
+    })
+  }
 })
 
 test.describe('SEO des pages d’Explorer', () => {

@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 const RACINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const lire = (chemin: string): string => readFileSync(path.join(RACINE, chemin), 'utf8')
 
-const COMPOSANTS = ['ChampRecherche', 'CarteVitrine', 'ListeVitrines', 'FilAriane', 'ListeCategories', 'PageListe', 'Entete', 'BarreBasse', 'Cadre', 'Hero', 'Fils', 'Image', 'Portrait', 'Rail', 'RailBesoins', 'RailServices', 'ALaUne', 'MurRealisations', 'BandeSelections', 'FichePortrait', 'GroupeServices', 'ListeDomaines', 'Pied', 'EtatVide', 'Defilement', 'TetePage', 'TitreRubrique', 'VillesAExplorer', 'AppelCreer']
+const COMPOSANTS = ['ChampRecherche', 'CarteVitrine', 'ListeVitrines', 'FilAriane', 'ListeCategories', 'PageVille', 'PagePays', 'PageCategorie', 'Realisations', 'Bientot', 'Introuvable', 'FiltresActifs', 'Signature', 'Prix', 'Visages', 'Entete', 'BarreBasse', 'Cadre', 'Hero', 'Fils', 'Image', 'Portrait', 'Rail', 'RailBesoins', 'RailServices', 'ALaUne', 'MurRealisations', 'BandeSelections', 'FichePortrait', 'services/Carte', 'services/Phrase', 'services/Une', 'services/Rayon', 'services/Budget', 'services/Gratuits', 'services/Planche', 'services/Repertoire', 'ListeDomaines', 'Pied', 'EtatVide', 'Defilement', 'TetePage', 'TitreRubrique', 'VillesAExplorer', 'AppelCreer']
   .map((nom) => `app/components/explorer/${nom}.vue`)
 const PAGES = [
   'app/pages/explorer/index.vue',
@@ -67,12 +67,15 @@ describe('Accueil hub : chaque rangée dépend de ses données', () => {
     expect(html).toContain(extrait)
   })
   it('fiches : ni disponibilité ni créneau (non implémentés), pas de tableau', () => {
-    for (const nom of ['FichePortrait', 'GroupeServices', 'ALaUne']) {
+    for (const nom of ['FichePortrait', 'services/Carte', 'services/Repertoire', 'services/Planche', 'ALaUne']) {
       expect(modele(lire(`app/components/explorer/${nom}.vue`))).not.toMatch(/créneau|Disponible cette semaine|<table|<thead/i)
     }
   })
   it('les flèches des rails n’apparaissent qu’après le montage', () => {
-    expect(modele(lire('app/components/explorer/Rail.vue'))).toContain('v-if="actif"')
+    const rail = lire('app/components/explorer/Rail.vue')
+    expect(modele(rail)).toContain('v-if="actif"')
+    // … et seulement si quelque chose dépasse.
+    expect(rail).toContain('monte.value && (peutReculer.value || peutAvancer.value)')
   })
   it('un rail reste dans la colonne de la page, sans barre de défilement visible', () => {
     const html = modele(lire('app/components/explorer/Rail.vue'))
@@ -81,13 +84,15 @@ describe('Accueil hub : chaque rangée dépend de ses données', () => {
     expect(html).toContain('[&::-webkit-scrollbar]:hidden')
     expect(html).toContain('tabindex="0"')
   })
-  it('un service sans image prend une teinte de la palette, jamais la photo d’un autre', () => {
-    for (const nom of ['RailServices', 'GroupeServices']) {
+  it('un service sans image est typographique : ni icône, ni teinte, ni pastille, ni photo d’un autre', () => {
+    for (const nom of ['services/Carte', 'services/Une', 'services/Rayon', 'services/Repertoire', 'services/Planche', 'services/Gratuits', 'RailServices', 'Prix']) {
       const source = lire(`app/components/explorer/${nom}.vue`)
-      expect(source).toContain('teinteService(')
-      expect(modele(source)).toContain('--teinte-fond')
-      expect(modele(source)).toMatch(/v-(?:if|else-if)="(?:service|vedette)\.image"/)
+      expect(source, nom).not.toMatch(/i-ph-briefcase|data-teinte|--teinte-/)
+      expect(source, nom).not.toMatch(/service\.vitrine\.photo/)
     }
+    expect(modele(lire('app/components/explorer/services/Carte.vue'))).toContain('v-if="image"')
+    // Le prix (« Sur devis » compris) est du texte : aucun fond ni bord arrondi.
+    expect(modele(lire('app/components/explorer/Prix.vue'))).not.toMatch(/rounded|bg-/)
   })
   it('les portraits sont recadrés (object-cover, haut du cadre), jamais contenus sur fond noir', () => {
     expect(modele(lire('app/components/explorer/Portrait.vue'))).toContain('object-cover object-top')
@@ -179,6 +184,27 @@ describe('pages : un seul h1, aucun store, rendu serveur', () => {
     for (const chemin of PAGES.filter((p) => !p.endsWith('explorer/index.vue'))) {
       expect(lire(chemin)).toContain('route.fullPath')
     }
+  })
+})
+
+describe('0 vitrine : jamais de compteur', () => {
+  it('les listes de domaines et de lieux ne montrent un nombre que s’il est positif', () => {
+    expect(modele(lire('app/components/explorer/ListeDomaines.vue'))).toContain('v-if="domaine.nombre > 0"')
+    expect(modele(lire('app/components/explorer/ListeCategories.vue'))).toContain('v-if="entree.nombre"')
+    expect(modele(lire('app/components/explorer/VillesAExplorer.vue'))).toContain('v-if="pays.nombre > 0"')
+  })
+  it.each(['PageVille', 'PagePays', 'PageCategorie'])('%s : une page sans vitrine accueille (« Bientôt ») au lieu d’une liste vide', (nom) => {
+    const html = modele(lire(`app/components/explorer/${nom}.vue`))
+    expect(html).toMatch(/<ExplorerBientot\s+v-if="donnees\.total === 0"/)
+  })
+})
+
+describe('état vide : une sortie pour qui cherche', () => {
+  it('l’action principale est celle de l’appelant ; « Créer ma vitrine » n’est qu’un lien', () => {
+    const html = modele(lire('app/components/explorer/EtatVide.vue'))
+    expect(html.match(/<BsButton/g)).toHaveLength(1)
+    expect(html).toContain('<BsButton :to="href"')
+    expect(html).toContain('<NuxtLink :to="CHEMIN_CREER_VITRINE"')
   })
 })
 
