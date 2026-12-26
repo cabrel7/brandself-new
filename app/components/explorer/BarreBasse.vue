@@ -16,8 +16,8 @@ const route = useRoute()
       :key="entree.to"
       :to="entree.to"
       :aria-current="entreeActive(entree, route.path) ? 'page' : undefined"
-      class="flex min-h-16 flex-col items-center justify-center gap-0.5 text-(length:--fs-12) font-medium no-underline transition-colors"
-      :class="entreeActive(entree, route.path) ? 'font-bold text-accent-texte' : 'text-texte-secondaire hover:text-encre'"
+      class="flex min-h-16 flex-col items-center justify-center gap-0.5 text-(length:--fs-12) no-underline transition-colors"
+      :class="entreeActive(entree, route.path) ? 'font-bold text-accent-texte' : 'font-medium text-texte-secondaire hover:text-encre'"
     >
       <UIcon :name="entree.icone" class="size-6" aria-hidden="true" />
       {{ entree.court }}

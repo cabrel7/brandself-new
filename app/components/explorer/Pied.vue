@@ -2,7 +2,7 @@
 import { MARQUE } from '#shared/brand'
 import { EXPLORER_CHEMIN } from '#shared/explorer'
 import { composerVilles } from '~/utils/explorer-accueil'
-import { ANCRE_DOMAINES, CHEMIN_CONNEXION, CHEMIN_CREER_VITRINE, CHEMIN_PROFESSIONNELS, CHEMIN_SERVICES } from '~/utils/explorer-nav'
+import { CHEMIN_CONNEXION, CHEMIN_CREER_VITRINE, CHEMIN_DOMAINES, CHEMIN_PROFESSIONNELS, CHEMIN_SERVICES } from '~/utils/explorer-nav'
 
 // Pied de page d'Explorer : sombre, le logo, les pages, puis les lieux RÉELS (pays ouverts et villes les plus fournies, donnés par l'API). Aucun lien
 // vers une page ou une ancre qui n'existe pas : si l'API ne répond pas, la colonne des lieux est absente.
@@ -17,7 +17,7 @@ const TEXTES = {
 const COLONNE_EXPLORER = [
   { libelle: 'Professionnels', to: CHEMIN_PROFESSIONNELS },
   { libelle: 'Services', to: CHEMIN_SERVICES },
-  { libelle: 'Catégories', to: `${EXPLORER_CHEMIN}#${ANCRE_DOMAINES}` },
+  { libelle: 'Domaines', to: CHEMIN_DOMAINES },
 ] as const
 
 const COLONNE_MARQUE = [

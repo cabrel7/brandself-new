@@ -13,7 +13,7 @@ const TEXTE_NAVIGATION = 'Fil d’Ariane'
       <li v-for="(element, index) in elements" :key="element.chemin" class="flex items-center gap-2">
         <UIcon v-if="index > 0" name="i-ph-caret-right" class="size-4" aria-hidden="true" />
         <span v-if="element.courant" aria-current="page" class="font-semibold text-encre">{{ element.libelle }}</span>
-        <NuxtLink v-else :to="element.chemin" class="inline-flex min-h-(--cible-tactile) items-center text-accent-texte">
+        <NuxtLink v-else :to="element.chemin" class="inline-flex min-h-(--cible-tactile) min-w-(--cible-tactile) items-center text-accent-texte">
           {{ element.libelle }}
         </NuxtLink>
       </li>

@@ -4,8 +4,8 @@ import { cheminCategorie } from '#shared/explorer'
 import { ANCRE_DOMAINES } from '~/utils/explorer-nav'
 import { libelleNombreVitrines } from '~/utils/explorer-seo'
 
-// « Tous les domaines » : la liste COMPLÈTE des domaines ouverts, en colonnes de liens simples. Un domaine encore sans vitrine y figure aussi (sa page
-// dit « Bientôt »), sans compteur : on n'affiche jamais « 0 vitrine ».
+// « Tous les domaines » : la liste COMPLÈTE des domaines ouverts, en colonnes de liens simples. Un domaine encore sans vitrine y figure aussi, sans
+// compteur : on n'affiche jamais « 0 vitrine ».
 defineProps<{ domaines: readonly EnfantExplorerDTO[] }>()
 
 const TEXTE_TITRE = 'Tous les domaines'

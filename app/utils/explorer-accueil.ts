@@ -1,8 +1,13 @@
-// Accueil d'Explorer (hub) : liens et libellés dérivés des données de l'API. Fonctions pures, sans Vue.
+// Accueil d'Explorer (hub), page des domaines et pages de lieu ou de catégorie : liens, libellés et formes dérivés des données de l'API.
+// Fonctions pures, sans Vue.
 import { ACCUEIL_RANGEE_MIN } from '#shared/dto/explorer'
-import type { BesoinExplorerDTO, CarteServiceExplorerDTO, CarteVitrineDTO, LieuExplorerDTO, MiniServiceExplorerDTO, SelectionExplorerDTO } from '#shared/dto/explorer'
-import { EXPLORER_CHEMIN, cheminCategorie, cheminLieu } from '#shared/explorer'
-import { EXPLORER_BESOINS_DOSSIER_VISUELS } from '#shared/explorer-besoins'
+import type {
+  BesoinExplorerDTO, CarteServiceExplorerDTO, CarteVitrineDTO, ElementFilDTO, EnfantExplorerDTO, LieuExplorerDTO, MiniServiceExplorerDTO, RayonServicesExplorerDTO,
+  SelectionExplorerDTO,
+} from '#shared/dto/explorer'
+import type { MediaDTO } from '#shared/dto/media'
+import { EXPLORER_CHEMIN, cheminCategorie, cheminLieu, normaliserTerme } from '#shared/explorer'
+import { EXPLORER_BESOINS, EXPLORER_BESOINS_DOSSIER_VISUELS } from '#shared/explorer-besoins'
 import { libelleSansPrix, prixAffiche } from './explorer-budget'
 
 /** Dimensions déclarées des tuiles de besoin (ratio 3:4 ; le fichier est recadré par `object-cover`). */
@@ -141,4 +146,78 @@ export function recherchesFrequentes(vitrines: readonly Pick<CarteVitrineDTO, 'm
 export function prenomDe(nomAffiche: string): string {
   const mots = nomAffiche.split(/\s+/).filter((mot) => mot !== '' && !/^(dr|pr|me)\.?$/i.test(mot))
   return mots[0] ?? nomAffiche
+}
+
+const enSlug = (texte: string): string => normaliserTerme(texte).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+
+/** La ville saisie par un professionnel (« fresnes », « Yaounde ») est-elle cette ville de la liste d'Explorer ? Casse, accents et tirets ignorés. */
+export function estLaVille(saisie: string | null, libelle: string): boolean {
+  return saisie !== null && enSlug(saisie) === enSlug(libelle)
+}
+
+/**
+ * Suite du sous-titre d'un pays : « dans 3 villes », « Douala ». `null` quand des vitrines n'ont pas de ville reconnue (la somme des villes ne fait
+ * pas le total) : citer une ville serait alors faux.
+ */
+export function villesDuPays(total: number, garnies: readonly Pick<EnfantExplorerDTO, 'libelle' | 'nombre'>[]): string | null {
+  if (garnies.length === 0 || garnies.reduce((somme, ville) => somme + ville.nombre, 0) !== total) return null
+  return garnies.length > 1 ? `dans ${garnies.length} villes` : (garnies[0]?.libelle ?? null)
+}
+
+/** Forme d'une liste selon le nombre final de vitrines : jamais une petite carte seule au milieu du vide. */
+export type FormeListe = 'seule' | 'duo' | 'trio' | 'grille'
+
+export function formeListe(nombre: number): FormeListe {
+  if (nombre === 1) return 'seule'
+  if (nombre === 2 || nombre === 4) return 'duo'
+  return nombre === 3 ? 'trio' : 'grille'
+}
+
+/** Premier nombre de colonnes (par ordre de préférence) dont la dernière rangée n'a pas une carte seule ; à défaut, le premier. */
+export function colonnesSansOrpheline(cellules: number, preferees: readonly number[]): number {
+  return preferees.find((colonnes) => colonnes <= cellules && cellules % colonnes !== 1) ?? preferees[0] ?? 1
+}
+
+const MOT_SIGNIFICATIF_MIN = 4
+const RACINE_MIN = 5
+const TERMINAISON_MAX = 3
+const motsDe = (texte: string): string[] => enSlug(texte).split('-').filter((mot) => mot.length >= MOT_SIGNIFICATIF_MIN)
+
+/** « Développeuse web » répond à « Développeur web », « Photographe de mariage » à « Photographe » ; « Vidéaste » non. Le genre est ignoré. */
+export function metierCorrespond(metier: string, libelle: string): boolean {
+  const attendus = motsDe(libelle)
+  const mots = motsDe(metier)
+  return attendus.length > 0 && attendus.every((attendu) => {
+    const racine = attendu.slice(0, Math.max(RACINE_MIN, attendu.length - TERMINAISON_MAX))
+    return mots.some((mot) => mot.startsWith(racine))
+  })
+}
+
+export interface DomaineIllustre extends ElementFilDTO {
+  nombre: number
+  href: string
+  photo: MediaDTO | null
+  /** Quelques métiers réellement présents, tels que les professionnels les écrivent. */
+  metiers: string[]
+}
+
+export const DOMAINE_METIERS_MAX = 3
+
+function photoDeBesoin(slug: string): MediaDTO | null {
+  const besoin = EXPLORER_BESOINS.find(({ domaineSlug }) => domaineSlug === slug)
+  return besoin ? { id: besoin.visuel, url: urlVisuelBesoin(besoin.visuel), srcset: '', ...TUILE_BESOIN } : null
+}
+
+/** Page « Domaines » : chaque domaine avec la photo d'un service réel (à défaut celle du besoin associé) et des métiers présents. */
+export function illustrerDomaines(domaines: readonly EnfantExplorerDTO[], rayons: readonly RayonServicesExplorerDTO[]): DomaineIllustre[] {
+  return domaines.map(({ slug, libelle, nombre }) => {
+    const services = rayons.find((rayon) => rayon.slug === slug)?.services ?? []
+    // « Développeuse web » après « Développeur web » n'apprend rien : un métier déjà dit, au genre près, est passé.
+    const metiers = services.reduce<string[]>((dits, { vitrine: { metier } }) => (dits.some((dit) => metierCorrespond(dit, metier) || metierCorrespond(metier, dit)) ? dits : [...dits, metier]), [])
+    return {
+      slug, libelle, nombre, href: cheminCategorie(slug),
+      photo: services.find(({ image }) => image !== null)?.image ?? photoDeBesoin(slug),
+      metiers: metiers.slice(0, DOMAINE_METIERS_MAX),
+    }
+  })
 }

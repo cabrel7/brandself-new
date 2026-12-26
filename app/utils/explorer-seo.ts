@@ -9,7 +9,7 @@ import { normaliserChemin, tronquerDescription, urlAbsolue, urlCanonique, SEO_DE
 import type { DirectiveRobots } from '#shared/seo'
 import { libellePaysVitrine, nettoyerJsonLd } from './seo-schema'
 
-export type TypePageExplorer = 'accueil' | 'categorie' | 'pays' | 'ville' | 'recherche' | 'professionnels' | 'services'
+export type TypePageExplorer = 'accueil' | 'categorie' | 'pays' | 'ville' | 'recherche' | 'professionnels' | 'services' | 'domaines'
 
 export const LIBELLE_EXPLORER = 'Explorer'
 const NOINDEX: DirectiveRobots = 'noindex, follow'
@@ -69,6 +69,7 @@ function titreDeLaPage(p: ParamsMetasExplorer): string {
     case 'recherche': return `Recherche : ${p.libelle}${suffixe}`
     case 'professionnels': return `Les professionnels${suffixe}`
     case 'services': return `Services et prix de départ${suffixe}`
+    case 'domaines': return `${p.libelle} : trouvez un professionnel${suffixe}`
     case 'categorie': return `${p.libelle} : professionnels${suffixe}`
     case 'pays': {
       const lieu = localisationPays(p.pays ?? '')
@@ -88,8 +89,10 @@ function descriptionDeLaPage(p: ParamsMetasExplorer): string {
   if (p.type === 'recherche') {
     return tronquerDescription(`Professionnels et vitrines correspondant à « ${p.libelle} » sur ${MARQUE.nom}.`)
   }
-  const compteur = p.type === 'services' ? `${p.total} ${p.total > 1 ? 'services' : 'service'} à découvrir.` : `${libelleNombreVitrines(p.total)} à découvrir.`
   const base = p.description?.trim() || `Les professionnels de ${p.libelle} présents sur ${MARQUE.nom}.`
+  // Rien à compter : la description (et l'aperçu de partage) ne dit jamais « 0 vitrine à découvrir ».
+  if (p.total === 0) return tronquerDescription(base, SEO_DESCRIPTION_MAX)
+  const compteur = p.type === 'services' ? `${p.total} ${p.total > 1 ? 'services' : 'service'} à découvrir.` : `${libelleNombreVitrines(p.total)} à découvrir.`
   // Le nombre réel reste entier : c'est le texte qu'on raccourcit.
   return `${tronquerDescription(base, SEO_DESCRIPTION_MAX - compteur.length - 1)} ${compteur}`
 }
@@ -160,6 +163,8 @@ export interface ParamsGrapheExplorer {
   description: string
   /** Les vitrines AFFICHÉES sur la page (jamais plus). */
   vitrines: readonly CarteVitrineDTO[]
+  /** Page qui liste autre chose que des vitrines (les domaines) : ces liens remplacent `vitrines` dans la liste. */
+  liens?: readonly { libelle: string, href: string }[]
   page: number
   fil: readonly ElementFilExplorer[]
 }
@@ -168,14 +173,15 @@ export interface ParamsGrapheExplorer {
 export function construireGrapheExplorer(p: ParamsGrapheExplorer): object[] {
   const url = urlCanonique(p.siteUrl, p.chemin)
   const decalage = (p.page - 1) * EXPLORER_PAR_PAGE
+  const liens = p.liens ?? p.vitrines.map((vitrine) => ({ libelle: vitrine.nomAffiche, href: `/${vitrine.username}` }))
   const liste = {
     '@type': 'ItemList',
-    numberOfItems: p.vitrines.length,
-    itemListElement: p.vitrines.map((vitrine, index) => ({
+    numberOfItems: liens.length,
+    itemListElement: liens.map((lien, index) => ({
       '@type': 'ListItem',
       position: decalage + index + 1,
-      url: urlAbsolue(p.siteUrl, `/${vitrine.username}`),
-      name: vitrine.nomAffiche,
+      url: urlAbsolue(p.siteUrl, lien.href),
+      name: lien.libelle,
     })),
   }
   const page = nettoyerJsonLd({
