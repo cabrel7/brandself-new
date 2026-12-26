@@ -4,10 +4,12 @@ import { servirImages } from './helpers/explorer'
 import { attendreHydration } from './helpers/hydratation'
 import { BASE_URL } from './helpers/session'
 
-// Explorer v1 : /explorer à 390 px (mobile d'abord) : pas de défilement horizontal, barre d'onglets du bas, hero lisible, canvas animé,
-// et, avec `prefers-reduced-motion: reduce`, aucune boucle d'animation. Aucune donnée semée : ces critères ne dépendent pas du contenu.
+// Explorer v1 : /explorer à 390 px (mobile d'abord) : pas de défilement horizontal, barre d'onglets du bas, hero lisible, fils du hero en image
+// fixe (aucune boucle d'animation) ; animés sur grand écran, sauf avec `prefers-reduced-motion: reduce`. Aucune donnée semée : ces critères ne
+// dépendent pas du contenu.
 
 const MOBILE = { width: 390, height: 844 }
+const BUREAU = { width: 1280, height: 800 }
 const DELAI_OBSERVATION_MS = 600
 
 /** Compte les appels à requestAnimationFrame (dont ceux de la boucle `boucle` des fils du hero, nom conservé en développement). */
@@ -23,8 +25,9 @@ const COMPTEUR_RAF = `
 
 interface CompteurRaf { total: number, boucle: number }
 
-async function ouvrirMobile(browser: Browser, reducedMotion: 'reduce' | 'no-preference') {
-  const contexte = await browser.newContext({ baseURL: BASE_URL, viewport: MOBILE, reducedMotion, hasTouch: true, isMobile: true })
+async function ouvrir(browser: Browser, reducedMotion: 'reduce' | 'no-preference', ecran = MOBILE) {
+  const tactile = ecran === MOBILE
+  const contexte = await browser.newContext({ baseURL: BASE_URL, viewport: ecran, reducedMotion, hasTouch: tactile, isMobile: tactile })
   await contexte.addInitScript(COMPTEUR_RAF)
   const page = await contexte.newPage()
   await servirImages(page)
@@ -39,13 +42,13 @@ async function lireRaf(page: Page): Promise<CompteurRaf> {
 
 test.describe('/explorer à 390 px', () => {
   test('la page ne défile pas horizontalement et la barre d’onglets du bas montre 4 entrées', async ({ browser }) => {
-    const { contexte, page } = await ouvrirMobile(browser, 'no-preference')
+    const { contexte, page } = await ouvrir(browser, 'no-preference')
     const largeurs = await page.evaluate(() => ({ contenu: document.documentElement.scrollWidth, fenetre: window.innerWidth }))
     expect(largeurs.contenu).toBeLessThanOrEqual(largeurs.fenetre)
 
     const onglets = page.getByRole('navigation', { name: /Navigation d.Explorer, mobile/ })
     await expect(onglets).toBeVisible()
-    await expect(onglets.getByRole('link')).toHaveText(['Explorer', 'Pro', 'Services', 'Catégories'])
+    await expect(onglets.getByRole('link')).toHaveText(['Explorer', 'Professionnels', 'Services', 'Domaines'])
     // Collée au bas de l'écran et au-dessus du contenu.
     const boite = await onglets.boundingBox()
     expect(boite?.y ?? 0).toBeGreaterThan(MOBILE.height - (boite?.height ?? 0) - 2)
@@ -53,8 +56,8 @@ test.describe('/explorer à 390 px', () => {
     await contexte.close()
   })
 
-  test('le hero : titre lisible (visible, non recouvert), canvas présent et boucle d’animation active', async ({ browser }) => {
-    const { contexte, page } = await ouvrirMobile(browser, 'no-preference')
+  test('le hero : titre lisible (visible, non recouvert), fils dessinés une fois, sans boucle d’animation', async ({ browser }) => {
+    const { contexte, page } = await ouvrir(browser, 'no-preference')
     const titre = page.getByRole('heading', { level: 1, name: 'Les bonnes personnes. Pour les bons projets.' })
     await expect(titre).toBeVisible()
     // Le titre n'est recouvert par aucun autre élément (voile et canvas sont derrière) : le point central pointe sur le titre.
@@ -72,12 +75,24 @@ test.describe('/explorer à 390 px', () => {
     await expect(canvas).toHaveAttribute('aria-hidden', 'true')
     // Le canvas apparaît en fondu après son premier dessin.
     await expect(canvas).toHaveClass(/opacity-100!/)
-    await expect.poll(async () => (await lireRaf(page)).total, { message: 'requestAnimationFrame appelé en continu' }).toBeGreaterThan(5)
+    // Le champ de recherche se touche sans rien lancer.
+    await page.getByRole('searchbox', { name: 'Décrivez ce dont vous avez besoin' }).fill('photo')
+    await page.evaluate((delai) => new Promise<void>((fin) => { setTimeout(fin, delai) }), DELAI_OBSERVATION_MS)
+    expect((await lireRaf(page)).boucle, 'aucune boucle des fils sous 700 px').toBe(0)
+    await contexte.close()
+  })
+})
+
+test.describe('/explorer à 1280 px', () => {
+  test('les fils du hero s’animent', async ({ browser }) => {
+    const { contexte, page } = await ouvrir(browser, 'no-preference', BUREAU)
+    await expect(page.locator('main canvas')).toHaveClass(/opacity-100!/)
+    await expect.poll(async () => (await lireRaf(page)).boucle, { message: 'boucle des fils active' }).toBeGreaterThan(5)
     await contexte.close()
   })
 
   test('avec prefers-reduced-motion: reduce : le canvas est dessiné une fois, aucune boucle requestAnimationFrame ne tourne', async ({ browser }) => {
-    const { contexte, page } = await ouvrirMobile(browser, 'reduce')
+    const { contexte, page } = await ouvrir(browser, 'reduce', BUREAU)
     expect(await page.evaluate(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true)
     const canvas = page.locator('main canvas')
     await expect(canvas).toHaveCount(1)

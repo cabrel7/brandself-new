@@ -8,11 +8,12 @@ import { describe, expect, it } from 'vitest'
 const RACINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const lire = (chemin: string): string => readFileSync(path.join(RACINE, chemin), 'utf8')
 
-const COMPOSANTS = ['ChampRecherche', 'CarteVitrine', 'ListeVitrines', 'FilAriane', 'ListeCategories', 'PageVille', 'PagePays', 'PageCategorie', 'Realisations', 'Bientot', 'Introuvable', 'FiltresActifs', 'Signature', 'Prix', 'Visages', 'Entete', 'BarreBasse', 'Cadre', 'Hero', 'Fils', 'Image', 'Portrait', 'Rail', 'RailBesoins', 'RailServices', 'ALaUne', 'MurRealisations', 'BandeSelections', 'FichePortrait', 'services/Carte', 'services/Phrase', 'services/Une', 'services/Rayon', 'services/Budget', 'services/Gratuits', 'services/Planche', 'services/Repertoire', 'ListeDomaines', 'Pied', 'EtatVide', 'Defilement', 'TetePage', 'TitreRubrique', 'VillesAExplorer', 'AppelCreer']
+const COMPOSANTS = ['ChampRecherche', 'CarteVitrine', 'ListeVitrines', 'FilAriane', 'ListeCategories', 'PageVille', 'PagePays', 'PageCategorie', 'PageDomaines', 'CarteLarge', 'Realisations', 'Bientot', 'Introuvable', 'FiltresActifs', 'Signature', 'Prix', 'Visages', 'Entete', 'BarreBasse', 'Cadre', 'Hero', 'Fils', 'Image', 'Portrait', 'Rail', 'RailBesoins', 'RailServices', 'ALaUne', 'MurRealisations', 'BandeSelections', 'FichePortrait', 'services/Carte', 'services/Phrase', 'services/Une', 'services/Rayon', 'services/Budget', 'services/Gratuits', 'services/Planche', 'services/Repertoire', 'ListeDomaines', 'Pied', 'EtatVide', 'Defilement', 'TetePage', 'TitreRubrique', 'VillesAExplorer', 'AppelCreer']
   .map((nom) => `app/components/explorer/${nom}.vue`)
 const PAGES = [
   'app/pages/explorer/index.vue',
   'app/pages/explorer/recherche.vue',
+  'app/pages/explorer/categories/index.vue',
   'app/pages/explorer/categories/[slug].vue',
   'app/pages/explorer/lieux/[pays]/index.vue',
   'app/pages/explorer/lieux/[pays]/[ville].vue',
@@ -118,6 +119,11 @@ describe('ExplorerHero et fils : client seulement, mouvement réduit respecté',
     expect(source).toContain('visibilitychange')
     expect(source).toContain('prefers-reduced-motion')
   })
+  it('sous 700 px, une image fixe : la boucle ne démarre jamais', () => {
+    const source = lire('app/composables/useFilsHero.ts')
+    expect(source).toContain('const immobile = (): boolean => mobile || mouvementReduit()')
+    expect(source).toContain('if (enCours || immobile()) return')
+  })
 })
 
 describe('Barre du haut : l’état connecté se lit après l’hydratation', () => {
@@ -165,7 +171,7 @@ describe('pages : un seul h1, aucun store, rendu serveur', () => {
   it.each(PAGES)('%s', (chemin) => {
     const source = lire(chemin)
     const html = modele(source)
-    const titres = chemin.endsWith('index.vue') && chemin.includes('lieux') || chemin.endsWith('[slug].vue') || chemin.endsWith('[ville].vue') || /professionnels|services|recherche/.test(chemin)
+    const titres = chemin.endsWith('index.vue') && /lieux|categories/.test(chemin) || chemin.endsWith('[slug].vue') || chemin.endsWith('[ville].vue') || /professionnels|services|recherche/.test(chemin)
       ? modele(lire('app/components/explorer/TetePage.vue')).match(/<h1[\s>]/g) ?? []
       : chemin.endsWith('explorer/index.vue')
         ? modele(lire('app/components/explorer/Hero.vue')).match(/<h1[\s>]/g) ?? []
@@ -181,7 +187,8 @@ describe('pages : un seul h1, aucun store, rendu serveur', () => {
   })
 
   it('une page recréée à chaque adresse (pagination et recherche par paramètre)', () => {
-    for (const chemin of PAGES.filter((p) => !p.endsWith('explorer/index.vue'))) {
+    // Sans paramètre d'adresse : l'accueil et la page des domaines.
+    for (const chemin of PAGES.filter((p) => !/(?:explorer|categories)\/index\.vue$/.test(p))) {
       expect(lire(chemin)).toContain('route.fullPath')
     }
   })
@@ -193,8 +200,10 @@ describe('0 vitrine : jamais de compteur', () => {
     expect(modele(lire('app/components/explorer/ListeCategories.vue'))).toContain('v-if="entree.nombre"')
     expect(modele(lire('app/components/explorer/VillesAExplorer.vue'))).toContain('v-if="pays.nombre > 0"')
   })
-  it.each(['PageVille', 'PagePays', 'PageCategorie'])('%s : une page sans vitrine accueille (« Bientôt ») au lieu d’une liste vide', (nom) => {
+  it.each(['PageVille', 'PagePays', 'PageCategorie'])('%s : une page sans vitrine le dit et propose une suite, sans rien promettre', (nom) => {
     const html = modele(lire(`app/components/explorer/${nom}.vue`))
+    expect(html).toContain('Aucune vitrine')
+    expect(html).not.toMatch(/se préparent|Bientôt/)
     expect(html).toMatch(/<ExplorerBientot\s+v-if="donnees\.total === 0"/)
   })
 })

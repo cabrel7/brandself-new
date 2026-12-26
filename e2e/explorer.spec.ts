@@ -150,6 +150,26 @@ test.describe('rendu serveur de /explorer (sans JavaScript)', () => {
   })
 })
 
+test.describe('page « Domaines »', () => {
+  test('/explorer/categories liste tous les domaines sans JavaScript, chacun vers sa page, avec un seul h1 et une canonique propre', async ({ browser }) => {
+    const { contexte, page } = await pageSansJavaScript(browser)
+    const reponse = await page.goto('/explorer/categories')
+    expect(reponse?.status()).toBe(200)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tous les domaines')
+    expect(await canoniqueChemin(page)).toBe('/explorer/categories')
+    const liens = page.getByRole('main').getByRole('heading', { level: 2 }).getByRole('link')
+    expect(await liens.count()).toBeGreaterThanOrEqual(13)
+    for (const lien of await liens.all()) await expect(lien).toHaveAttribute('href', /^\/explorer\/categories\/[a-z0-9-]+$/)
+    // Trois domaines semés : eux seuls ont un nombre.
+    await expect(page.getByRole('main').getByText(/^\d+ vitrines?$/)).toHaveCount(3)
+    expect(await page.locator('main').innerText()).not.toMatch(/(^|\D)0 vitrine/)
+    // Atteignable depuis la barre du haut (active) et le pied de page.
+    await expect(page.getByRole('navigation', { name: 'Navigation d’Explorer', exact: true }).getByRole('link', { name: 'Domaines' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Domaines' })).toHaveAttribute('href', '/explorer/categories')
+    await contexte.close()
+  })
+})
+
 test.describe('visiteur et utilisateur connecté', () => {
   test('un visiteur voit « Connexion » et « Créer ma vitrine », pas « Studio »', async ({ page }) => {
     await page.setViewportSize(BUREAU)
@@ -382,10 +402,10 @@ test.describe('jamais une impasse', () => {
     expect((await explorer.vitrinesVisibles()).length).toBeGreaterThan(0)
   })
 
-  test('une ville ouverte sans vitrine répond 200 avec « Bientôt » et ses voisines', async ({ page }) => {
+  test('une ville ouverte sans vitrine répond 200, le dit, et propose ses voisines', async ({ page }) => {
     const reponse = await page.goto('/explorer/lieux/cm/bertoua')
     expect(reponse?.status()).toBe(200)
-    await expect(page.getByText('Bientôt à Bertoua')).toBeVisible()
+    await expect(page.getByText('Aucune vitrine à Bertoua pour le moment')).toBeVisible()
     await expect(page.getByRole('main').getByRole('link', { name: /^Douala/ })).toHaveAttribute('href', '/explorer/lieux/cm/douala')
     await expect(page.getByRole('main').getByText(/(^|\D)0 vitrine/)).toHaveCount(0)
   })
