@@ -12,7 +12,8 @@ import type { ReponseHandler } from './support/notifications'
 import { createUser, insertMediaRow } from './support/fabriques'
 
 const HEURE_MS = 3_600_000
-const PAYS_OUVERTS = ['CM', 'CI', 'SN', 'GA', 'CG', 'BJ']
+/** Ouverts par les migrations 0039 et 0041 (France). */
+const PAYS_OUVERTS = ['CM', 'CI', 'SN', 'GA', 'CG', 'BJ', 'FR']
 
 /**
  * Les catalogues (pays ouverts, catégories) viennent de la migration : le nettoyage commun ne les rétablit pas. Un test qui ferme un pays ou

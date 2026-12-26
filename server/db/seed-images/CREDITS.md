@@ -161,7 +161,7 @@ requêtes automatiques ; auteur à lire sur la page.
 | immo-salon | Breather breather | https://commons.wikimedia.org/wiki/File:Minimal_creative_interior_(Unsplash).jpg | CC0 1.0 |
 | immo-villa | Jolene Hardy jolene | https://commons.wikimedia.org/wiki/File:Modern_wooden_house_interior_(Unsplash).jpg | CC0 1.0 |
 | impression | André Robillard arsphtgrph | https://commons.wikimedia.org/wiki/File:Modern_printing_press_(Unsplash).jpg | CC0 1.0 |
-| infirmier-note | Famlix | https://commons.wikimedia.org/wiki/File:Ghanaian_nurse.jpg | CC BY-SA 4.0 |
+| infirmier-note | Famlix | https://commons.wikimedia.org/wiki/File:Ghanaian_nurse.jpg | CC BY-SA 4.0 (retournée horizontalement : la source était en miroir) |
 | infirmier-pharmacie | Minette Lontsie | https://commons.wikimedia.org/wiki/File:A_la_Pharmacie_%C3%A0_Douala_2.jpg | CC BY-SA 4.0 |
 | infirmier-portrait | Sosoanis | https://commons.wikimedia.org/wiki/File:Smile_becomes_difficult_when_you_can%27t_help.jpg | CC BY-SA 4.0 |
 | infirmier-prelevement | Aristidek5maya | https://commons.wikimedia.org/wiki/File:Chirurgien_dentiste_01.jpg | CC BY-SA 4.0 |

@@ -36,7 +36,10 @@ async function niveauxEtEtats(ids: string[]): Promise<Array<{ id: string, niveau
 describe('PUT /api/studio/explorer/metier : rattacher son métier', () => {
   it('should attach a level-3 métier, return it with its label, keep the free text métier, flush the counters cache and list the vitrine in the category page (I11)', async () => {
     const compte = await creerCompteExplorer({ metierId: null, metier: 'Diététicienne conseil', username: 'pro-dieteticienne' })
-    expect((await appelerExplorer('categories', { slug: 'nutritionniste' })).status).toBe(404)
+    // Une catégorie existante sans vitrine répond 200 avec une liste vide (elle n'est plus un 404 : toutes les catégories sont listées).
+    const avant = await appelerExplorer('categories', { slug: 'nutritionniste' })
+    expect(avant.status).toBe(200)
+    expect((avant.corps as PageListeDTO).vitrines).toEqual([])
     await redis.set(EXPLORER_COMPTEURS_CLE, 'cache-perime')
 
     const reponse = await rattacher(compte, 'cat-nutritionniste')

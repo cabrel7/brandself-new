@@ -248,7 +248,7 @@ describe('états particuliers : exclusion, pays fermé, publication', () => {
   })
 
   it('should report a closed country: not visible, « lieu » missing, paysOuvert false (I9)', async () => {
-    const compte = await creerCompteExplorer({ pays: 'FR', villeId: null })
+    const compte = await creerCompteExplorer({ pays: 'BF', villeId: null })
 
     const etat = await lire(compte)
 

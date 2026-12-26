@@ -66,7 +66,7 @@ describe('API Explorer : visibilité dans les listes et le sitemap', () => {
     ['bloquée par l’administration', { blocageAdmin: true }],
     ['dépubliée', { publiee: false }],
     ['d’un propriétaire suspendu', { suspendu: true }],
-    ['dans un pays fermé', { pays: 'FR' }],
+    ['dans un pays fermé', { pays: 'BF' }],
   ])('should hide a vitrine %s everywhere (lists, places, search, sitemap)', async (_nom, options) => {
     // 3 vitrines visibles rendent la catégorie indexable : l'intruse ne doit apparaître nulle part.
     for (let i = 0; i < EXPLORER_SEUIL_INDEXATION; i++) await creerVitrineExplorable({ username: `visible-${i}` })
@@ -229,7 +229,7 @@ describe('API Explorer : lieux', () => {
   it('should answer 404 for an unknown country, a closed one, an unknown city and a city of another country', async () => {
     await creerVitrineExplorable()
     expect((await appelerExplorer('lieux-pays', { pays: 'zz' })).status).toBe(404)
-    expect((await appelerExplorer('lieux-pays', { pays: 'fr' })).status).toBe(404)
+    expect((await appelerExplorer('lieux-pays', { pays: 'bf' })).status).toBe(404)
     expect((await appelerExplorer('lieux-ville', { pays: 'cm', ville: 'nulle-part' })).status).toBe(404)
     expect((await appelerExplorer('lieux-ville', { pays: 'ci', ville: 'douala' })).status).toBe(404)
   })
