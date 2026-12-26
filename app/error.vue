@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { NuxtError } from '#app'
+import { EXPLORER_CHEMIN } from '#shared/explorer'
 import { TITRES_404, natureErreur404 } from '#shared/seo'
 
 const props = defineProps<{ error: NuxtError }>()
@@ -14,7 +15,10 @@ function adresseDe(erreur: NuxtError): string | null {
 }
 const introuvable = computed(() => props.error.statusCode === HTTP_NOT_FOUND)
 // Adresse demandée : celle de l'erreur rendue côté serveur (la route courante est alors celle de l'erreur), sinon la route.
-const nature = computed(() => natureErreur404(adresseDe(props.error) ?? route.path))
+const adresse = computed(() => adresseDe(props.error) ?? route.path)
+const nature = computed(() => natureErreur404(adresse.value))
+// Une page d'Explorer (`/explorer/…`) garde son cadre : la personne cherchait quelqu'un, elle peut continuer.
+const dansExplorer = computed(() => adresse.value.split(/[?#]/)[0]?.startsWith(`${EXPLORER_CHEMIN}/`) === true)
 const titre = computed(() => (introuvable.value ? TITRES_404[nature.value] : 'Un incident est survenu.'))
 const message = computed(() => {
   if (!introuvable.value) return 'Cela vient de nous, pas de vous. Réessayez dans un instant.'
@@ -31,7 +35,8 @@ async function retourner(): Promise<void> {
 </script>
 
 <template>
-  <main class="mx-auto flex min-h-screen w-full max-w-120 flex-col items-start justify-center gap-4 px-6">
+  <ExplorerIntrouvable v-if="dansExplorer" :titre="titre" :message="message" :introuvable="introuvable" />
+  <main v-else class="mx-auto flex min-h-screen w-full max-w-120 flex-col items-start justify-center gap-4 px-6">
     <span class="flex size-16 items-center justify-center rounded-full bg-accent-doux text-accent">
       <UIcon :name="introuvable ? 'i-ph-magnifying-glass' : 'i-ph-warning-circle'" class="size-8" />
     </span>

@@ -11,6 +11,8 @@ const props = defineProps<{
   unite: string
 }>()
 
+/** Une liste qui tient en une page n'a pas besoin de compteur (« 5 sur 5 » ne dit rien). */
+const plusieursPages = computed(() => props.hrefSuivant !== null || props.etat.affiches > props.etat.items.length)
 const actif = ref(false)
 onMounted(() => { actif.value = true })
 useHead({ link: computed(() => (props.hrefSuivant ? [{ rel: 'next', href: props.hrefSuivant }] : [])) })
@@ -20,11 +22,14 @@ const TEXTES = { chargement: 'Chargement de la suite…', erreur: 'La suite ne s
 
 <template>
   <div class="mt-10 flex flex-col items-center gap-3 text-(length:--fs-14) text-texte-secondaire">
-    <div :ref="(element) => etat.poserSentinelle(element)" class="h-px w-full" aria-hidden="true" />
-    <div class="h-0.5 w-40 overflow-hidden rounded-full bg-bordure" aria-hidden="true">
+    <!-- La sentinelle remonte de 1200 px au-dessus de la fin : la suite est là avant le pied de page, qui ne saute donc pas sous les yeux. -->
+    <div class="pointer-events-none relative h-px w-full" aria-hidden="true">
+      <div :ref="(element) => etat.poserSentinelle(element)" class="absolute inset-x-0 bottom-0 h-300" />
+    </div>
+    <div v-if="plusieursPages" class="h-0.5 w-40 overflow-hidden rounded-full bg-bordure" aria-hidden="true">
       <div class="h-full bg-accent transition-[width] duration-300 motion-reduce:transition-none" :style="{ width: `${etat.total > 0 ? Math.min(100, (etat.affiches / etat.total) * 100) : 100}%` }" />
     </div>
-    <p class="m-0" aria-live="polite">
+    <p v-if="plusieursPages" class="m-0" aria-live="polite">
       <template v-if="etat.enCours">
         {{ TEXTES.chargement }}
       </template>
