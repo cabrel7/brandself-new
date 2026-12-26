@@ -176,7 +176,9 @@ describe('API Explorer : professionnels', () => {
   })
 
   it('should answer an empty page 1 when no vitrine is visible', async () => {
-    expect(await professionnels()).toEqual({ vitrines: [], groupes: [], total: 0, page: 1, pages: 1 })
+    const { facettes, ...page } = await professionnels()
+    expect(page).toEqual({ vitrines: [], groupes: [], total: 0, page: 1, pages: 1 })
+    expect([...facettes.domaines, ...facettes.lieux].every((f) => f.nombre === 0)).toBe(true)
   })
 
   it.each([['tri', 'prix'], ['tri', ''], ['page', '0'], ['page', '21'], ['page', 'abc'], ['page', '1.5']])('should answer 422 RECHERCHE_INVALIDE for %s=%s', async (cle, valeur) => {
@@ -275,11 +277,11 @@ describe('API Explorer : services', () => {
   })
 
   it('should return the three tranches at zero when no service is visible', async () => {
-    expect(await listeServices()).toEqual({
-      services: [], total: 0, page: 1, pages: 1,
-      tranches: [{ cle: 'moins-25000', nombre: 0 }, { cle: '25000-100000', nombre: 0 }, { cle: 'plus-100000', nombre: 0 }],
-      rayons: [], gratuits: [],
-    })
+    const { facettes, ...page } = await listeServices()
+    const tranches = [{ cle: 'moins-25000', nombre: 0 }, { cle: '25000-100000', nombre: 0 }, { cle: 'plus-100000', nombre: 0 }]
+    expect(page).toEqual({ services: [], total: 0, page: 1, pages: 1, tranches, rayons: [], gratuits: [] })
+    expect(facettes.tranches).toEqual(tranches)
+    expect([...facettes.domaines, ...facettes.lieux].every((f) => f.nombre === 0)).toBe(true)
   })
 
   it('should describe the professional of a service (portrait, country, recognised town) and its domain, never a private field', async () => {
@@ -313,7 +315,6 @@ describe('API Explorer : services', () => {
     // Les quatre vitrines du domaine passent avant qu'une seule y revienne.
     expect(parVitrine.size).toBe(4)
     expect(rayons['droit-justice']?.services.map((s) => s.vitrine.username)).toEqual(['juriste'])
-    expect((await listeServices({ page: '2' })).rayons).toBeUndefined()
     expect((await listeServices({ tranche: 'moins-25000' })).rayons).toBeUndefined()
   })
 
@@ -352,14 +353,16 @@ describe('API Explorer : services', () => {
     expect(titres(await listeServices({ tri: 'recents' }))).toEqual(['Récent', 'Milieu', 'Ancien'])
   })
 
-  it('should paginate and answer an empty page past the end', async () => {
+  it('should paginate and answer 404 past the last page, like the lists of places', async () => {
     const v = await creerVitrineExplorable()
     for (let i = 0; i < EXPLORER_PAR_PAGE; i++) await insertService(v.id, { titre: `S${i}` })
     const un = await listeServices()
     expect(un).toMatchObject({ total: EXPLORER_PAR_PAGE + 1, page: 1, pages: 2 })
     expect(un.services).toHaveLength(EXPLORER_PAR_PAGE)
-    expect((await listeServices({ page: '2' })).services).toHaveLength(1)
-    expect(await listeServices({ page: '3' })).toMatchObject({ services: [], page: 3, pages: 2 })
+    const deux = await listeServices({ page: '2' })
+    expect(deux.services).toHaveLength(1)
+    expect(deux.rayons).toBeUndefined()
+    expect(await appelerExplorer('services', {}, { page: '3' })).toMatchObject({ status: 404, code: 'SERVICE_INTROUVABLE' })
   })
 
   it.each([['tranche', '25000'], ['tranche', ''], ['tri', 'prix'], ['page', '0'], ['page', '21'], ['page', 'x']])('should answer 422 RECHERCHE_INVALIDE for %s=%s', async (cle, valeur) => {

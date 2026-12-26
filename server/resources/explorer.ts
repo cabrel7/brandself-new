@@ -2,9 +2,12 @@ import type {
   CarteRealisationExplorerDTO,
   CarteServiceExplorerDTO,
   CarteVitrineDTO,
+  ElementFilDTO,
   FicheProfessionnelExplorerDTO,
   MiniRealisationExplorerDTO,
   MiniServiceExplorerDTO,
+  RealisationExplorerDTO,
+  ServiceCorrespondantExplorerDTO,
   VitrineLieeExplorerDTO,
 } from '../../shared/dto/explorer'
 import { displayName } from '../../shared/vitrine'
@@ -65,6 +68,22 @@ export function toCarteRealisationResource(ligne: LigneRealisationExplorer): Car
   return { slug: ligne.slug, titre: ligne.titre, image: toMediaResource(ligne.image), vitrine: toVitrineLieeResource(ligne.vitrine) }
 }
 
+/** Domaine lu par jointure : les deux colonnes sont nulles ensemble (métier non rattaché). */
+export function toDomaineResource(slug: string | null, libelle: string | null): ElementFilDTO | null {
+  return slug === null || libelle === null ? null : { slug, libelle }
+}
+
+export interface LigneRealisationListeExplorer extends LigneRealisationExplorer {
+  portrait: MediaRow
+  domaineSlug: string | null
+  domaineLibelle: string | null
+}
+
+export function toRealisationExplorerResource(ligne: LigneRealisationListeExplorer): RealisationExplorerDTO {
+  const carte = toCarteRealisationResource(ligne)
+  return { ...carte, vitrine: { ...carte.vitrine, photo: toMediaResource(ligne.portrait) }, domaine: toDomaineResource(ligne.domaineSlug, ligne.domaineLibelle) }
+}
+
 export interface LigneServiceExplorer {
   slug: string
   titre: string
@@ -94,16 +113,23 @@ export function toMiniServiceResource(ligne: LigneMiniServiceExplorer): MiniServ
   return { titre: ligne.titre, tarif, prixMontant: payant ? ligne.prixMontant : null, prixDevise: payant ? ligne.prixDevise : null }
 }
 
+export function toServiceCorrespondantResource(ligne: LigneMiniServiceExplorer & { dureeMin: number | null }): ServiceCorrespondantExplorerDTO {
+  const { titre, tarif, prixMontant, prixDevise } = toMiniServiceResource(ligne)
+  return { titre, tarif, prix: prixMontant, devise: prixDevise, duree: ligne.dureeMin }
+}
+
 /** Fiche = carte + ses réalisations et ses services (déjà bornés par l'appelant). Aucune colonne privée n'y entre. */
 export function toFicheProfessionnelResource(
   ligne: LigneCarteExplorer,
   realisations: LigneMiniRealisationExplorer[],
   services: LigneMiniServiceExplorer[],
+  domaine: ElementFilDTO | null,
 ): FicheProfessionnelExplorerDTO {
   return {
     ...toCarteVitrineResource(ligne),
     realisations: realisations.map(toMiniRealisationResource),
     services: services.map(toMiniServiceResource),
+    domaine,
   }
 }
 

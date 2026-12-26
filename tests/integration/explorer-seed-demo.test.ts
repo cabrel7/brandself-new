@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { and, eq, like } from 'drizzle-orm'
 import { db } from '../../server/utils/db'
 import { explorerCategories, explorerVilles, medias, pays, realisations, services, users, vitrines } from '../../shared/db/schema'
-import type { AccueilExplorerDTO, PageListeDTO, PageProfessionnelsExplorerDTO, PageServicesExplorerDTO } from '../../shared/dto/explorer'
+import type { AccueilExplorerDTO, PageListeDTO, PageProfessionnelsExplorerDTO, PageServicesExplorerDTO, RechercheDTO } from '../../shared/dto/explorer'
 import {
   DOMAINE_EMAIL_DEMO, OPTION_PRODUCTION, PREFIXE_ID_DEMO, PREFIXE_USERNAME_DEMO, compterComptesReels, creerDemo, verifierBaseDeDeveloppement, verifierGardeFou, viderDemo,
 } from '../../server/db/seed-explorer-demo'
@@ -34,7 +34,7 @@ async function lignesDemo() {
 
 beforeEach(async () => {
   await viderDemo()
-  // Ouverte par la migration 0041, mais refermée par explorer-api-support autour de chaque test. `rouvrirPays` vide aussi les compteurs.
+  // Ouverte par la migration 0041 et rétablie par explorer-api-support ; `rouvrirPays` garantit l'état et vide aussi les compteurs.
   await rouvrirPays('FR')
 }, DELAI_SEED_MS)
 afterEach(async () => {
@@ -92,6 +92,21 @@ describe('seed de démonstration d’Explorer', () => {
     expect(page.total).toBe(NB_SERVICES)
     expect(page.services.every((s) => s.image !== null)).toBe(true)
     expect(page.tranches.every((t) => t.nombre > 0)).toBe(true)
+
+    // Les quatre recherches relevées par la revue : le bon lieu, le bon métier d'abord.
+    const chercher = async (q: string) => (await appelerExplorer('recherche', {}, { q })).corps as RechercheDTO
+    const plombier = await chercher('plombier Abidjan')
+    expect(plombier).toMatchObject({ total: 0, sansResultatLocal: true })
+    expect(plombier.ailleurs[0]?.username).toBe('demo-landry')
+    const photographe = await chercher('photographe à Douala')
+    expect(photographe.resultats[0]?.username).toBe('demo-yannick')
+    expect(photographe.resultats.every((c) => c.ville === 'Douala')).toBe(true)
+    const photographes = (await chercher('photographe')).resultats
+    expect(photographes.slice(0, 2).map((c) => c.metier).sort()).toEqual(['Photographe', 'Photographe de mariage'])
+    expect(photographes.every((c) => c.serviceCorrespondant !== undefined && c.realisationVignette !== undefined)).toBe(true)
+    expect((await chercher('coiffeuse')).resultats[0]?.metier).toBe('Coiffeuse')
+    const metier = (await appelerExplorer('categories', { slug: 'photographe' })).corps as PageListeDTO
+    expect(metier.vitrines[0]?.metier).toMatch(/^Photographe/)
 
     // Rejeu : rien de créé, rien en double.
     const secondeFois = await creerDemo()

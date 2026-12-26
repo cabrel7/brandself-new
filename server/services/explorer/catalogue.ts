@@ -1,6 +1,6 @@
 // Explorer v1 : réalisations de l'accueil, liste des professionnels et liste des services. Chaque lecture passe par `sqlVitrineExplorable`
 // (une vitrine visible, jamais une autre) ; une requête (jointure) par liste, un comptage à côté. Valeurs toujours en paramètres liés.
-// Ordre : aucun classement payant ni critère de plan. Une page hors bornes (au-delà de la dernière) rend une liste vide, comme la recherche.
+// Ordre : aucun classement payant ni critère de plan. Page au-delà de la dernière : 404 pour les services (comme les lieux), liste vide pour les professionnels.
 import { and, asc, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
@@ -8,7 +8,6 @@ import type { SQL } from 'drizzle-orm'
 import {
   EXPLORER_BUDGET_PALIER_BAS,
   EXPLORER_BUDGET_PALIER_HAUT,
-  EXPLORER_DEVISES_BUDGET,
   EXPLORER_PAR_PAGE,
   EXPLORER_REALISATIONS_ACCUEIL,
   EXPLORER_TRANCHES,
@@ -16,6 +15,7 @@ import {
   pagesExplorer,
 } from '../../../shared/explorer'
 import type { ExplorerTranche } from '../../../shared/explorer'
+import { racineTerme } from '../../../shared/explorer-termes'
 import { ACCUEIL_PAR_VITRINE_MAX, RAYON_PAR_VITRINE_MAX, RAYON_SERVICES_MAX, SERVICES_GRATUITS_MAX } from '../../../shared/dto/explorer'
 import type {
   CarteRealisationExplorerDTO,
@@ -27,22 +27,19 @@ import type {
 } from '../../../shared/dto/explorer'
 import type { ProfessionnelsExplorerQuery, ServicesExplorerQuery } from '../../../shared/schemas/explorer'
 import { explorerVilles, medias, realisations, services, vitrines } from '../../../shared/db/schema'
-import { toCarteRealisationResource, toCarteServiceResource } from '../../resources/explorer'
+import { NotFoundError } from '../../exceptions/http'
+import { toCarteRealisationResource, toCarteServiceResource, toDomaineResource } from '../../resources/explorer'
 import { toMediaResource } from '../../resources/media'
 import { db } from '../../utils/db'
-import { colonnesFiche } from './colonnes'
+import { colonnesFiche, colonnesVitrineLiee } from './colonnes'
 import { ENTRELACEMENT_SURCHARGE, entrelacerParVitrine } from './entrelacement'
+import { lireFacettes } from './facettes'
 import { chargerFiches } from './fiches'
+import { sqlArbreDomaines, sqlFiltreDomaine, sqlFiltreLieu } from './filtres'
+import { echapperLike, motsUtiles, sqlRacineTerme } from './pertinence'
+import { sqlPrixEnFrancs } from './prix'
+import { sqlRotation } from './rotation'
 import { sqlVitrineExplorable } from './visibilite'
-
-const colonnesVitrineLiee = {
-  username: vitrines.username,
-  titre: vitrines.titre,
-  prenom: vitrines.prenom,
-  nom: vitrines.nom,
-  metier: vitrines.metier,
-  ville: vitrines.ville,
-}
 
 /** Clé de tri insensible à la casse et aux accents (comme le reste d'Explorer). */
 function cleTri(colonne: SQL | AnyPgColumn): SQL {
@@ -66,11 +63,26 @@ export async function listerRealisationsAccueil(now: Date): Promise<CarteRealisa
 
 // ─── Professionnels ─────────────────────────────────────────────────────────────────────────────────────────────
 
+/** Rang du domaine dans la taxonomie ; NULL (en dernier) pour un métier non rattaché. */
+const sqlDomaineDe = (colonne: 'slug' | 'ordre'): SQL => sql`(SELECT ${sql.raw(colonne)} FROM (${sqlArbreDomaines}) AS arbre_tri WHERE categorie_id = ${vitrines.explorerMetierId})`
+
+/** Chaque mot figure dans le nom ou le métier affiché, tel quel ou au féminin / pluriel près. */
+function sqlNomOuMetier(saisie: string | undefined): SQL | undefined {
+  if (saisie === undefined) return undefined
+  const texte = sql`${vitrines.prenom} || ' ' || ${vitrines.nom} || ' ' || ${vitrines.metier}`
+  return and(...motsUtiles(normaliserTerme(saisie)).map((mot) => {
+    const racine = racineTerme(mot)
+    const telQuel = sql`lower(f_unaccent(${texte})) LIKE ${`%${echapperLike(mot)}%`}`
+    return racine === '' ? telQuel : sql`(${telQuel} OR ${sqlRacineTerme(texte)} LIKE ${`%${racine}%`})`
+  }))
+}
+
 function ordreProfessionnels(tri: ProfessionnelsExplorerQuery['tri']): SQL[] {
   // Nom = nom de famille puis prénom (répertoire) ; la clé choisie vient d'abord, puis nom, puis username : ordre total et stable.
   const parNom = [asc(cleTri(vitrines.nom)), asc(cleTri(vitrines.prenom)), asc(vitrines.username)]
   if (tri === 'metier') return [asc(cleTri(vitrines.metier)), ...parNom]
   if (tri === 'ville') return [asc(cleTri(vitrines.ville)), ...parNom]
+  if (tri === 'domaine') return [sql`${sqlDomaineDe('ordre')} ASC NULLS LAST`, sql`${sqlDomaineDe('slug')} ASC NULLS LAST`, ...parNom]
   return parNom
 }
 
@@ -83,17 +95,19 @@ export function lettreDuNom(nom: string): string {
   return LETTRE.test(premiere) ? premiere.toUpperCase() : GROUPE_NON_ALPHABETIQUE
 }
 
-function groupeDe(tri: ProfessionnelsExplorerQuery['tri'], ligne: { nom: string, metier: string, ville: string | null }): string | null {
+function groupeDe(tri: ProfessionnelsExplorerQuery['tri'], ligne: { nom: string, metier: string, ville: string | null }, domaine: string | null): string | null {
   // Clé opaque : même normalisation que le tri (casse et accents ignorés), pour que deux écritures d'un même métier ou d'une même ville se confondent.
   if (tri === 'metier') return normaliserTerme(ligne.metier)
   if (tri === 'ville') return ligne.ville === null ? null : normaliserTerme(ligne.ville)
+  if (tri === 'domaine') return domaine
   return lettreDuNom(ligne.nom)
 }
 
-/** Toutes les vitrines visibles, ordonnées par `tri`, paginées. */
+/** Vitrines visibles qui vérifient les filtres, ordonnées par `tri`, paginées, avec leurs facettes. */
 export async function listerProfessionnels(requete: ProfessionnelsExplorerQuery, now: Date): Promise<PageProfessionnelsExplorerDTO> {
-  const where = sqlVitrineExplorable(now)
-  const [[comptage], lignes] = await Promise.all([
+  const base = and(sqlVitrineExplorable(now), sqlNomOuMetier(requete.q))
+  const where = and(base, sqlFiltreDomaine(requete.domaine), sqlFiltreLieu(requete))
+  const [[comptage], lignes, facettes] = await Promise.all([
     db.select({ total: sql<number>`count(*)::int` }).from(vitrines).where(where),
     db.select(colonnesFiche)
       .from(vitrines)
@@ -102,18 +116,15 @@ export async function listerProfessionnels(requete: ProfessionnelsExplorerQuery,
       .orderBy(...ordreProfessionnels(requete.tri))
       .limit(EXPLORER_PAR_PAGE)
       .offset((requete.page - 1) * EXPLORER_PAR_PAGE),
+    lireFacettes('vitrines', base, requete),
   ])
   const total = comptage?.total ?? 0
-  return { vitrines: await chargerFiches(lignes), groupes: lignes.map((l) => groupeDe(requete.tri, l)), total, page: requete.page, pages: pagesExplorer(total) }
+  const fiches = await chargerFiches(lignes)
+  const groupes = lignes.map((l, i) => groupeDe(requete.tri, l, fiches[i]?.domaine?.slug ?? null))
+  return { vitrines: fiches, groupes, total, page: requete.page, pages: pagesExplorer(total), facettes }
 }
 
 // ─── Services ───────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** Service payant dont le prix est comparable (XAF ou XOF, en francs) : seul à entrer dans une tranche. */
-function sqlPrixEnFrancs(): SQL {
-  const devises = sql.join(EXPLORER_DEVISES_BUDGET.map((d) => sql`${d}`), sql`, `)
-  return sql`(${services.tarif} = 'payant' AND ${services.prixMontant} IS NOT NULL AND ${services.prixDevise} IN (${devises}))`
-}
 
 function sqlTranche(tranche: ExplorerTranche): SQL {
   const base = sqlPrixEnFrancs()
@@ -126,14 +137,15 @@ function sqlTranche(tranche: ExplorerTranche): SQL {
 
 function ordreServices(tri: ServicesExplorerQuery['tri']): SQL[] {
   if (tri === 'recents') return [desc(services.createdAt), desc(services.id)]
-  // Prix : les prix comparables (XAF, XOF) d'abord, puis les autres devises, puis gratuits et sur devis (jamais mêlés à un prix en centimes).
+  // Prix : les prix comparables (XAF, XOF) d'abord, puis chaque autre devise à part (centimes), puis gratuits et sur devis.
   const rang = sql`CASE WHEN ${sqlPrixEnFrancs()} THEN 0 WHEN ${services.tarif} = 'payant' THEN 1 ELSE 2 END`
   const prix = tri === 'prix-asc' ? asc(services.prixMontant) : desc(services.prixMontant)
-  return [asc(rang), prix, desc(services.createdAt), desc(services.id)]
+  const devise = sql`CASE WHEN ${sqlPrixEnFrancs()} THEN '' ELSE ${services.prixDevise} END`
+  return [asc(rang), asc(devise), prix, desc(services.createdAt), desc(services.id)]
 }
 
-/** Compteurs des trois tranches sur l'ensemble des services actifs visibles (hors filtre de tranche), en un seul passage. */
-async function compterTranches(now: Date): Promise<TrancheBudgetExplorerDTO[]> {
+/** Compteurs des trois tranches sous les autres filtres (`where` : tout sauf la tranche), en un seul passage. */
+async function compterTranches(where: SQL | undefined): Promise<TrancheBudgetExplorerDTO[]> {
   const [ligne] = await db
     .select({
       bas: sql<number>`count(*) FILTER (WHERE ${sqlTranche('moins-25000')})::int`,
@@ -142,18 +154,13 @@ async function compterTranches(now: Date): Promise<TrancheBudgetExplorerDTO[]> {
     })
     .from(services)
     .innerJoin(vitrines, eq(vitrines.id, services.vitrineId))
-    .where(and(eq(services.actif, true), sqlVitrineExplorable(now)))
+    .where(where)
   const nombres: Record<ExplorerTranche, number> = { 'moins-25000': ligne?.bas ?? 0, '25000-100000': ligne?.milieu ?? 0, 'plus-100000': ligne?.haut ?? 0 }
   return EXPLORER_TRANCHES.map((cle) => ({ cle, nombre: nombres[cle] }))
 }
 
-/** Domaine (niveau 1) de chaque catégorie active, elle-même comprise : jointure `domaine_service.categorie_id = vitrines.explorer_metier_id`. */
-const sqlDomaines = sql`(
-  WITH RECURSIVE arbre AS (
-    SELECT id, slug, libelle, ordre FROM explorer_categories WHERE niveau = 1 AND actif
-    UNION ALL
-    SELECT c.id, a.slug, a.libelle, a.ordre FROM explorer_categories c JOIN arbre a ON c.parent_id = a.id WHERE c.actif
-  ) SELECT id AS categorie_id, slug, libelle, ordre FROM arbre) AS domaine_service`
+/** Jointure du domaine : `domaine_service.categorie_id = vitrines.explorer_metier_id`. */
+const sqlDomaines = sql`(${sqlArbreDomaines}) AS domaine_service`
 const sqlMemeDomaine = sql`domaine_service.categorie_id = ${vitrines.explorerMetierId}`
 
 /** Lignes de services actifs des vitrines visibles. Image : celle du service seulement, `null` sinon (jamais la photo de la vitrine). */
@@ -194,7 +201,7 @@ async function lireLignesServices(where: SQL | undefined, ordre: SQL[], limite: 
       carte: {
         ...carte,
         vitrine: { ...carte.vitrine, photo: toMediaResource(portrait), pays, villeSlug },
-        domaine: domaineSlug === null || domaineLibelle === null ? null : { slug: domaineSlug, libelle: domaineLibelle },
+        domaine: toDomaineResource(domaineSlug, domaineLibelle),
       },
     }
   })
@@ -210,7 +217,7 @@ async function lireCartesServices(where: SQL | undefined, ordre: SQL[], limite: 
  */
 async function listerRayons(now: Date): Promise<RayonServicesExplorerDTO[]> {
   // Les services gratuits ont leur propre rubrique : ils passent en dernier ici, sans disparaître d'un domaine qui n'a qu'eux.
-  const rotation = sql`(${services.tarif} = 'gratuit'), (${services.imageMediaId} IS NULL), md5(${services.id} || ${now.toISOString().slice(0, 10)}), ${services.id}`
+  const rotation = sql`(${services.tarif} = 'gratuit'), (${services.imageMediaId} IS NULL), ${sqlRotation(services.id, now)}, ${services.id}`
   const parVitrine = db.select({
     id: services.id,
     domaine: sql<string>`domaine_service.slug`.as('domaine'),
@@ -219,7 +226,7 @@ async function listerRayons(now: Date): Promise<RayonServicesExplorerDTO[]> {
     nombre: sql<number>`(count(*) OVER (PARTITION BY domaine_service.slug))::int`.as('nombre'),
     rang: sql<number>`row_number() OVER (PARTITION BY ${services.vitrineId} ORDER BY ${rotation})`.as('rang_vitrine'),
     priorite: sql<number>`(CASE WHEN ${services.tarif} = 'gratuit' THEN 2 WHEN ${services.imageMediaId} IS NULL THEN 1 ELSE 0 END)`.as('priorite'),
-    cle: sql<string>`md5(${services.id} || ${now.toISOString().slice(0, 10)})`.as('cle_rotation'),
+    cle: sql<string>`${sqlRotation(services.id, now)}`.as('cle_rotation'),
   })
     .from(services)
     .innerJoin(vitrines, eq(vitrines.id, services.vitrineId))
@@ -252,24 +259,40 @@ async function listerRayons(now: Date): Promise<RayonServicesExplorerDTO[]> {
   return [...rayons.values()]
 }
 
-/** Services actifs des vitrines visibles. */
+/** Services actifs des vitrines visibles qui vérifient les filtres, avec leurs facettes. 404 au-delà de la dernière page. */
 export async function listerServices(requete: ServicesExplorerQuery, now: Date): Promise<PageServicesExplorerDTO> {
-  const where = and(eq(services.actif, true), sqlVitrineExplorable(now), requete.tranche === undefined ? undefined : sqlTranche(requete.tranche))
-  // La couverture (rayons par domaine, gratuits) n'accompagne que la première page sans tranche.
-  const couverture = requete.page === 1 && requete.tranche === undefined
-  const [[comptage], cartes, tranches, rayons, gratuits] = await Promise.all([
+  const visibles = and(eq(services.actif, true), sqlVitrineExplorable(now))
+  const parLieuEtDomaine = and(visibles, sqlFiltreDomaine(requete.domaine), sqlFiltreLieu(requete))
+  const parTranche = requete.tranche === undefined ? undefined : sqlTranche(requete.tranche)
+  const where = and(parLieuEtDomaine, parTranche)
+  // La couverture (rayons par domaine, gratuits) n'accompagne que la première page sans aucun filtre.
+  const filtree = [requete.tranche, requete.domaine, requete.pays, requete.ville].some((filtre) => filtre !== undefined)
+  const couverture = requete.page === 1 && !filtree
+  const [[comptage], cartes, tranches, facettes, rayons, gratuits] = await Promise.all([
     db.select({ total: sql<number>`count(*)::int` })
       .from(services)
       .innerJoin(vitrines, eq(vitrines.id, services.vitrineId))
       .where(where),
     lireCartesServices(where, ordreServices(requete.tri), EXPLORER_PAR_PAGE, (requete.page - 1) * EXPLORER_PAR_PAGE),
-    // Les tranches ne servent qu'à la première page : le client garde celles qu'il a déjà pour les suivantes (`[]`).
-    requete.page === 1 ? compterTranches(now) : Promise.resolve([]),
+    compterTranches(parLieuEtDomaine),
+    lireFacettes('services', and(visibles, parTranche), requete),
     couverture ? listerRayons(now) : undefined,
     couverture ? lireCartesServices(and(where, eq(services.tarif, 'gratuit')), ordreServices('recents'), SERVICES_GRATUITS_MAX, 0) : undefined,
   ])
   const total = comptage?.total ?? 0
-  return { services: cartes, total, page: requete.page, pages: pagesExplorer(total), tranches, ...(rayons === undefined ? {} : { rayons }), ...(gratuits === undefined ? {} : { gratuits }) }
+  const pages = pagesExplorer(total)
+  if (requete.page > pages) throw new NotFoundError('SERVICE_INTROUVABLE')
+  return {
+    services: cartes,
+    total,
+    page: requete.page,
+    pages,
+    // Champ historique : première page seulement. `facettes.tranches` est sur toutes les pages.
+    tranches: requete.page === 1 ? tranches : [],
+    facettes: { ...facettes, tranches },
+    ...(rayons === undefined ? {} : { rayons }),
+    ...(gratuits === undefined ? {} : { gratuits }),
+  }
 }
 
 /** Au plus `limite` services récents (carrousel de l'accueil) : même lecture et même ordre que « récents », ACCUEIL_PAR_VITRINE_MAX par vitrine, entrelacés. */

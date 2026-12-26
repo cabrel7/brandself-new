@@ -30,10 +30,30 @@ export interface MiniServiceExplorerDTO {
   prixDevise: string | null
 }
 
+/** Service montré sur une carte de résultat. `prix` en unité mineure de `devise` ; `prix` et `devise` sont null si `tarif` n'est pas « payant ». */
+export interface ServiceCorrespondantExplorerDTO {
+  titre: string
+  tarif: 'gratuit' | 'payant' | 'devis'
+  prix: number | null
+  devise: string | null
+  /** Durée en minutes ; null si le service n'en a pas. */
+  duree: number | null
+}
+
+/** Carte d'un résultat de recherche : de quoi choisir sans ouvrir la vitrine. Les deux champs sont ABSENTS (jamais null) s'il n'y a rien à montrer. */
+export interface CarteResultatExplorerDTO extends CarteVitrineDTO {
+  /** Service actif dont le titre reprend le plus de mots cherchés ; sinon celui mis en avant, sinon le moins cher. */
+  serviceCorrespondant?: ServiceCorrespondantExplorerDTO
+  /** Une réalisation active avec image (mise en avant d'abord). */
+  realisationVignette?: MiniRealisationExplorerDTO
+}
+
 /** Carte enrichie : portrait + ses réalisations et ses services (page Professionnels, « À la une »). */
 export interface FicheProfessionnelExplorerDTO extends CarteVitrineDTO {
   realisations: MiniRealisationExplorerDTO[]
   services: MiniServiceExplorerDTO[]
+  /** Domaine (niveau 1) du métier. Toujours présent dans les réponses de l'API ; null : métier non rattaché à la liste d'Explorer. */
+  domaine?: ElementFilDTO | null
 }
 
 export const FICHE_REALISATIONS_MAX = 2
@@ -92,7 +112,14 @@ export interface PageListeDTO {
   pages: number
   /** Page 1 avec assez de vitrines : sinon la page porte `noindex, follow`. */
   indexable: boolean
+  /** Au plus LISTE_REALISATIONS_MAX réalisations (LISTE_PAR_VITRINE_MAX par vitrine, entrelacées), prises dans TOUTE la liste : identiques sur chaque page. */
+  realisations: RealisationExplorerDTO[]
+  /** Ville ou pays seulement (absent pour une catégorie) : métiers rattachés, comptés sur TOUTE la liste, les plus nombreux d'abord. */
+  metiersPresents?: EnfantExplorerDTO[]
 }
+
+export const LISTE_REALISATIONS_MAX = 8
+export const LISTE_PAR_VITRINE_MAX = 2
 
 export interface LieuExplorerDTO {
   pays: string
@@ -116,6 +143,24 @@ export interface CarteRealisationExplorerDTO {
   titre: string
   image: MediaDTO
   vitrine: VitrineLieeExplorerDTO
+}
+
+/** Réalisation avec le portrait et le domaine de son auteur (page Réalisations, pages de ville, de pays et de catégorie). */
+export interface RealisationExplorerDTO extends CarteRealisationExplorerDTO {
+  vitrine: VitrineLieeExplorerDTO & { photo: MediaDTO }
+  /** Domaine (niveau 1) du métier de l'auteur ; null : métier non rattaché. */
+  domaine: ElementFilDTO | null
+}
+
+/**
+ * Nombre d'éléments de la liste (services, professionnels ou réalisations) pour chaque choix, sous les AUTRES filtres en cours et jamais sous le sien :
+ * `nombre` est le `total` obtenu en prenant ce choix ; 0 = impasse, à désactiver. Listes complètes, présentes sur toutes les pages.
+ */
+export interface FacettesExplorerDTO {
+  /** Tous les domaines actifs, dans l'ordre de la taxonomie. */
+  domaines: EnfantExplorerDTO[]
+  /** Tous les pays ouverts (`ville: null`) puis toutes leurs villes ; dans chaque groupe, les plus fournis d'abord. */
+  lieux: LieuExplorerDTO[]
 }
 
 /** Service actif d'une vitrine visible. Le prix est en unité mineure de sa devise (XAF et XOF : francs). */
@@ -179,15 +224,16 @@ export interface PageProfessionnelsExplorerDTO {
   /**
    * Clé de regroupement OPAQUE de chaque ligne de `vitrines` (même longueur, même ordre) : le métier ou la
    * ville NORMALISÉS (`normaliserTerme` : casse et accents ignorés, comme le tri) ou la lettre du nom de
-   * famille selon `tri` ; null si la ville est inconnue. Deux lignes sont dans le même groupe si et seulement
+   * famille selon `tri`, ou le slug du domaine (`tri=domaine`) ; null si la ville ou le domaine est inconnu. Deux lignes sont dans le même groupe si et seulement
    * si leurs clés sont égales, et les groupes restent contigus. Ne JAMAIS l'afficher : le titre d'un groupe
-   * est le `metier`, la `ville` (« Sans ville » si null) ou la lettre de la première ligne du groupe.
+   * est le `metier`, la `ville` (« Sans ville » si null), le `domaine.libelle` ou la lettre de la première ligne du groupe.
    */
   groupes: Array<string | null>
 
   total: number
   page: number
   pages: number
+  facettes: FacettesExplorerDTO
 }
 
 /** Tranche de budget (XAF et XOF seulement : même valeur) : nombre de services dont le prix de départ y entre. */
@@ -196,24 +242,57 @@ export interface TrancheBudgetExplorerDTO {
   nombre: number
 }
 
+/**
+ * `tranches` : seuls les prix en francs (XAF, XOF) y entrent. Un prix en euros ou en dollars (en centimes) n'est dans aucune : en France, les trois valent 0.
+ */
+export interface FacettesServicesExplorerDTO extends FacettesExplorerDTO {
+  tranches: TrancheBudgetExplorerDTO[]
+}
+
 export interface PageServicesExplorerDTO {
   services: CarteServiceExplorerDTO[]
   total: number
   page: number
   pages: number
+  /** Page 1 seulement (`[]` ensuite) : identique à `facettes.tranches`, conservé pour l'interface actuelle. */
   tranches: TrancheBudgetExplorerDTO[]
-  /** Page 1 sans tranche seulement : les domaines qui ont des services, dans l'ordre de la taxonomie, avec une sélection du jour. */
+  facettes: FacettesServicesExplorerDTO
+  /** Page 1 sans aucun filtre seulement : les domaines qui ont des services, dans l'ordre de la taxonomie, avec une sélection du jour. */
   rayons?: RayonServicesExplorerDTO[]
-  /** Page 1 sans tranche seulement : services gratuits (au plus SERVICES_GRATUITS_MAX). */
+  /** Page 1 sans aucun filtre seulement : services gratuits (au plus SERVICES_GRATUITS_MAX). */
   gratuits?: CarteServiceExplorerDTO[]
 }
 
+/** `GET /api/explorer/realisations` : rotation du jour, vitrines entrelacées. Page au-delà de la dernière : 404 `REALISATION_INTROUVABLE`. */
+export interface PageRealisationsExplorerDTO {
+  realisations: RealisationExplorerDTO[]
+  total: number
+  page: number
+  pages: number
+  facettes: FacettesExplorerDTO
+}
+
+/**
+ * Lieu écrit dans la saisie et appliqué comme filtre : une ville OU un pays, jamais les deux ; `{}` si rien n'est reconnu, si `pays` ou `ville` est envoyé,
+ * ou avec `lieu=partout`. Codes pays en majuscules. Un pays peut être fermé à Explorer (il n'a alors pas de page de lieu).
+ */
+export interface FiltresDetectesExplorerDTO {
+  ville?: { slug: string, libelle: string, pays: string }
+  pays?: { code: string, libelle: string }
+}
+
+/** Résultats triés par pertinence : métier affiché, catégorie du métier, synonyme, métier voisin, texte ; la rotation du jour départage les égalités. */
 export interface RechercheDTO {
-  resultats: CarteVitrineDTO[]
+  resultats: CarteResultatExplorerDTO[]
   total: number
   page: number
   pages: number
   categories: ElementFilDTO[]
+  filtresDetectes: FiltresDetectesExplorerDTO
+  /** Un lieu est demandé (envoyé ou reconnu) et personne n'y répond : `total` vaut 0, montrer `ailleurs`. */
+  sansResultatLocal: boolean
+  /** Le même métier ailleurs (même pays d'abord), au plus EXPLORER_AILLEURS_MAX ; vide si `sansResultatLocal` est faux ou si personne ne l'exerce. */
+  ailleurs: CarteResultatExplorerDTO[]
 }
 
 export interface MetierExplorerDTO {
