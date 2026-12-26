@@ -1,7 +1,7 @@
 // Explorer v1 : réalisations de l'accueil, liste des professionnels et liste des services. Chaque lecture passe par `sqlVitrineExplorable`
 // (une vitrine visible, jamais une autre) ; une requête (jointure) par liste, un comptage à côté. Valeurs toujours en paramètres liés.
 // Ordre : aucun classement payant ni critère de plan. Une page hors bornes (au-delà de la dernière) rend une liste vide, comme la recherche.
-import { and, asc, desc, eq, getTableColumns, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
@@ -16,17 +16,19 @@ import {
   pagesExplorer,
 } from '../../../shared/explorer'
 import type { ExplorerTranche } from '../../../shared/explorer'
-import { ACCUEIL_PAR_VITRINE_MAX } from '../../../shared/dto/explorer'
+import { ACCUEIL_PAR_VITRINE_MAX, RAYON_PAR_VITRINE_MAX, RAYON_SERVICES_MAX, SERVICES_GRATUITS_MAX } from '../../../shared/dto/explorer'
 import type {
   CarteRealisationExplorerDTO,
   CarteServiceExplorerDTO,
   PageProfessionnelsExplorerDTO,
   PageServicesExplorerDTO,
+  RayonServicesExplorerDTO,
   TrancheBudgetExplorerDTO,
 } from '../../../shared/dto/explorer'
 import type { ProfessionnelsExplorerQuery, ServicesExplorerQuery } from '../../../shared/schemas/explorer'
-import { medias, realisations, services, vitrines } from '../../../shared/db/schema'
+import { explorerVilles, medias, realisations, services, vitrines } from '../../../shared/db/schema'
 import { toCarteRealisationResource, toCarteServiceResource } from '../../resources/explorer'
+import { toMediaResource } from '../../resources/media'
 import { db } from '../../utils/db'
 import { colonnesFiche } from './colonnes'
 import { ENTRELACEMENT_SURCHARGE, entrelacerParVitrine } from './entrelacement'
@@ -145,10 +147,21 @@ async function compterTranches(now: Date): Promise<TrancheBudgetExplorerDTO[]> {
   return EXPLORER_TRANCHES.map((cle) => ({ cle, nombre: nombres[cle] }))
 }
 
+/** Domaine (niveau 1) de chaque catégorie active, elle-même comprise : jointure `domaine_service.categorie_id = vitrines.explorer_metier_id`. */
+const sqlDomaines = sql`(
+  WITH RECURSIVE arbre AS (
+    SELECT id, slug, libelle, ordre FROM explorer_categories WHERE niveau = 1 AND actif
+    UNION ALL
+    SELECT c.id, a.slug, a.libelle, a.ordre FROM explorer_categories c JOIN arbre a ON c.parent_id = a.id WHERE c.actif
+  ) SELECT id AS categorie_id, slug, libelle, ordre FROM arbre) AS domaine_service`
+const sqlMemeDomaine = sql`domaine_service.categorie_id = ${vitrines.explorerMetierId}`
+
 /** Lignes de services actifs des vitrines visibles. Image : celle du service seulement, `null` sinon (jamais la photo de la vitrine). */
-async function lireCartesServices(where: SQL | undefined, ordre: SQL[], limite: number, decalage: number): Promise<CarteServiceExplorerDTO[]> {
+async function lireLignesServices(where: SQL | undefined, ordre: SQL[], limite: number, decalage: number): Promise<Array<{ id: string, carte: CarteServiceExplorerDTO }>> {
   const mediaService = alias(medias, 'media_service')
+  const mediaPortrait = alias(medias, 'media_portrait')
   const lignes = await db.select({
+    id: services.id,
     slug: services.slug,
     titre: services.titre,
     inclus: services.inclus,
@@ -158,21 +171,93 @@ async function lireCartesServices(where: SQL | undefined, ordre: SQL[], limite: 
     prixDevise: services.prixDevise,
     imageService: getTableColumns(mediaService),
     vitrine: colonnesVitrineLiee,
+    portrait: getTableColumns(mediaPortrait),
+    pays: sql<string>`upper(btrim(${vitrines.pays}))`,
+    villeSlug: explorerVilles.slug,
+    domaineSlug: sql<string | null>`domaine_service.slug`,
+    domaineLibelle: sql<string | null>`domaine_service.libelle`,
   })
     .from(services)
     .innerJoin(vitrines, eq(vitrines.id, services.vitrineId))
+    .innerJoin(mediaPortrait, eq(mediaPortrait.id, vitrines.photoMediaId))
+    .leftJoin(explorerVilles, and(eq(explorerVilles.id, vitrines.explorerVilleId), eq(explorerVilles.actif, true), sql`${explorerVilles.paysCode} = upper(btrim(${vitrines.pays}))`))
+    .leftJoin(sqlDomaines, sqlMemeDomaine)
     .leftJoin(mediaService, eq(mediaService.id, services.imageMediaId))
     .where(where)
     .orderBy(...ordre)
     .limit(limite)
     .offset(decalage)
-  return lignes.map(({ imageService, ...ligne }) => toCarteServiceResource({ ...ligne, image: imageService?.id == null ? null : imageService }))
+  return lignes.map(({ id, imageService, portrait, pays, villeSlug, domaineSlug, domaineLibelle, ...ligne }) => {
+    const carte = toCarteServiceResource({ ...ligne, image: imageService?.id == null ? null : imageService })
+    return {
+      id,
+      carte: {
+        ...carte,
+        vitrine: { ...carte.vitrine, photo: toMediaResource(portrait), pays, villeSlug },
+        domaine: domaineSlug === null || domaineLibelle === null ? null : { slug: domaineSlug, libelle: domaineLibelle },
+      },
+    }
+  })
+}
+
+async function lireCartesServices(where: SQL | undefined, ordre: SQL[], limite: number, decalage: number): Promise<CarteServiceExplorerDTO[]> {
+  return (await lireLignesServices(where, ordre, limite, decalage)).map(({ carte }) => carte)
+}
+
+/**
+ * Rayons de la page Services : pour chaque domaine, au plus RAYON_SERVICES_MAX services (RAYON_PAR_VITRINE_MAX par vitrine). Les services illustrés
+ * d'abord (gratuits à la fin), puis une rotation du jour : aucun classement payant ni critère de plan. Deux lectures au total, quel que soit le nombre de domaines.
+ */
+async function listerRayons(now: Date): Promise<RayonServicesExplorerDTO[]> {
+  // Les services gratuits ont leur propre rubrique : ils passent en dernier ici, sans disparaître d'un domaine qui n'a qu'eux.
+  const rotation = sql`(${services.tarif} = 'gratuit'), (${services.imageMediaId} IS NULL), md5(${services.id} || ${now.toISOString().slice(0, 10)}), ${services.id}`
+  const parVitrine = db.select({
+    id: services.id,
+    domaine: sql<string>`domaine_service.slug`.as('domaine'),
+    libelle: sql<string>`domaine_service.libelle`.as('domaine_libelle'),
+    ordre: sql<number>`domaine_service.ordre`.as('domaine_ordre'),
+    nombre: sql<number>`(count(*) OVER (PARTITION BY domaine_service.slug))::int`.as('nombre'),
+    rang: sql<number>`row_number() OVER (PARTITION BY ${services.vitrineId} ORDER BY ${rotation})`.as('rang_vitrine'),
+    priorite: sql<number>`(CASE WHEN ${services.tarif} = 'gratuit' THEN 2 WHEN ${services.imageMediaId} IS NULL THEN 1 ELSE 0 END)`.as('priorite'),
+    cle: sql<string>`md5(${services.id} || ${now.toISOString().slice(0, 10)})`.as('cle_rotation'),
+  })
+    .from(services)
+    .innerJoin(vitrines, eq(vitrines.id, services.vitrineId))
+    .innerJoin(sqlDomaines, sqlMemeDomaine)
+    .where(and(eq(services.actif, true), sqlVitrineExplorable(now)))
+    .as('par_vitrine')
+  const parDomaine = db.select({
+    id: parVitrine.id,
+    domaine: parVitrine.domaine,
+    libelle: parVitrine.libelle,
+    ordre: parVitrine.ordre,
+    nombre: parVitrine.nombre,
+    rang: sql<number>`row_number() OVER (PARTITION BY ${parVitrine.domaine} ORDER BY ${parVitrine.rang}, ${parVitrine.priorite}, ${parVitrine.cle}, ${parVitrine.id})`.as('rang_domaine'),
+  })
+    .from(parVitrine)
+    .where(sql`${parVitrine.rang} <= ${RAYON_PAR_VITRINE_MAX}`)
+    .as('par_domaine')
+  const choix = await db.select().from(parDomaine).where(sql`${parDomaine.rang} <= ${RAYON_SERVICES_MAX}`).orderBy(asc(parDomaine.ordre), asc(parDomaine.libelle), asc(parDomaine.rang))
+  if (choix.length === 0) return []
+  const lignes = await lireLignesServices(inArray(services.id, choix.map((c) => c.id)), [asc(services.id)], choix.length, 0)
+  const parId = new Map(lignes.map(({ id, carte }) => [id, carte]))
+  const rayons = new Map<string, RayonServicesExplorerDTO>()
+  for (const { id, domaine, libelle, nombre } of choix) {
+    const carte = parId.get(id)
+    if (carte === undefined) continue
+    const rayon = rayons.get(domaine) ?? { slug: domaine, libelle, nombre, services: [] }
+    rayon.services.push(carte)
+    rayons.set(domaine, rayon)
+  }
+  return [...rayons.values()]
 }
 
 /** Services actifs des vitrines visibles. */
 export async function listerServices(requete: ServicesExplorerQuery, now: Date): Promise<PageServicesExplorerDTO> {
   const where = and(eq(services.actif, true), sqlVitrineExplorable(now), requete.tranche === undefined ? undefined : sqlTranche(requete.tranche))
-  const [[comptage], cartes, tranches] = await Promise.all([
+  // La couverture (rayons par domaine, gratuits) n'accompagne que la première page sans tranche.
+  const couverture = requete.page === 1 && requete.tranche === undefined
+  const [[comptage], cartes, tranches, rayons, gratuits] = await Promise.all([
     db.select({ total: sql<number>`count(*)::int` })
       .from(services)
       .innerJoin(vitrines, eq(vitrines.id, services.vitrineId))
@@ -180,9 +265,11 @@ export async function listerServices(requete: ServicesExplorerQuery, now: Date):
     lireCartesServices(where, ordreServices(requete.tri), EXPLORER_PAR_PAGE, (requete.page - 1) * EXPLORER_PAR_PAGE),
     // Les tranches ne servent qu'à la première page : le client garde celles qu'il a déjà pour les suivantes (`[]`).
     requete.page === 1 ? compterTranches(now) : Promise.resolve([]),
+    couverture ? listerRayons(now) : undefined,
+    couverture ? lireCartesServices(and(where, eq(services.tarif, 'gratuit')), ordreServices('recents'), SERVICES_GRATUITS_MAX, 0) : undefined,
   ])
   const total = comptage?.total ?? 0
-  return { services: cartes, total, page: requete.page, pages: pagesExplorer(total), tranches }
+  return { services: cartes, total, page: requete.page, pages: pagesExplorer(total), tranches, ...(rayons === undefined ? {} : { rayons }), ...(gratuits === undefined ? {} : { gratuits }) }
 }
 
 /** Au plus `limite` services récents (carrousel de l'accueil) : même lecture et même ordre que « récents », ACCUEIL_PAR_VITRINE_MAX par vitrine, entrelacés. */

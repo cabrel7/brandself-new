@@ -1,105 +1,142 @@
 <script setup lang="ts">
 import { EXPLORER_SEUIL_INDEXATION } from '#shared/explorer'
 import type { CarteServiceExplorerDTO } from '#shared/dto/explorer'
-import { TRANCHES_BUDGET, estCleTranche, grouperServices, hrefServices } from '~/utils/explorer-budget'
-import { hrefPageExplorer } from '~/utils/explorer-liste'
+import { TRANCHES_BUDGET, estCleTranche, trancheDuService } from '~/utils/explorer-budget'
 import { CHEMIN_SERVICES } from '~/utils/explorer-nav'
 import { construireFilExplorer } from '~/utils/explorer-seo'
+import {
+  choixServices, composerCouverture, estFiltre, formeRayon, formuleLieu, hrefServicesFiltres, titreServicesFiltres, valeurLieu,
+} from '~/utils/explorer-services'
+import type { ChoixServices, FiltresServices } from '~/utils/explorer-services'
 
-// Services : ce qu'un professionnel propose, avec un prix de départ, un délai et ce qui est inclus. Tranches de budget en tête,
-// groupes de services en deux dispositions qui alternent (cartes, vedette + lignes), défilement infini. Les prix sont ceux affichés sur chaque vitrine.
+// Services, en deux visages. Sans filtre : un magazine (le service du jour, le budget, un rayon par domaine, les services gratuits, puis tout le
+// catalogue). Avec un filtre (domaine, lieu, budget) : une planche de résultats. Mêmes données, rendues par le serveur, défilement infini.
 definePageMeta({ key: (route) => route.fullPath })
 
 const TEXTES = {
   titre: 'Ce que vous pouvez obtenir',
-  chapo: 'Des services décrits par ce qu’ils livrent, avec un prix de départ, un délai et ce qui est compris.',
-  note: 'Choisissez une tranche de budget ; la liste se resserre. Les prix sont ceux que chaque professionnel affiche sur sa vitrine.',
-  budget: 'Votre budget',
+  chapo: 'Des services décrits par ce qu’ils livrent, avec leur prix de départ et leur durée.',
+  catalogue: 'Tout le catalogue',
+  catalogueAide: 'Du moins cher au plus cher. Les prix sont ceux que chaque professionnel affiche sur sa vitrine.',
   unite: 'services',
-  monnaie: 'Le franc CFA d’Afrique centrale (XAF) et celui d’Afrique de l’Ouest (XOF) ont la même valeur : une tranche de budget s’applique aux deux.',
-  vide: 'Aucun service dans cette tranche pour le moment',
-  videMessage: 'Essayez une autre tranche, ou créez votre vitrine pour y publier vos services.',
-  toutes: 'Voir tous les services',
+  vide: 'Aucun service ne réunit ces critères',
+  videMessage: 'Retirez un filtre ci-dessus, ou repartez de l’ensemble des services.',
+  tout: 'Voir tous les services',
 } as const
+
+/** Rayons montrés avant la rubrique « Votre budget », puis avant les services gratuits. */
+const RAYONS_AVANT_BUDGET = 2
+const RAYONS_AVANT_GRATUITS = 7
 
 const route = useRoute()
 const brut = Array.isArray(route.query.tranche) ? route.query.tranche[0] : route.query.tranche
-const tranche = estCleTranche(brut) ? brut : undefined
+const filtres: FiltresServices = {
+  tranche: estCleTranche(brut) ? brut : undefined,
+  domaine: filtreSlug(route.query.domaine),
+  lieu: filtreSlug(route.query.lieu),
+}
+const filtree = estFiltre(filtres)
 const page = pageDepuisQuery(route.query.page)
 if (page === null) throw createError({ statusCode: 404, statusMessage: 'Not Found', fatal: true })
 
-const donnees = await useExplorerServices(tranche, page)
+const resultats = filtree ? (await useExplorerServicesFiltres(filtres, page)).value : null
+const tous = filtree ? null : (await useExplorerServices(page)).value
+const { data: reperes } = await useExplorerReperes()
+const jour = useState('explorer-services-jour', () => new Date().toISOString())
+
+const premiere = resultats ?? tous
+const total = premiere?.total ?? 0
+const pages = premiere?.pages ?? 1
+const services = premiere?.services ?? []
+
+/** Sans filtre, l'API donne les domaines (rayons) et les tranches ; les lieux viennent des lieux ouverts qui ont des vitrines. */
+const choix = computed<ChoixServices>(() => {
+  if (resultats) return resultats.choix
+  const vides = choixServices([], {})
+  const lieux = reperes.value.lieux.filter((lieu) => lieu.nombre > 0)
+  return {
+    domaines: (tous?.rayons ?? []).map(({ slug, libelle, nombre }) => ({ valeur: slug, libelle, nombre })),
+    lieux: lieux.filter((lieu) => lieu.ville === null).flatMap((pays) => [
+      { valeur: valeurLieu(pays.pays), libelle: pays.libelle, nombre: null, ville: false },
+      ...lieux.filter((lieu) => lieu.ville !== null && lieu.pays === pays.pays).map((lieu) => ({ valeur: valeurLieu(lieu.pays, lieu.ville), libelle: lieu.libelle, nombre: null, ville: true })),
+    ]),
+    tranches: vides.tranches.map((t) => ({ ...t, nombre: tous?.tranches.find((lue) => lue.cle === t.valeur)?.nombre ?? null })),
+  }
+})
+
+const couverture = computed(() => composerCouverture(tous?.rayons ?? [], new Date(jour.value)))
+const gratuits = tous?.gratuits ?? []
+const tranches = tous?.tranches ?? []
+const premiereTranche = tranches.find((t) => t.nombre > 0)?.cle
+const initiauxBudget = unParVitrine(services.filter((service) => premiereTranche !== undefined && trancheDuService(service) === premiereTranche))
+
 const defilement = useDefilementInfini<CarteServiceExplorerDTO>({
-  initial: { items: donnees.value.services, page: donnees.value.page, pages: donnees.value.pages, total: donnees.value.total },
+  initial: { items: services, page, pages, total },
   cle: (service) => `${service.vitrine.username}/${service.slug}`,
   charger: async (numero, signal) => {
-    const suite = await chargerPageServices(tranche, numero, signal)
+    const suite = filtree ? await chargerServicesFiltres(filtres, numero) : await chargerPageServices(numero, signal)
     return { items: suite.services, page: suite.page, pages: suite.pages, total: suite.total }
   },
 })
-const groupes = computed(() => grouperServices(defilement.items))
-const nombreTranche = (cle: string): number | undefined => donnees.value.tranches.find((t) => t.cle === cle)?.nombre
-const hrefSuivant = donnees.value.page < donnees.value.pages ? hrefPageExplorer(CHEMIN_SERVICES, { tranche }, donnees.value.page + 1) : null
+const hrefSuivant = page < pages ? hrefServicesFiltres(filtres, page + 1) : null
+
+const titre = filtree ? titreServicesFiltres(filtres, choix.value) : TEXTES.titre
+const actifs = computed(() => [
+  ...(filtres.domaine ? [{ libelle: choix.value.domaines.find((c) => c.valeur === filtres.domaine)?.libelle ?? filtres.domaine, href: hrefServicesFiltres({ ...filtres, domaine: undefined }) }] : []),
+  ...(filtres.lieu ? [{ libelle: formuleLieu(choix.value.lieux, filtres.lieu) ?? filtres.lieu, href: hrefServicesFiltres({ ...filtres, lieu: undefined }) }] : []),
+  ...(filtres.tranche ? [{ libelle: `${TRANCHES_BUDGET.find((t) => t.cle === filtres.tranche)?.titre ?? ''} (XAF ou XOF)`, href: hrefServicesFiltres({ ...filtres, tranche: undefined }) }] : []),
+])
 const fil = construireFilExplorer({ type: 'services', fil: [], titre: 'Services', chemin: CHEMIN_SERVICES })
 
 useSeoExplorer({
   type: 'services',
   libelle: 'Services',
   description: TEXTES.chapo,
-  total: donnees.value.total,
-  page: donnees.value.page,
-  indexable: tranche === undefined && donnees.value.total >= EXPLORER_SEUIL_INDEXATION,
+  total,
+  page,
+  indexable: !filtree && total >= EXPLORER_SEUIL_INDEXATION,
   vitrines: [],
   fil,
 })
-
 </script>
 
 <template>
   <ExplorerCadre libre>
     <div class="mx-auto w-full max-w-290 px-4 pt-6 md:px-6 md:pt-10">
-      <ExplorerTetePage :titre="TEXTES.titre" :chapo="TEXTES.chapo" :note="TEXTES.note" :fil="fil" />
-
-      <nav :aria-label="TEXTES.budget" class="mb-10">
-        <p class="m-0 mb-2 text-(length:--fs-14) font-bold">
-          {{ TEXTES.budget }}
-        </p>
-        <ul class="m-0 grid list-none overflow-hidden rounded-(--rayon-carte) border border-bordure p-0 md:grid-cols-3 md:divide-x md:divide-bordure">
-          <li v-for="t in TRANCHES_BUDGET" :key="t.cle" class="m-0 border-b border-bordure last:border-b-0 md:border-b-0">
-            <NuxtLink
-              :to="tranche === t.cle ? hrefServices() : hrefServices(t.cle)"
-              :aria-current="tranche === t.cle ? 'true' : undefined"
-              class="flex min-h-20 flex-col justify-center gap-0.5 px-5 py-3 text-encre no-underline transition-colors hover:bg-surface"
-              :class="tranche === t.cle ? 'bg-accent-doux' : ''"
-            >
-              <span class="font-(family-name:--font-titre) text-(length:--fs-24) leading-tight font-medium">{{ t.titre }}</span>
-              <span class="text-(length:--fs-12) text-texte-secondaire">XAF ou XOF<template v-if="nombreTranche(t.cle) !== undefined"> · {{ nombreTranche(t.cle) }} {{ nombreTranche(t.cle) === 1 ? 'service' : 'services' }}</template></span>
-            </NuxtLink>
-          </li>
-        </ul>
-      </nav>
+      <ExplorerTetePage :titre="titre" :chapo="filtree ? null : TEXTES.chapo" :fil="fil" serree>
+        <template v-if="filtree">
+          <ExplorerFiltresActifs :filtres="actifs" :href-tout="actifs.length > 1 ? CHEMIN_SERVICES : undefined" :libelle-tout="TEXTES.tout" />
+        </template>
+      </ExplorerTetePage>
+      <ExplorerServicesPhrase :choix="choix" :filtres="filtres" class="pb-10 md:pb-14" />
     </div>
 
-    <div class="mx-auto w-full max-w-290 px-4 pb-14 md:px-6">
+    <template v-if="tous && page === 1">
+      <ExplorerServicesUne v-if="couverture.une" :service="couverture.une" class="mb-8 md:mb-12" />
+      <template v-for="(rayon, index) in couverture.rayons" :key="rayon.slug">
+        <ExplorerServicesBudget v-if="index === RAYONS_AVANT_BUDGET" :tranches="tranches" :initiaux="initiauxBudget" />
+        <ExplorerServicesGratuits v-if="index === RAYONS_AVANT_GRATUITS && gratuits.length > 0" :services="gratuits" />
+        <ExplorerServicesRayon :rayon="rayon" :forme="formeRayon(index)" />
+      </template>
+      <ExplorerServicesBudget v-if="couverture.rayons.length <= RAYONS_AVANT_BUDGET" :tranches="tranches" :initiaux="initiauxBudget" />
+      <ExplorerServicesGratuits v-if="couverture.rayons.length <= RAYONS_AVANT_GRATUITS && gratuits.length > 0" :services="gratuits" />
+    </template>
+
+    <div class="mx-auto w-full max-w-290 px-4 pb-16 md:px-6 md:pb-24">
       <ExplorerEtatVide
         v-if="defilement.items.length === 0"
         :titre="TEXTES.vide"
         :message="TEXTES.videMessage"
-        :href-secondaire="hrefServices()"
-        :libelle-secondaire="TEXTES.toutes"
-        icone="i-ph-briefcase"
+        :href="CHEMIN_SERVICES"
+        :libelle="TEXTES.tout"
       />
       <template v-else>
-        <section v-for="(groupe, index) in groupes" :key="`${groupe.cle}-${index}`" class="mb-12" :aria-labelledby="`tranche-${index}`">
-          <h2 :id="`tranche-${index}`" class="m-0 mb-5 font-(family-name:--font-titre) text-[clamp(1.5rem,3vw,2.25rem)] leading-tight font-medium tracking-[-0.02em]">
-            {{ groupe.titre }}
-          </h2>
-          <ExplorerGroupeServices :services="groupe.services" :disposition="index % 2 === 0 ? 'cartes' : 'vedette'" />
+        <ExplorerServicesPlanche v-if="filtree" :services="defilement.items" />
+        <section v-else id="catalogue" class="scroll-mt-20 pt-14 md:pt-20" aria-labelledby="titre-catalogue">
+          <ExplorerTitreRubrique id="titre-catalogue" :titre="TEXTES.catalogue" :aide="TEXTES.catalogueAide" />
+          <ExplorerServicesRepertoire :services="defilement.items" />
         </section>
         <ExplorerDefilement :etat="defilement" :href-suivant="hrefSuivant" :unite="TEXTES.unite" />
-        <p class="m-0 mt-8 text-(length:--fs-14) text-texte-secondaire">
-          {{ TEXTES.monnaie }}
-        </p>
       </template>
     </div>
   </ExplorerCadre>

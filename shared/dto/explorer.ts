@@ -119,6 +119,14 @@ export interface CarteRealisationExplorerDTO {
 }
 
 /** Service actif d'une vitrine visible. Le prix est en unité mineure de sa devise (XAF et XOF : francs). */
+export interface VitrineServiceExplorerDTO extends VitrineLieeExplorerDTO {
+  /** Portrait du professionnel (sa photo de profil, déjà publique). */
+  photo?: MediaDTO
+  /** Code pays (majuscules) et slug de la ville reconnue : de quoi filtrer les services par lieu. `null` : ville non reconnue. */
+  pays?: string
+  villeSlug?: string | null
+}
+
 export interface CarteServiceExplorerDTO {
   slug: string
   titre: string
@@ -129,8 +137,22 @@ export interface CarteServiceExplorerDTO {
   prixDevise: string | null
   /** Image PROPRE du service ; null s'il n'en a pas (jamais la photo de profil : l'interface montre alors un fond de couleur). */
   image: MediaDTO | null
-  vitrine: VitrineLieeExplorerDTO
+  vitrine: VitrineServiceExplorerDTO
+  /** Domaine (niveau 1) du métier de la vitrine ; `null` : métier non rattaché à la liste d'Explorer. */
+  domaine?: ElementFilDTO | null
 }
+
+/** Un domaine et quelques-uns de ses services (page Services) : au plus RAYON_SERVICES_MAX, RAYON_PAR_VITRINE_MAX par vitrine. */
+export interface RayonServicesExplorerDTO extends ElementFilDTO {
+  /** Nombre de services actifs du domaine (pas seulement ceux de `services`). */
+  nombre: number
+  services: CarteServiceExplorerDTO[]
+}
+
+export const RAYON_SERVICES_MAX = 5
+export const RAYON_PAR_VITRINE_MAX = 2
+/** Services gratuits montrés à part sur la page Services. */
+export const SERVICES_GRATUITS_MAX = 4
 
 export interface AccueilExplorerDTO {
   /** Listes COMPLÈTES : tous les domaines actifs, tous les pays ouverts et leurs villes actives, même à 0 vitrine (`nombre` peut valoir 0). */
@@ -180,6 +202,10 @@ export interface PageServicesExplorerDTO {
   page: number
   pages: number
   tranches: TrancheBudgetExplorerDTO[]
+  /** Page 1 sans tranche seulement : les domaines qui ont des services, dans l'ordre de la taxonomie, avec une sélection du jour. */
+  rayons?: RayonServicesExplorerDTO[]
+  /** Page 1 sans tranche seulement : services gratuits (au plus SERVICES_GRATUITS_MAX). */
+  gratuits?: CarteServiceExplorerDTO[]
 }
 
 export interface RechercheDTO {

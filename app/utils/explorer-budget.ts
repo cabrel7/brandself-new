@@ -1,6 +1,6 @@
 // Explorer : tranches de budget et affichage des prix des services. XAF et XOF ont la même valeur : une tranche vaut pour les deux.
 import type { CarteServiceExplorerDTO, TrancheBudgetExplorerDTO } from '#shared/dto/explorer'
-import { EXPLORER_BUDGET_PALIER_BAS, EXPLORER_BUDGET_PALIER_HAUT, EXPLORER_CHEMIN, EXPLORER_TRANCHES } from '#shared/explorer'
+import { EXPLORER_BUDGET_PALIER_BAS, EXPLORER_BUDGET_PALIER_HAUT, EXPLORER_CHEMIN, EXPLORER_DEVISES_BUDGET, EXPLORER_TRANCHES } from '#shared/explorer'
 import { DEVISES } from '#shared/compte'
 import type { Devise } from '#shared/compte'
 import { formatPrix } from '#shared/devises'
@@ -49,8 +49,9 @@ const LOCALE = 'fr-FR'
 /** Prix d'un service, formaté par le formateur de l'application (`formatPrix`) ; XOF, absent de la liste des devises gérées, garde la même mise en forme. */
 export function prixAffiche(service: Pick<CarteServiceExplorerDTO, 'tarif' | 'prixMontant' | 'prixDevise'>): PrixAffiche | null {
   if (service.tarif !== 'payant' || service.prixMontant === null || service.prixDevise === null) return null
+  // « 30 € » plutôt que « 30,00 € » : les centimes ne s'affichent que s'il y en a.
   const texte = estDevise(service.prixDevise)
-    ? formatPrix(service.prixMontant, service.prixDevise)
+    ? formatPrix(service.prixMontant, service.prixDevise).replace(/,00(?=\D*$)/, '')
     : `${new Intl.NumberFormat(LOCALE).format(service.prixMontant)} ${service.prixDevise}`
   const coupure = texte.search(/[\s\u00a0\u202f](?=[^\s\u00a0\u202f]*$)/)
   return coupure < 0 ? { nombre: texte, devise: '' } : { nombre: texte.slice(0, coupure), devise: texte.slice(coupure + 1) }
@@ -62,26 +63,39 @@ export function libelleSansPrix(tarif: CarteServiceExplorerDTO['tarif']): string
   return LIBELLES_SANS_PRIX[tarif]
 }
 
-export function delaiService(dureeMin: number | null): string {
-  return dureeMin === null ? 'À convenir' : formatDureeCourte(dureeMin)
+const MINUTES_PAR_HEURE = 60
+
+/** « 45 min », « 1 h 30 », « 10 h » ; `null` si la durée n'est pas connue (rien n'est affiché). */
+export function dureeLisible(dureeMin: number | null): string | null {
+  if (dureeMin === null) return null
+  if (dureeMin < MINUTES_PAR_HEURE) return formatDureeCourte(dureeMin)
+  const reste = dureeMin % MINUTES_PAR_HEURE
+  const heures = `${Math.floor(dureeMin / MINUTES_PAR_HEURE)} h`
+  return reste === 0 ? heures : `${heures} ${String(reste).padStart(2, '0')}`
 }
 
 export interface GroupeServices {
-  cle: CleTranche | 'sans-prix'
+  cle: CleTranche | 'autre-devise' | 'sans-prix'
   titre: string
   services: CarteServiceExplorerDTO[]
 }
 
-const TITRE_SANS_PRIX = 'Gratuit ou sur devis'
+const TITRES_HORS_TRANCHE = { 'autre-devise': 'En euros ou en dollars', 'sans-prix': 'Gratuit ou sur devis' } as const
+
+/** Tranche d'un service, avec la règle du serveur : payant, en XAF ou XOF. `null` : gratuit, sur devis ou autre devise (un montant en centimes). */
+export function trancheDuService(service: Pick<CarteServiceExplorerDTO, 'tarif' | 'prixMontant' | 'prixDevise'>): CleTranche | null {
+  if (service.tarif !== 'payant' || service.prixMontant === null) return null
+  return (EXPLORER_DEVISES_BUDGET as readonly (string | null)[]).includes(service.prixDevise) ? trancheDe(service.prixMontant) : null
+}
 
 /** Regroupe les lignes CONSÉCUTIVES de même tranche (la liste arrive triée) : un titre de tranche par groupe. */
 export function grouperServices(services: readonly CarteServiceExplorerDTO[]): GroupeServices[] {
   const groupes: GroupeServices[] = []
   for (const service of services) {
-    const cle: GroupeServices['cle'] = service.tarif === 'payant' && service.prixMontant !== null ? trancheDe(service.prixMontant) : 'sans-prix'
+    const cle: GroupeServices['cle'] = trancheDuService(service) ?? (service.tarif === 'payant' && service.prixMontant !== null ? 'autre-devise' : 'sans-prix')
     const dernier = groupes.at(-1)
     if (dernier && cle === dernier.cle) dernier.services.push(service)
-    else groupes.push({ cle, titre: cle === 'sans-prix' ? TITRE_SANS_PRIX : (TRANCHES_BUDGET.find((t) => t.cle === cle)?.titre ?? ''), services: [service] })
+    else groupes.push({ cle, titre: cle === 'sans-prix' || cle === 'autre-devise' ? TITRES_HORS_TRANCHE[cle] : (TRANCHES_BUDGET.find((t) => t.cle === cle)?.titre ?? ''), services: [service] })
   }
   return groupes
 }
