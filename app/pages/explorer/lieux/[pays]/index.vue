@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { cheminLieu } from '#shared/explorer'
-import { entreesVilles, hrefPageExplorer } from '~/utils/explorer-liste'
+import { hrefPageExplorer } from '~/utils/explorer-liste'
 import { construireFilExplorer } from '~/utils/explorer-seo'
 
-// Page d'un pays : les professionnels présents et les villes. Rendu serveur, lecture seule.
+// Page d'un pays : les villes, puis les professionnels présents. Rendu serveur, lecture seule.
 definePageMeta({ key: (route) => route.fullPath })
-
-const TEXTES = { enfants: 'Villes' } as const
 
 const route = useRoute()
 const pays = String(route.params.pays).toLowerCase()
@@ -18,6 +16,7 @@ const donnees = await useExplorerListe(`explorer-lieu-${pays}`, `/api/explorer/l
 const fil = construireFilExplorer({ type: 'pays', fil: donnees.value.fil, titre: donnees.value.titre, chemin })
 const defilement = useDefilementPageListe(`/api/explorer/lieux/${encodeURIComponent(pays)}`, donnees)
 const hrefSuivant = donnees.value.page < donnees.value.pages ? hrefPageExplorer(chemin, {}, donnees.value.page + 1) : null
+const { data: realisations } = await useExplorerRealisationsDe(`pays-${pays}-${page}`, donnees.value.vitrines, 'par-ville')
 
 useSeoExplorer({
   type: 'pays',
@@ -34,12 +33,12 @@ useSeoExplorer({
 
 <template>
   <ExplorerCadre libre>
-    <ExplorerPageListe
+    <ExplorerPagePays
+      :pays="pays"
       :donnees="donnees"
       :fil="fil"
-      :enfants="entreesVilles(pays, donnees.enfants)"
-      :titre-enfants="TEXTES.enfants"
       :vitrines="defilement.items"
+      :realisations="realisations"
       :defilement="defilement"
       :href-suivant="hrefSuivant"
     />

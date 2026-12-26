@@ -1,19 +1,19 @@
 <script setup lang="ts">
 import type { EntreeListeExplorer } from '~/utils/explorer-liste'
 
-// Domaines, catégories ou villes : une pastille par entrée (libellé et, quand on le connaît, nombre de vitrines).
-defineProps<{ entrees: readonly EntreeListeExplorer[] }>()
+// Domaines, métiers ou villes en liens typographiques, à la suite. Le nombre de vitrines n'apparaît que s'il y en a (jamais « 0 »).
+withDefaults(defineProps<{ entrees: readonly EntreeListeExplorer[], petite?: boolean }>(), { petite: false })
 </script>
 
 <template>
-  <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
+  <ul class="m-0 flex list-none flex-wrap p-0" :class="petite ? 'gap-x-5' : 'gap-x-8 gap-y-1'">
     <li v-for="entree in entrees" :key="entree.href" class="m-0">
       <NuxtLink
         :to="entree.href"
-        class="inline-flex min-h-(--cible-tactile) items-center gap-2 rounded-full border border-bordure bg-champ px-4 font-medium text-encre no-underline transition-colors hover:border-accent hover:bg-accent-doux"
+        class="group inline-flex min-h-(--cible-tactile) min-w-(--cible-tactile) items-baseline gap-2 py-2 text-encre no-underline"
       >
-        {{ entree.libelle }}
-        <span v-if="entree.nombre !== undefined" class="rounded-full bg-surface px-2 text-(length:--fs-12) font-semibold text-texte-secondaire">{{ entree.nombre }}</span>
+        <span class="decoration-1 underline-offset-4 group-hover:underline" :class="petite ? '' : 'font-(family-name:--font-titre) text-[clamp(1.25rem,2.4vw,1.75rem)] leading-tight font-medium'">{{ entree.libelle }}</span>
+        <span v-if="entree.nombre" class="text-(length:--fs-14) text-texte-secondaire">{{ entree.nombre }}<span class="sr-only"> {{ entree.nombre > 1 ? 'vitrines' : 'vitrine' }}</span></span>
       </NuxtLink>
     </li>
   </ul>

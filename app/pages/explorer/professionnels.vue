@@ -2,18 +2,17 @@
 import { EXPLORER_CHEMIN, EXPLORER_SEUIL_INDEXATION } from '#shared/explorer'
 import { hrefPageExplorer } from '~/utils/explorer-liste'
 import { CHEMIN_PROFESSIONNELS } from '~/utils/explorer-nav'
-import { VUE_PAR_DEFAUT, VUES_PROFESSIONNELS, estTriProfessionnels, grouperProfessionnels, lignesProfessionnels } from '~/utils/explorer-professionnels'
+import { VUE_PAR_DEFAUT, VUES_PROFESSIONNELS, composerProfessionnels, estTriProfessionnels, grouperProfessionnels, lignesProfessionnels } from '~/utils/explorer-professionnels'
 import type { LigneProfessionnel } from '~/utils/explorer-professionnels'
 import { construireFilExplorer, libelleNombreProfessionnels } from '~/utils/explorer-seo'
 
-// Professionnels : fiches portrait grand format (sens alterné), trois vues (par métier, par ville, de A à Z), défilement infini.
+// Professionnels : des portraits, en rangées de une, deux puis trois personnes, trois vues (par métier, par ville, de A à Z), défilement infini.
 // Rendu serveur de la première page ; l'adresse (`?tri=`) décide de la vue. Hors de l'index tant que la liste est courte (règle commune).
 definePageMeta({ key: (route) => route.fullPath })
 
 const TEXTES = {
   titre: 'Les professionnels',
-  chapo: 'Celles et ceux qui ont publié leur vitrine. Parcourez-les par métier, par ville, ou de A à Z.',
-  note: 'Pour chacun : son métier, sa ville et ce qu’il propose, sur sa vitrine.',
+  chapo: 'Leur visage, leur métier, leur ville, et ce qu’ils proposent.',
   vues: 'Choisir une vue',
   unite: 'professionnels',
 } as const
@@ -34,6 +33,12 @@ const defilement = useDefilementInfini<LigneProfessionnel>({
   },
 })
 const groupes = computed(() => grouperProfessionnels(defilement.items, tri))
+const passages = computed(() => composerProfessionnels(groupes.value))
+/** Le titre d'un groupe dit déjà le métier ou la ville. */
+const sauf = tri === 'metier' || tri === 'ville' ? tri : null
+const idGroupe = (cle: string): string => `groupe-${groupes.value.findIndex((g) => g.cle === cle)}`
+const classeTitre = 'm-0 mb-5 leading-tight font-medium tracking-[-0.015em] text-balance text-accent-texte'
+const PLACES = { large: '', duo: 'md:grid-cols-2 md:gap-x-10 lg:gap-x-14', trio: 'md:grid-cols-3 md:gap-x-6 lg:gap-x-10' } as const
 const hrefSuivant = donnees.value.page < donnees.value.pages ? hrefPageExplorer(CHEMIN_PROFESSIONNELS, { tri }, donnees.value.page + 1) : null
 const fil = construireFilExplorer({ type: 'professionnels', fil: [], titre: TEXTES.titre, chemin: CHEMIN_PROFESSIONNELS })
 
@@ -52,19 +57,19 @@ useSeoExplorer({
 <template>
   <ExplorerCadre libre>
     <div class="mx-auto w-full max-w-290 px-4 pt-6 md:px-6 md:pt-10">
-      <ExplorerTetePage :titre="TEXTES.titre" :chapo="TEXTES.chapo" :note="TEXTES.note" :fil="fil" />
+      <ExplorerTetePage :titre="TEXTES.titre" :chapo="TEXTES.chapo" :fil="fil" serree />
     </div>
 
-    <div class="sticky top-16 z-20 border-y border-bordure bg-fond/95 backdrop-blur-sm">
+    <div class="sticky top-16 z-30 border-y border-bordure bg-fond/95 backdrop-blur-sm">
       <div class="mx-auto flex w-full max-w-290 flex-wrap items-center gap-3 px-4 py-2 md:px-6">
-        <nav :aria-label="TEXTES.vues" class="flex rounded-full bg-surface p-1">
+        <nav :aria-label="TEXTES.vues" class="-ml-3 flex">
           <NuxtLink
             v-for="vue in VUES_PROFESSIONNELS"
             :key="vue.tri"
             :to="`${EXPLORER_CHEMIN}/professionnels?tri=${vue.tri}`"
             :aria-current="vue.tri === tri ? 'true' : undefined"
-            class="inline-flex min-h-(--cible-tactile) items-center rounded-full px-4 text-(length:--fs-14) font-semibold no-underline transition-colors"
-            :class="vue.tri === tri ? 'bg-encre text-fond' : 'text-texte-secondaire hover:text-encre'"
+            class="inline-flex min-h-(--cible-tactile) items-center px-3 font-semibold decoration-2 underline-offset-8 transition-colors"
+            :class="vue.tri === tri ? 'text-encre underline decoration-accent' : 'text-texte-secondaire no-underline hover:text-encre'"
           >
             {{ vue.libelle }}
           </NuxtLink>
@@ -78,12 +83,24 @@ useSeoExplorer({
     <div class="mx-auto w-full max-w-290 px-4 py-6 md:px-6 md:py-10">
       <ExplorerListeVitrines v-if="defilement.items.length === 0" :vitrines="[]" />
       <template v-else>
-        <section v-for="(groupe, index) in groupes" :key="groupe.cle" class="mb-6" :aria-labelledby="`groupe-${index}`">
-          <h2 :id="`groupe-${index}`" class="m-0 mt-8 mb-2 font-(family-name:--font-titre) text-[clamp(1.5rem,3vw,2.25rem)] leading-tight font-medium tracking-[-0.02em]">
-            {{ groupe.titre }}
-          </h2>
-          <ExplorerFichePortrait v-for="(fiche, rang) in groupe.vitrines" :key="fiche.username" :fiche="fiche" :inverse="rang % 2 === 1" />
-        </section>
+        <template v-for="passage in passages" :key="passage.type === 'groupe' ? passage.groupe.cle : passage.rangee.elements[0]?.cle">
+          <div v-if="passage.type === 'reunis'" class="grid gap-y-12 pb-14 md:pb-20" :class="PLACES[passage.rangee.forme]">
+            <section v-for="groupe in passage.rangee.elements" :key="groupe.cle" :aria-labelledby="idGroupe(groupe.cle)">
+              <h2 :id="idGroupe(groupe.cle)" class="text-(length:--fs-20)" :class="classeTitre">
+                {{ groupe.titre }}
+              </h2>
+              <ExplorerFichePortrait v-for="fiche in groupe.vitrines" :key="fiche.username" :fiche="fiche" :forme="passage.rangee.forme" :inverse="passage.rangee.inverse" :sauf="sauf" />
+            </section>
+          </div>
+          <section v-else :aria-labelledby="idGroupe(passage.groupe.cle)">
+            <h2 :id="idGroupe(passage.groupe.cle)" class="text-[clamp(1.75rem,4vw,3rem)]" :class="classeTitre">
+              {{ passage.groupe.titre }}
+            </h2>
+            <div v-for="rangee in passage.rangees" :key="rangee.elements[0]?.username" class="grid gap-y-12 pb-14 md:pb-20" :class="PLACES[rangee.forme]">
+              <ExplorerFichePortrait v-for="fiche in rangee.elements" :key="fiche.username" :fiche="fiche" :forme="rangee.forme" :inverse="rangee.inverse" :sauf="sauf" />
+            </div>
+          </section>
+        </template>
         <ExplorerDefilement :etat="defilement" :href-suivant="hrefSuivant" :unite="TEXTES.unite" />
       </template>
     </div>

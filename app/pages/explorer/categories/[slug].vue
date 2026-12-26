@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { cheminCategorie } from '#shared/explorer'
-import { entreesCategories, hrefPageExplorer } from '~/utils/explorer-liste'
+import { hrefPageExplorer } from '~/utils/explorer-liste'
 import { construireFilExplorer } from '~/utils/explorer-seo'
 
 // Page d'une catégorie (domaine, catégorie ou métier) : rendu serveur, lecture seule.
 definePageMeta({ key: (route) => route.fullPath })
-
-const TEXTES = { enfants: 'Les métiers de ce domaine' } as const
 
 const route = useRoute()
 const slug = String(route.params.slug)
@@ -18,6 +16,8 @@ const fil = construireFilExplorer({ type: 'categorie', fil: donnees.value.fil, t
 const url = `/api/explorer/categories/${encodeURIComponent(slug)}`
 const defilement = useDefilementPageListe(url, donnees)
 const hrefSuivant = donnees.value.page < donnees.value.pages ? hrefPageExplorer(cheminCategorie(slug), {}, donnees.value.page + 1) : null
+const { data: realisations } = await useExplorerRealisationsDe(`categorie-${slug}-${page}`, donnees.value.vitrines)
+const voisins = await useExplorerVoisins(slug, donnees.value.fil)
 
 useSeoExplorer({
   type: 'categorie',
@@ -33,12 +33,12 @@ useSeoExplorer({
 
 <template>
   <ExplorerCadre libre>
-    <ExplorerPageListe
+    <ExplorerPageCategorie
       :donnees="donnees"
       :fil="fil"
-      :enfants="entreesCategories(donnees.enfants)"
-      :titre-enfants="TEXTES.enfants"
       :vitrines="defilement.items"
+      :realisations="realisations"
+      :voisins="voisins"
       :defilement="defilement"
       :href-suivant="hrefSuivant"
     />

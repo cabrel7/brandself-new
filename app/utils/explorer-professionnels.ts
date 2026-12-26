@@ -61,3 +61,57 @@ export function grouperProfessionnels(lignes: readonly LigneProfessionnel[], tri
   }
   return groupes
 }
+
+export type FormeFiche = 'large' | 'duo' | 'trio'
+
+/** Une rangée : un à trois professionnels, la place que chacun y prend, et le sens de la photo pour une fiche large. */
+export interface RangeeProfessionnels<T> {
+  forme: FormeFiche
+  inverse: boolean
+  elements: T[]
+}
+
+const RYTHME = [1, 2, 3] as const
+const FORMES: Record<number, FormeFiche> = { 1: 'large', 2: 'duo', 3: 'trio' }
+
+/**
+ * Découpe une suite en rangées de 1, 2 puis 3 places, en boucle. `rang` compte les rangées de TOUTE la page : le rythme (et l'alternance gauche / droite
+ * des fiches larges) ne repart jamais à zéro d'un groupe à l'autre.
+ */
+export function rythmer<T>(elements: readonly T[], rang: { rangees: number, larges: number }): RangeeProfessionnels<T>[] {
+  const rangees: RangeeProfessionnels<T>[] = []
+  for (let debut = 0; debut < elements.length;) {
+    const taille = Math.min(RYTHME[rang.rangees % RYTHME.length] ?? 1, elements.length - debut)
+    const forme = FORMES[taille] ?? 'large'
+    rangees.push({ forme, inverse: forme === 'large' && rang.larges % 2 === 1, elements: elements.slice(debut, debut + taille) })
+    if (forme === 'large') rang.larges += 1
+    rang.rangees += 1
+    debut += taille
+  }
+  return rangees
+}
+
+/** Suite de la page : des groupes d'une seule personne, réunis sur une même rangée, ou un groupe de plusieurs personnes avec ses propres rangées. */
+export type PassageProfessionnels =
+  | { type: 'reunis', rangee: RangeeProfessionnels<GroupeProfessionnels> }
+  | { type: 'groupe', groupe: GroupeProfessionnels, rangees: RangeeProfessionnels<FicheProfessionnelExplorerDTO>[] }
+
+export function composerProfessionnels(groupes: readonly GroupeProfessionnels[]): PassageProfessionnels[] {
+  const rang = { rangees: 0, larges: 0 }
+  const passages: PassageProfessionnels[] = []
+  let seuls: GroupeProfessionnels[] = []
+  const vider = (): void => {
+    passages.push(...rythmer(seuls, rang).map((rangee): PassageProfessionnels => ({ type: 'reunis', rangee })))
+    seuls = []
+  }
+  for (const groupe of groupes) {
+    if (groupe.vitrines.length === 1) {
+      seuls.push(groupe)
+      continue
+    }
+    vider()
+    passages.push({ type: 'groupe', groupe, rangees: rythmer(groupe.vitrines, rang) })
+  }
+  vider()
+  return passages
+}
