@@ -133,7 +133,7 @@ export interface CarteServiceExplorerDTO {
 }
 
 export interface AccueilExplorerDTO {
-  /** Seuls les domaines et les lieux qui ont au moins une vitrine sont listés. */
+  /** Listes COMPLÈTES : tous les domaines actifs, tous les pays ouverts et leurs villes actives, même à 0 vitrine (`nombre` peut valoir 0). */
   domaines: EnfantExplorerDTO[]
   lieux: LieuExplorerDTO[]
   nouveautes: CarteVitrineDTO[]

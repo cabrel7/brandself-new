@@ -22,16 +22,17 @@ async function sitemap(): Promise<string[]> {
 }
 
 describe('API Explorer : accueil', () => {
-  it('should list only the domains and places that hold a visible vitrine, plus the latest ones', async () => {
-    const vide = (await appelerExplorer('accueil')).corps as AccueilExplorerDTO
-    expect(vide).toEqual({ domaines: [], lieux: [], nouveautes: [], realisations: [], besoins: [], aLaUne: null, voisines: [], services: [], selections: [] })
+  it('should give empty rows without any vitrine, then the real counts and the latest ones', async () => {
+    const { domaines, lieux, ...rangees } = (await appelerExplorer('accueil')).corps as AccueilExplorerDTO
+    expect([...domaines, ...lieux].every((e) => e.nombre === 0)).toBe(true)
+    expect(rangees).toEqual({ nouveautes: [], realisations: [], besoins: [], aLaUne: null, voisines: [], services: [], selections: [] })
 
     const v = await creerVitrineExplorable({ username: 'dr-un' })
     await viderCompteurs()
     const reponse = await appelerExplorer('accueil')
     expect(reponse.status).toBe(200)
     const accueil = reponse.corps as AccueilExplorerDTO
-    expect(accueil.domaines).toEqual([{ slug: 'sante', libelle: 'Santé', nombre: 1 }])
+    expect(accueil.domaines.filter((d) => d.nombre > 0)).toEqual([{ slug: 'sante', libelle: 'Santé', nombre: 1 }])
     expect(accueil.lieux).toEqual(expect.arrayContaining([
       { pays: 'CM', ville: null, slug: 'cm', libelle: 'Cameroun', nombre: 1 },
       { pays: 'CM', ville: 'douala', slug: 'douala', libelle: 'Douala', nombre: 1 },
@@ -66,7 +67,7 @@ describe('API Explorer : visibilité dans les listes et le sitemap', () => {
     ['dépubliée', { publiee: false }],
     ['d’un propriétaire suspendu', { suspendu: true }],
     ['dans un pays fermé', { pays: 'FR' }],
-  ])('should hide a vitrine %s everywhere (lists, places, search, sitemap) — the category then answers 404', async (_nom, options) => {
+  ])('should hide a vitrine %s everywhere (lists, places, search, sitemap)', async (_nom, options) => {
     // 3 vitrines visibles rendent la catégorie indexable : l'intruse ne doit apparaître nulle part.
     for (let i = 0; i < EXPLORER_SEUIL_INDEXATION; i++) await creerVitrineExplorable({ username: `visible-${i}` })
     const intruse = await creerVitrineExplorable({ username: 'intruse', ...options })
@@ -110,14 +111,14 @@ describe('API Explorer : visibilité dans les listes et le sitemap', () => {
     const v = await creerVitrineExplorable()
     expect(await usernames('cardiologue')).toEqual([v.username])
     await suspendreUtilisateur(v.userId, true)
-    expect((await categorie('cardiologue')).status).toBe(404)
+    expect(await usernames('cardiologue')).toEqual([])
     await suspendreUtilisateur(v.userId, false)
     expect(await usernames('cardiologue')).toEqual([v.username])
   })
 
   it('should make a vitrine appear only once explorer_ouvert_le is reached', async () => {
     const v = await creerVitrineExplorable({ ouvertLe: new Date(Date.now() + 3_600_000) })
-    expect((await categorie('cardiologue')).status).toBe(404)
+    expect(await usernames('cardiologue')).toEqual([])
     await db.update(vitrines).set({ explorerOuvertLe: new Date(Date.now() - 1000) }).where(eq(vitrines.id, v.id))
     expect(await usernames('cardiologue')).toEqual([v.username])
   })
@@ -129,17 +130,16 @@ describe('API Explorer : visibilité dans les listes et le sitemap', () => {
     const ferme = await appelerExplorer('lieux-pays', { pays: 'cm' })
     expect(ferme.status).toBe(404)
     expect((await appelerExplorer('lieux-ville', { pays: 'cm', ville: 'douala' })).status).toBe(404)
-    expect((await categorie('cardiologue')).status).toBe(404)
+    expect(await usernames('cardiologue')).toEqual([])
   })
 })
 
 describe('API Explorer : catégories', () => {
-  it('should answer 404 CATEGORIE_INTROUVABLE for an unknown slug, an invalid slug, an empty category and an inactive one', async () => {
+  it('should answer 404 CATEGORIE_INTROUVABLE for an unknown slug, an invalid slug and an inactive category', async () => {
     await creerVitrineExplorable()
     const inconnue = await categorie('nexiste-pas')
     expect(inconnue).toMatchObject({ status: 404, code: 'CATEGORIE_INTROUVABLE' })
     expect(await categorie('Pas Un Slug!')).toMatchObject({ status: 404, code: 'CATEGORIE_INTROUVABLE' })
-    expect(await categorie('nutritionniste')).toMatchObject({ status: 404, code: 'CATEGORIE_INTROUVABLE' })
     await desactiverCategorie('cat-cardiologue')
     expect(await categorie('cardiologue')).toMatchObject({ status: 404, code: 'CATEGORIE_INTROUVABLE' })
     await reactiverCategorie('cat-cardiologue')
@@ -178,10 +178,11 @@ describe('API Explorer : catégories', () => {
       { slug: 'medecine', libelle: 'Médecine', nombre: 3 },
       { slug: 'soins-dentaires', libelle: 'Soins dentaires', nombre: 1 },
       { slug: 'sante-mentale', libelle: 'Santé mentale', nombre: 1 },
+      { slug: 'soins-reeducation', libelle: 'Soins et rééducation', nombre: 0 },
     ])
     const medecine = (await categorie('medecine')).corps as PageListeDTO
     expect(medecine).toMatchObject({ total: 3, fil: [{ slug: 'sante', libelle: 'Santé' }] })
-    expect(medecine.enfants.map((e) => [e.slug, e.nombre])).toEqual([['cardiologue', 2], ['pediatre', 1]])
+    expect(medecine.enfants.map((e) => [e.slug, e.nombre])).toEqual([['medecin-generaliste', 0], ['cardiologue', 2], ['pediatre', 1], ['gynecologue', 0]])
     const accueil = (await appelerExplorer('accueil')).corps as AccueilExplorerDTO
     expect(accueil.domaines.find((d) => d.slug === 'sante')?.nombre).toBe(5)
     expect(accueil.domaines.find((d) => d.slug === 'bien-etre-beaute')?.nombre).toBe(1)
@@ -216,7 +217,8 @@ describe('API Explorer : lieux', () => {
     const pays = (await appelerExplorer('lieux-pays', { pays: 'CM' })).corps as PageListeDTO
     expect(pays).toMatchObject({ titre: 'Cameroun', total: 2, fil: [], indexable: false })
     expect(pays.enfants).toEqual(expect.arrayContaining([{ slug: 'douala', libelle: 'Douala', nombre: 1 }, { slug: 'yaounde', libelle: 'Yaoundé', nombre: 1 }]))
-    expect(pays.enfants).toHaveLength(2)
+    expect(pays.enfants.filter((e) => e.nombre > 0)).toHaveLength(2)
+    expect(pays.enfants.slice(0, 2).map((e) => e.slug)).toEqual(['douala', 'yaounde'])
 
     const ville = await appelerExplorer('lieux-ville', { pays: 'cm', ville: 'douala' })
     expect(ville.status).toBe(200)
@@ -224,14 +226,12 @@ describe('API Explorer : lieux', () => {
     expect(((ville.corps as PageListeDTO).vitrines.map((c) => c.username))).toEqual(['pro-dla'])
   })
 
-  it('should answer 404 for an unknown country, an unknown city, a city of another country, and a city without vitrine', async () => {
+  it('should answer 404 for an unknown country, a closed one, an unknown city and a city of another country', async () => {
     await creerVitrineExplorable()
     expect((await appelerExplorer('lieux-pays', { pays: 'zz' })).status).toBe(404)
     expect((await appelerExplorer('lieux-pays', { pays: 'fr' })).status).toBe(404)
-    expect((await appelerExplorer('lieux-pays', { pays: 'sn' })).status).toBe(404)
     expect((await appelerExplorer('lieux-ville', { pays: 'cm', ville: 'nulle-part' })).status).toBe(404)
     expect((await appelerExplorer('lieux-ville', { pays: 'ci', ville: 'douala' })).status).toBe(404)
-    expect((await appelerExplorer('lieux-ville', { pays: 'cm', ville: 'bafoussam' })).status).toBe(404)
   })
 
   it('should be indexable and in the sitemap from 3 vitrines, with lastmod = the latest update of the counted vitrines', async () => {

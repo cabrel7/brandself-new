@@ -63,27 +63,27 @@ export function sqlDansPays(code: string): SQL {
   return sql`upper(btrim(${vitrines.pays})) = ${code.toUpperCase()}`
 }
 
+/** Enfants COMPLETS (0 vitrine compris) : `nombre` reste exact, l'interface décide d'afficher ou non le compteur. */
 function enfants<T extends { id: string, slug: string, libelle: string }>(lignes: T[], nombre: (ligne: T) => number): EnfantExplorerDTO[] {
-  return lignes.map((l) => ({ slug: l.slug, libelle: l.libelle, nombre: nombre(l) })).filter((e) => e.nombre > 0)
+  return lignes.map((l) => ({ slug: l.slug, libelle: l.libelle, nombre: nombre(l) }))
 }
 
 // ─── Accueil ───────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** Tous les pays ouverts puis toutes leurs villes actives (0 vitrine compris), les plus fournis d'abord, puis par ordre alphabétique. */
 function lieuxDe(compteurs: Compteurs, paysOuverts: Array<{ code: string, libelle: string }>, villes: Array<{ id: string, paysCode: string, slug: string, libelle: string }>): LieuExplorerDTO[] {
   const ouverts = new Set(paysOuverts.map((p) => p.code))
   const parPays: LieuExplorerDTO[] = paysOuverts
     .map((p) => ({ pays: p.code, ville: null, slug: p.code.toLowerCase(), libelle: p.libelle, nombre: compteurDe(compteurs.pays, p.code).nombre }))
-    .filter((l) => l.nombre > 0)
     .sort((a, b) => b.nombre - a.nombre || a.libelle.localeCompare(b.libelle, 'fr'))
   const parVille: LieuExplorerDTO[] = villes
     .filter((v) => ouverts.has(v.paysCode))
     .map((v) => ({ pays: v.paysCode, ville: v.slug, slug: v.slug, libelle: v.libelle, nombre: compteurDe(compteurs.villes, v.id).nombre }))
-    .filter((l) => l.nombre > 0)
     .sort((a, b) => b.nombre - a.nombre || a.libelle.localeCompare(b.libelle, 'fr'))
   return [...parPays, ...parVille]
 }
 
-/** Accueil : domaines et lieux qui ont au moins une vitrine, nouveautés, réalisations, besoins, « À la une », services récents et sélections. */
+/** Accueil : tous les domaines actifs et tous les lieux ouverts (0 vitrine compris), nouveautés, réalisations, besoins, « À la une », services récents et sélections. */
 export async function lireAccueil(now: Date): Promise<AccueilExplorerDTO> {
   const compteursPrets = lireCompteurs(now)
   const [compteurs, domaines, paysOuverts, villes, nouveautes, realisations, uneEtVoisines, servicesRecents, editorial] = await Promise.all([
@@ -116,7 +116,7 @@ export async function lireAccueil(now: Date): Promise<AccueilExplorerDTO> {
 
 // ─── Catégorie ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Page d'une catégorie (domaine, catégorie ou métier) : ses vitrines (sous-arbre), ses enfants non vides, son fil. 404 si inconnue, inactive ou vide. */
+/** Page d'une catégorie (domaine, catégorie ou métier) : ses vitrines (sous-arbre), tous ses enfants actifs, son fil. Sans vitrine : 200 et liste vide. 404 si inconnue ou inactive, ou au-delà de la dernière page. */
 export async function lireCategorie(slug: string, page: number, now: Date): Promise<PageListeDTO> {
   const [categorie] = await db.select().from(explorerCategories).where(and(eq(explorerCategories.slug, slug), eq(explorerCategories.actif, true))).limit(1)
   if (!categorie) throw new NotFoundError('CATEGORIE_INTROUVABLE')
@@ -126,7 +126,7 @@ export async function lireCategorie(slug: string, page: number, now: Date): Prom
     db.select().from(explorerCategories).where(eq(explorerCategories.actif, true)).orderBy(explorerCategories.ordre, explorerCategories.libelle),
   ])
   const pages = pagesExplorer(total)
-  if (total === 0 || page > pages) throw new NotFoundError('CATEGORIE_INTROUVABLE')
+  if (page > pages) throw new NotFoundError('CATEGORIE_INTROUVABLE')
   const parId = new Map(toutes.map((c) => [c.id, c]))
   const fil: ElementFilDTO[] = []
   for (let parent = categorie.parentId === null ? undefined : parId.get(categorie.parentId); parent !== undefined; parent = parent.parentId === null ? undefined : parId.get(parent.parentId)) {
@@ -154,7 +154,7 @@ async function lirePaysOuvert(code: string): Promise<{ code: string, libelle: st
   return ligne
 }
 
-/** Page d'un pays ouvert : ses vitrines, ses villes non vides. 404 si pays inconnu ou fermé, ou sans vitrine. */
+/** Page d'un pays ouvert : ses vitrines, toutes ses villes actives. Sans vitrine : 200 et liste vide. 404 si pays inconnu ou fermé, ou au-delà de la dernière page. */
 export async function lireLieuPays(code: string, page: number, now: Date): Promise<PageListeDTO> {
   const lieu = await lirePaysOuvert(code)
   const [{ cartes, total }, compteurs, villes] = await Promise.all([
@@ -163,7 +163,7 @@ export async function lireLieuPays(code: string, page: number, now: Date): Promi
     db.select().from(explorerVilles).where(and(eq(explorerVilles.paysCode, lieu.code), eq(explorerVilles.actif, true))).orderBy(explorerVilles.libelle),
   ])
   const pages = pagesExplorer(total)
-  if (total === 0 || page > pages) throw new NotFoundError('LIEU_INTROUVABLE')
+  if (page > pages) throw new NotFoundError('LIEU_INTROUVABLE')
   return {
     titre: lieu.libelle,
     description: null,
@@ -177,14 +177,14 @@ export async function lireLieuPays(code: string, page: number, now: Date): Promi
   }
 }
 
-/** Page d'une ville d'un pays ouvert. 404 si la ville n'appartient pas à ce pays, est inactive ou sans vitrine. */
+/** Page d'une ville d'un pays ouvert. Sans vitrine : 200 et liste vide. 404 si la ville n'appartient pas à ce pays ou est inactive, ou au-delà de la dernière page. */
 export async function lireLieuVille(code: string, slug: string, page: number, now: Date): Promise<PageListeDTO> {
   const lieu = await lirePaysOuvert(code)
   const [ville] = await db.select().from(explorerVilles).where(and(eq(explorerVilles.paysCode, lieu.code), eq(explorerVilles.slug, slug), eq(explorerVilles.actif, true))).limit(1)
   if (!ville) throw new NotFoundError('LIEU_INTROUVABLE')
   const { cartes, total } = await listerCartes(and(sqlDansPays(lieu.code), eq(vitrines.explorerVilleId, ville.id)), page, now)
   const pages = pagesExplorer(total)
-  if (total === 0 || page > pages) throw new NotFoundError('LIEU_INTROUVABLE')
+  if (page > pages) throw new NotFoundError('LIEU_INTROUVABLE')
   return {
     titre: ville.libelle,
     description: null,
