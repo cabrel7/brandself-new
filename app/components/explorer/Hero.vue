@@ -38,7 +38,7 @@ const TEXTES = {
       <p data-masque="texte" class="mt-4 mb-0 max-w-xl text-[clamp(1.0625rem,2.2vw,1.25rem)] text-(--sur-nuit-doux) md:mt-5">
         {{ TEXTES.sousTitre }}
       </p>
-      <div class="mt-6 max-w-176 md:mt-7">
+      <div data-masque="champ" class="mt-6 max-w-176 md:mt-7">
         <ExplorerChampRecherche :lieux="lieux" sombre />
       </div>
       <ExplorerVisages v-if="visages.length > 0" :vitrines="visages" class="mt-6 md:mt-8" />
