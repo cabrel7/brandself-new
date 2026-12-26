@@ -1,12 +1,12 @@
-// Accueil d'Explorer : seuils des rangées et rotation des teintes des services sans image (fonctions pures).
+// Accueil d'Explorer : seuils des rangées, composition des lieux et recherches proposées (fonctions pures).
 import { describe, expect, it } from 'vitest'
 import { ACCUEIL_RANGEE_MIN } from '../../shared/dto/explorer'
 import { FAISCEAUX_HERO } from '../../app/utils/explorer-hero'
-import { SELECTIONS_MIN, TEINTES_SERVICE, nombreVilles, rangeesAccueil, teinteService } from '../../app/utils/explorer-accueil'
+import { RECHERCHES_FREQUENTES_MAX, SELECTIONS_MIN, VILLES_EN_GRAND_MAX, composerVilles, prenomDe, rangeesAccueil, recherchesFrequentes } from '../../app/utils/explorer-accueil'
 
-const AUCUN = { besoins: 0, realisations: 0, services: 0, lieux: [], selections: 0 }
-const ville = { ville: 'douala' }
-const pays = { ville: null }
+const AUCUN = { besoins: 0, realisations: 0, services: 0, lieux: 0, selections: 0 }
+const lieuVille = (pays: string, slug: string, libelle: string, nombre: number) => ({ pays, ville: slug, slug, libelle, nombre })
+const lieuPays = (pays: string, libelle: string, nombre: number) => ({ pays, ville: null, slug: pays.toLowerCase(), libelle, nombre })
 
 describe('rangeesAccueil : seuil avant d’afficher une rangée', () => {
   it('sans données, aucune rangée', () => {
@@ -24,31 +24,56 @@ describe('rangeesAccueil : seuil avant d’afficher une rangée', () => {
     expect(rangeesAccueil({ ...AUCUN, selections: SELECTIONS_MIN }).selections).toBe(true)
   })
 
-  it('villes : on compte les villes, ou les pays tant qu’aucune ville n’a de vitrine', () => {
-    expect(nombreVilles([pays, pays, pays, ville])).toBe(1)
-    expect(nombreVilles([pays, pays, pays])).toBe(3)
-    expect(rangeesAccueil({ ...AUCUN, lieux: [ville, ville, ville] }).villes).toBe(true)
-    expect(rangeesAccueil({ ...AUCUN, lieux: [pays, pays, pays, ville] }).villes).toBe(false)
+  it('villes : affichées dès qu’un lieu est ouvert, même sans vitrine', () => {
+    expect(rangeesAccueil({ ...AUCUN, lieux: 1 }).villes).toBe(true)
   })
 })
 
-describe('teinteService : rotation de couleurs déterministe', () => {
-  it('stable : même position, même teinte', () => {
-    expect(teinteService(5)).toBe(teinteService(5))
-    expect(teinteService(5, 2)).toBe(teinteService(5, 2))
+describe('composerVilles : « Près de chez vous »', () => {
+  const LIEUX = [
+    lieuPays('CM', 'Cameroun', 9), lieuPays('TG', 'Togo', 0),
+    ...Array.from({ length: VILLES_EN_GRAND_MAX + 1 }, (_, i) => lieuVille('CM', `v${i}`, `Ville ${i}`, 9 - i)),
+    lieuVille('CM', 'kribi', 'Kribi', 0), lieuVille('TG', 'lome', 'Lomé', 0),
+  ]
+  it('en grand : seulement les villes qui ont des vitrines, les plus fournies, en nombre borné', () => {
+    const { grandes } = composerVilles(LIEUX)
+    expect(grandes).toHaveLength(VILLES_EN_GRAND_MAX)
+    expect(grandes[0]).toEqual({ cle: 'CM-v0', nom: 'Ville 0', href: '/explorer/lieux/cm/v0', nombre: 9 })
+    expect(composerVilles([lieuPays('TG', 'Togo', 0), lieuVille('TG', 'lome', 'Lomé', 0)]).grandes).toEqual([])
   })
-
-  it('deux cartes voisines n’ont jamais la même teinte, quel que soit le décalage', () => {
-    for (const decalage of [0, 1, 3, 7]) {
-      for (let i = 0; i < 40; i += 1) expect(teinteService(i, decalage)).not.toBe(teinteService(i + 1, decalage))
-    }
+  it('chaque pays garde TOUTES ses villes, celles à 0 comprises', () => {
+    const { pays } = composerVilles(LIEUX)
+    expect(pays.map((p) => p.nom)).toEqual(['Cameroun', 'Togo'])
+    expect(pays[0]?.villes).toHaveLength(VILLES_EN_GRAND_MAX + 2)
+    expect(pays[1]?.villes.map((v) => v.href)).toEqual(['/explorer/lieux/tg/lome'])
   })
+})
 
-  it('panache toutes les teintes de la palette (3 ou 4), et rien d’autre', () => {
-    expect(TEINTES_SERVICE.length).toBeGreaterThanOrEqual(3)
-    expect(TEINTES_SERVICE.length).toBeLessThanOrEqual(4)
-    const vues = new Set(Array.from({ length: TEINTES_SERVICE.length }, (_, i) => teinteService(i)))
-    expect(vues.size).toBe(TEINTES_SERVICE.length)
+describe('recherchesFrequentes : jamais une impasse', () => {
+  const LIEUX = [lieuPays('CM', 'Cameroun', 2), lieuVille('CM', 'douala', 'Douala', 2), lieuVille('CM', 'kribi', 'Kribi', 0)]
+  it('sans vitrine, aucune proposition', () => {
+    expect(recherchesFrequentes([], LIEUX)).toEqual([])
+  })
+  it('un métier et une ville réels, un seul par métier, les plus courts d’abord, la dernière sans ville', () => {
+    const vitrines = [
+      { metier: 'Avocate d’affaires', ville: 'Douala' }, { metier: 'Photographe', ville: 'Douala' }, { metier: 'photographe', ville: 'Douala' },
+      { metier: 'Styliste', ville: 'Kribi' }, { metier: 'Notaire', ville: 'Douala' },
+    ]
+    const proposees = recherchesFrequentes(vitrines, LIEUX)
+    expect(proposees).toHaveLength(RECHERCHES_FREQUENTES_MAX)
+    expect(proposees).toEqual([
+      { libelle: 'photographe à Douala', href: '/explorer/recherche?q=photographe&pays=cm&ville=douala' },
+      // Kribi n'a aucune vitrine reconnue : la ville n'est pas proposée.
+      { libelle: 'styliste', href: '/explorer/recherche?q=styliste' },
+      { libelle: 'notaire', href: '/explorer/recherche?q=notaire' },
+    ])
+  })
+})
+
+describe('prenomDe', () => {
+  it('ignore la civilité', () => {
+    expect(prenomDe('Dr Christelle Abena')).toBe('Christelle')
+    expect(prenomDe('Yannick Ebongue')).toBe('Yannick')
   })
 })
 

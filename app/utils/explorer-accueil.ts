@@ -1,7 +1,7 @@
 // Accueil d'Explorer (hub) : liens et libellés dérivés des données de l'API. Fonctions pures, sans Vue.
 import { ACCUEIL_RANGEE_MIN } from '#shared/dto/explorer'
-import type { BesoinExplorerDTO, CarteServiceExplorerDTO, LieuExplorerDTO, MiniServiceExplorerDTO, SelectionExplorerDTO } from '#shared/dto/explorer'
-import { EXPLORER_CHEMIN, cheminCategorie } from '#shared/explorer'
+import type { BesoinExplorerDTO, CarteServiceExplorerDTO, CarteVitrineDTO, LieuExplorerDTO, MiniServiceExplorerDTO, SelectionExplorerDTO } from '#shared/dto/explorer'
+import { EXPLORER_CHEMIN, cheminCategorie, cheminLieu } from '#shared/explorer'
 import { EXPLORER_BESOINS_DOSSIER_VISUELS } from '#shared/explorer-besoins'
 import { libelleSansPrix, prixAffiche } from './explorer-budget'
 
@@ -23,8 +23,8 @@ export function hrefSelection(selection: Pick<SelectionExplorerDTO, 'metiers' | 
   return premier ? cheminCategorie(premier.slug) : hrefRechercheTerme(selection.titre)
 }
 
-/** Texte de la pastille de prix : « dès 45 000 XAF », « Gratuit », « Sur devis ». */
-export function libellePastillePrix(service: Pick<MiniServiceExplorerDTO | CarteServiceExplorerDTO, 'tarif' | 'prixMontant' | 'prixDevise'>): string {
+/** Prix en une ligne de texte : « dès 45 000 XAF », « Gratuit », « Sur devis ». */
+export function libellePrix(service: Pick<MiniServiceExplorerDTO | CarteServiceExplorerDTO, 'tarif' | 'prixMontant' | 'prixDevise'>): string {
   const prix = prixAffiche(service)
   if (prix === null) return libelleSansPrix(service.tarif)
   return `dès ${prix.nombre}${prix.devise ? ` ${prix.devise}` : ''}`
@@ -32,8 +32,6 @@ export function libellePastillePrix(service: Pick<MiniServiceExplorerDTO | Carte
 
 /** Adresse d'exemple montrée dans la bande d'appel aux professionnels. */
 export const CHEMIN_EXEMPLE_VITRINE = 'votre-nom'
-
-export const HREF_LIEUX_ANCRE = `${EXPLORER_CHEMIN}#villes`
 
 /** Recherche d'un terme (besoin sans domaine, sélection sans métier) : la recherche a un état vide soigné. */
 export function hrefRechercheTerme(terme: string): string {
@@ -47,7 +45,8 @@ export interface EffectifsAccueil {
   besoins: number
   realisations: number
   services: number
-  lieux: readonly Pick<LieuExplorerDTO, 'ville'>[]
+  /** Pays ouverts et villes, 0 vitrine compris : la rubrique « Près de chez vous » vit dès qu'il y en a un. */
+  lieux: number
   selections: number
 }
 
@@ -59,33 +58,87 @@ export interface RangeesAccueil {
   selections: boolean
 }
 
-/** Nombre d'entrées montrées par « Près de chez vous » : les villes, ou les pays tant qu'aucune ville n'a de vitrine. */
-export function nombreVilles(lieux: readonly Pick<LieuExplorerDTO, 'ville'>[]): number {
-  const villes = lieux.filter((lieu) => lieu.ville !== null).length
-  return villes > 0 ? villes : lieux.length
-}
-
 /** Quelles rangées de l'accueil s'affichent : en dessous du seuil, une rangée paraît vide et l'accueil est plus net sans elle. */
 export function rangeesAccueil(effectifs: EffectifsAccueil): RangeesAccueil {
   return {
     besoins: effectifs.besoins >= ACCUEIL_RANGEE_MIN,
     realisations: effectifs.realisations >= ACCUEIL_RANGEE_MIN,
     services: effectifs.services >= ACCUEIL_RANGEE_MIN,
-    villes: nombreVilles(effectifs.lieux) >= ACCUEIL_RANGEE_MIN,
+    villes: effectifs.lieux > 0,
     selections: effectifs.selections >= SELECTIONS_MIN,
   }
 }
 
-/** Teintes pastel (variables `--teinte-*` de main.css, règle `data-teinte`) des services sans image, en rotation. */
-export const TEINTES_SERVICE = ['peche', 'ambre', 'vert', 'rose'] as const
-export type TeinteService = (typeof TEINTES_SERVICE)[number]
+export interface VilleAccueil {
+  cle: string
+  nom: string
+  href: string
+  nombre: number
+}
+
+export interface PaysAccueil extends VilleAccueil {
+  villes: VilleAccueil[]
+}
+
+export interface VillesAccueil {
+  /** Les villes les plus fournies, en grand (jamais une ville sans vitrine). */
+  grandes: VilleAccueil[]
+  /** Tous les pays ouverts, chacun avec TOUTES ses villes (liste repliable). */
+  pays: PaysAccueil[]
+}
+
+export const VILLES_EN_GRAND_MAX = 6
+
+function entreeLieu(lieu: LieuExplorerDTO): VilleAccueil {
+  return { cle: `${lieu.pays}-${lieu.slug}`, nom: lieu.libelle, href: lieu.ville === null ? cheminLieu(lieu.pays) : cheminLieu(lieu.pays, lieu.slug), nombre: lieu.nombre }
+}
+
+/** « Près de chez vous » : l'API donne les lieux du plus fourni au moins fourni ; on garde cet ordre. */
+export function composerVilles(lieux: readonly LieuExplorerDTO[]): VillesAccueil {
+  return {
+    grandes: lieux.filter((lieu) => lieu.ville !== null && lieu.nombre > 0).slice(0, VILLES_EN_GRAND_MAX).map(entreeLieu),
+    pays: lieux.filter((lieu) => lieu.ville === null).map((pays) => ({
+      ...entreeLieu(pays),
+      villes: lieux.filter((lieu) => lieu.ville !== null && lieu.pays === pays.pays).map(entreeLieu),
+    })),
+  }
+}
+
+export interface RechercheFrequente {
+  libelle: string
+  href: string
+}
+
+export const RECHERCHES_FREQUENTES_MAX = 3
 
 /**
- * Teinte d'un service sans image : une teinte par position dans la liste, en rotation. Deux cartes voisines (positions
- * consécutives) n'ont donc jamais la même teinte, et le résultat ne change pas d'un rendu à l'autre (rendu serveur compris).
- * `decalage` change le point de départ d'une liste (par exemple le nombre de cartes qui précèdent un groupe).
+ * Recherches proposées sous le champ, tirées de vitrines réelles : le métier et la ville d'une personne présente, donc jamais une impasse. Les
+ * métiers d'un seul mot passent d'abord (plus lisibles), une seule proposition par métier ; la dernière n'a pas de ville.
  */
-export function teinteService(index: number, decalage = 0): TeinteService {
-  const n = TEINTES_SERVICE.length
-  return TEINTES_SERVICE[(((index + decalage) % n) + n) % n] ?? TEINTES_SERVICE[0]
+export function recherchesFrequentes(vitrines: readonly Pick<CarteVitrineDTO, 'metier' | 'ville'>[], lieux: readonly LieuExplorerDTO[]): RechercheFrequente[] {
+  const villes = new Map(lieux.filter((lieu) => lieu.ville !== null && lieu.nombre > 0).map((lieu) => [lieu.libelle.toLowerCase(), lieu]))
+  const vus = new Set<string>()
+  const candidats = vitrines.filter(({ metier }) => {
+    const cle = metier.trim().toLowerCase()
+    if (cle === '' || vus.has(cle)) return false
+    vus.add(cle)
+    return true
+  })
+  const enUnMot = (metier: string): number => (/\s/.test(metier.trim()) ? 1 : 0)
+  return [...candidats].sort((a, b) => enUnMot(a.metier) - enUnMot(b.metier)).slice(0, RECHERCHES_FREQUENTES_MAX).map(({ metier, ville }, index) => {
+    const terme = metier.trim().toLowerCase()
+    const lieu = index < RECHERCHES_FREQUENTES_MAX - 1 && ville ? villes.get(ville.toLowerCase()) : undefined
+    const params = new URLSearchParams({ q: terme })
+    if (lieu) {
+      params.set('pays', lieu.pays.toLowerCase())
+      params.set('ville', lieu.slug)
+    }
+    return { libelle: lieu ? `${terme} à ${lieu.libelle}` : terme, href: `${EXPLORER_CHEMIN}/recherche?${params.toString()}` }
+  })
+}
+
+/** Nom court d'une personne pour une légende étroite : « Dr Christelle Abena » donne « Christelle ». */
+export function prenomDe(nomAffiche: string): string {
+  const mots = nomAffiche.split(/\s+/).filter((mot) => mot !== '' && !/^(dr|pr|me)\.?$/i.test(mot))
+  return mots[0] ?? nomAffiche
 }

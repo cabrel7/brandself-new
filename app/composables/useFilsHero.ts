@@ -1,6 +1,6 @@
 // Hero d'Explorer : quatre faisceaux de fils fins qui ondulent par bruit et se croisent en nœuds qui dérivent, sur toute la largeur.
 // Canvas 2D, côté client seulement (rien au rendu serveur : le texte du hero reste lisible sans JavaScript). 30 images par seconde
-// au plus, pause hors écran (IntersectionObserver) et onglet caché, image fixe si `prefers-reduced-motion`. Les fils sont retirés
+// au plus (moins sur mobile, où l'animation se fige après quelques secondes), pause hors écran (IntersectionObserver) et onglet caché, image fixe si `prefers-reduced-motion`. Les fils sont retirés
 // sous chaque ligne de texte marquée `data-masque` (masque flou) : contraste AA dans le pire cas.
 import { onBeforeUnmount, watch } from 'vue'
 import type { Ref } from 'vue'
@@ -32,7 +32,7 @@ interface ZoneTexte {
 
 const REGLAGE_VITESSE_MS = 1000
 const PAS_MIN_PX = 10
-const PAS_MOBILE_PX = 14
+const PAS_MOBILE_PX = 20
 const MARGE_MASQUE_BUREAU = 28
 const MARGE_MASQUE_MOBILE = 18
 const FLOU_MASQUE_BUREAU = 20
@@ -59,6 +59,8 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
   let enCours = false
   let raf = 0
   let precedent = 0
+  /** Temps d'animation déjà joué (s) : borné sur mobile. */
+  let joue = 0
   let attente = 0
   let pointeur: PointRelatif | null = null
   let attire: PointRelatif | null = null
@@ -141,11 +143,11 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
     const cv = canvas.value
     if (!cv || !hero || !masque) return
     const rect = hero.getBoundingClientRect()
-    densite = Math.min(window.devicePixelRatio || 1, FILS_HERO.densiteMax)
     largeur = Math.max(1, Math.round(rect.width))
     hauteur = Math.max(1, Math.round(rect.height))
     const etaitMobile = mobile
     mobile = largeur < FILS_HERO.largeurMobile
+    densite = Math.min(window.devicePixelRatio || 1, mobile ? FILS_HERO.densiteMaxMobile : FILS_HERO.densiteMax)
     if (mobile !== etaitMobile) {
       for (const f of faisceaux) [f.nx, f.ny] = base(f)
     }
@@ -193,7 +195,7 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
     g.clearRect(0, 0, cv.width, cv.height)
     g.setTransform(densite, 0, 0, densite, 0, 0)
     const pas = mobile ? PAS_MOBILE_PX : Math.max(PAS_MIN_PX, largeur / 130)
-    let part = mobile ? FILS_HERO.partMobile : 1
+    let part = mobile ? FILS_HERO.partMobile : FILS_HERO.partBureau
     faisceaux.forEach((f, j) => {
       const r = f.reglage
       if (mobile && j >= 2) part = FILS_HERO.partMobileTroisieme
@@ -274,29 +276,31 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
     dessiner()
   }
 
-  const pasImage = REGLAGE_VITESSE_MS / FILS_HERO.imagesParSeconde
+  const pasImage = (): number => REGLAGE_VITESSE_MS / (mobile ? FILS_HERO.imagesParSecondeMobile : FILS_HERO.imagesParSeconde)
+  const termine = (): boolean => mobile && joue >= FILS_HERO.dureeMobileSecondes
 
   function boucle(maintenant: number): void {
     raf = 0
-    if (!visible || document.hidden || mouvementReduit()) {
+    if (!visible || document.hidden || mouvementReduit() || termine()) {
       enCours = false
       return
     }
     raf = requestAnimationFrame(boucle)
     const ecoule = maintenant - precedent
-    if (ecoule < pasImage - 1) return
+    if (ecoule < pasImage() - 1) return
     const dt = Math.min(ecoule / REGLAGE_VITESSE_MS, FILS_HERO.pasMaxSecondes)
     precedent = maintenant
     t += dt
+    joue += dt
     impulsion = Math.max(0, impulsion - dt * 1.4)
     mettreAJourNoeuds(dt)
     dessiner()
   }
 
   function lancer(): void {
-    if (enCours || mouvementReduit()) return
+    if (enCours || mouvementReduit() || termine()) return
     enCours = true
-    precedent = performance.now() - pasImage
+    precedent = performance.now() - pasImage()
     raf = requestAnimationFrame(boucle)
   }
 

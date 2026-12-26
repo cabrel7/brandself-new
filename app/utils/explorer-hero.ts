@@ -24,12 +24,18 @@ export const FILS_HERO = {
   couleurs: { f1: '--fil-1', f2: '--fil-2', f3: '--fil-3', rose: '--fil-rose', ocre: '--fil-ocre' },
   /** Sous cette largeur (px) : version mobile, moins de fils, nœud sous le champ de recherche. */
   largeurMobile: 700,
-  partMobile: 0.5,
-  partMobileTroisieme: 0.45,
+  /** Part des fils dessinés : le dessin garde sa forme avec bien moins de traits. */
+  partBureau: 0.7,
+  partMobile: 0.24,
+  partMobileTroisieme: 0.2,
   /** Densité de pixels plafonnée : le coût du dessin reste constant sur les écrans denses. */
-  densiteMax: 2,
+  densiteMax: 1.5,
+  densiteMaxMobile: 1.25,
   /** Images par seconde au plus. */
   imagesParSeconde: 30,
+  imagesParSecondeMobile: 24,
+  /** Sur mobile, le dessin s'anime à l'arrivée puis se fige (secondes) : ni batterie ni fil principal occupés pendant la lecture. */
+  dureeMobileSecondes: 4.5,
   /** Image maximale entre deux dessins (s) : une pause d'onglet ne fait pas « sauter » l'animation. */
   pasMaxSecondes: 0.1,
   epaisseurFil: 0.75,
