@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { CarteRealisationExplorerDTO, CarteVitrineDTO, EnfantExplorerDTO, PageListeDTO } from '#shared/dto/explorer'
 import type { EtatDefilement } from '~/composables/useDefilementInfini'
+import { metierCorrespond } from '~/utils/explorer-accueil'
 import { entreesCategories } from '~/utils/explorer-liste'
 import type { ElementFilExplorer } from '~/utils/explorer-seo'
 
-// Page d'une catégorie (domaine, catégorie ou métier) : les travaux d'abord, puis les personnes (la première en grand), puis les métiers du domaine
-// ou les métiers voisins.
+// Page d'une catégorie (domaine, catégorie ou métier) : les travaux d'abord, puis les personnes (la première en grand seulement si son métier est bien
+// celui de la page, sinon toutes à égalité), puis les métiers du domaine ou les métiers voisins.
 const props = defineProps<{
   donnees: PageListeDTO
   fil: readonly ElementFilExplorer[]
@@ -26,6 +27,11 @@ const garnis = computed(() => entreesCategories(props.voisins.filter((voisin) =>
 const suite = computed(() => (enfants.value.length > 0
   ? { titre: 'Les métiers de ce domaine', entrees: enfants.value }
   : { titre: 'Métiers voisins', entrees: garnis.value }))
+/** Le métier affiché de la première vitrine répond au titre de la page, ou à l'un de ses métiers pour un domaine. */
+const enVedette = computed(() => {
+  const metier = props.donnees.page === 1 ? props.vitrines[0]?.metier : undefined
+  return metier !== undefined && [props.donnees.titre, ...props.donnees.enfants.map(({ libelle }) => libelle)].some((libelle) => metierCorrespond(metier, libelle))
+})
 const parent = computed(() => props.fil.filter((element) => !element.courant).at(-1))
 </script>
 
@@ -35,10 +41,10 @@ const parent = computed(() => props.fil.filter((element) => !element.courant).at
 
     <ExplorerBientot
       v-if="donnees.total === 0"
-      :titre="`Bientôt : ${donnees.titre}`"
-      message="Les premières vitrines de cette catégorie se préparent. En attendant, voyez du côté des métiers proches."
+      :titre="`Aucune vitrine dans « ${donnees.titre} » pour le moment`"
+      message="Voyez du côté des métiers proches, ou parmi tous les professionnels."
       :href="parent && fil.length > 2 ? parent.chemin : '/explorer/professionnels'"
-      :libelle="parent && fil.length > 2 ? parent.libelle : 'Voir les professionnels'"
+      :libelle="parent && fil.length > 2 ? `Explorer « ${parent.libelle} »` : 'Voir les professionnels'"
       :voisins="garnis"
       titre-voisins="Déjà présents, tout près"
       :vitrines="reperes.vitrines.slice(0, SECOURS_MAX)"
@@ -52,7 +58,7 @@ const parent = computed(() => props.fil.filter((element) => !element.courant).at
         <h2 id="titre-personnes" class="m-0 mb-6 text-[clamp(1.75rem,3.6vw,2.75rem)] leading-[1.08] font-medium tracking-[-0.02em] text-encre md:mb-8">
           Les professionnels
         </h2>
-        <ExplorerListeVitrines :vitrines="vitrines" mise="vedette" :defilement="defilement" :href-suivant="hrefSuivant" />
+        <ExplorerListeVitrines :vitrines="vitrines" :mise="enVedette ? 'vedette' : 'egale'" :defilement="defilement" :href-suivant="hrefSuivant" />
       </section>
     </template>
 

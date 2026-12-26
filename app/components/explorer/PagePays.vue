@@ -2,6 +2,7 @@
 import type { CarteRealisationExplorerDTO, CarteVitrineDTO, PageListeDTO } from '#shared/dto/explorer'
 import { cheminLieu } from '#shared/explorer'
 import type { EtatDefilement } from '~/composables/useDefilementInfini'
+import { estLaVille, villesDuPays } from '~/utils/explorer-accueil'
 import { entreesLieux, entreesVilles } from '~/utils/explorer-liste'
 import type { ElementFilExplorer } from '~/utils/explorer-seo'
 import { libelleNombreProfessionnels, libelleNombreVitrines, localisationPays } from '~/utils/explorer-seo'
@@ -25,10 +26,11 @@ const { data: reperes } = useExplorerReperes()
 
 const ouSe = computed(() => localisationPays(props.pays) ?? props.donnees.titre)
 const garnies = computed(() => props.donnees.enfants.filter((ville) => ville.nombre > 0))
+const sousTitre = computed(() => [libelleNombreProfessionnels(props.donnees.total), villesDuPays(props.donnees.total, garnies.value)].filter(Boolean).join(', '))
 const enGrand = computed(() => garnies.value.slice(0, VILLES_ILLUSTREES_MAX).map((ville) => ({
   ...ville,
   href: cheminLieu(props.pays, ville.slug),
-  realisation: props.realisations.find((r) => r.vitrine.ville === ville.libelle) ?? null,
+  realisation: props.realisations.find((r) => estLaVille(r.vitrine.ville, ville.libelle)) ?? null,
 })))
 /** Places sur 6 colonnes, sans trou : une seule ville sur toute la largeur, trois en 1 + 2, cinq en 2 + 3. */
 function place(index: number): 'pleine' | 'moitie' | 'tiers' {
@@ -45,14 +47,14 @@ const voisins = computed(() => entreesLieux(reperes.value.lieux.filter((lieu) =>
   <div class="mx-auto w-full max-w-290 px-4 pt-6 pb-16 md:px-6 md:pt-10 md:pb-24">
     <ExplorerTetePage :titre="donnees.titre" :fil="fil" geant serree>
       <p v-if="donnees.total > 0" class="m-0 text-(length:--fs-20) text-texte-secondaire">
-        {{ libelleNombreProfessionnels(donnees.total) }}, {{ garnies.length > 1 ? `dans ${garnies.length} villes` : garnies[0]?.libelle }}
+        {{ sousTitre }}
       </p>
     </ExplorerTetePage>
 
     <ExplorerBientot
       v-if="donnees.total === 0"
-      :titre="`Bientôt ${ouSe}`"
-      message="Les premières vitrines du pays se préparent. En attendant, beaucoup de professionnels travaillent à distance."
+      :titre="`Aucune vitrine ${ouSe} pour le moment`"
+      message="Voyez les professionnels déjà présents ailleurs."
       href="/explorer/professionnels"
       libelle="Voir les professionnels"
       :voisins="voisins"
@@ -90,7 +92,7 @@ const voisins = computed(() => entreesLieux(reperes.value.lieux.filter((lieu) =>
       <h2 id="titre-personnes" class="m-0 mb-8 text-[clamp(1.75rem,3.6vw,2.75rem)] leading-[1.08] font-medium tracking-[-0.02em] text-encre">
         Les professionnels {{ ouSe }}
       </h2>
-      <ExplorerListeVitrines :vitrines="vitrines" mise="cartes" :defilement="defilement" :href-suivant="hrefSuivant" />
+      <ExplorerListeVitrines :vitrines="vitrines" :mise="donnees.total === 1 ? 'egale' : 'cartes'" :defilement="defilement" :href-suivant="hrefSuivant" />
     </section>
   </div>
 </template>

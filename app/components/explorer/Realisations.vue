@@ -4,10 +4,20 @@ import { realisationDetailHref } from '#shared/realisations'
 
 // Réalisations d'une ville ou d'une catégorie. `mosaique` : une grande image et les autres autour ; `bande` : même hauteur, largeurs inégales, qui
 // défile. Chaque image mène à la réalisation, sur la vitrine de son auteur.
-defineProps<{ realisations: readonly CarteRealisationExplorerDTO[], forme: 'mosaique' | 'bande', prioritaire?: boolean }>()
+const props = defineProps<{ realisations: readonly CarteRealisationExplorerDTO[], forme: 'mosaique' | 'bande', prioritaire?: boolean }>()
 
 const LARGEURS_BANDE = ['w-72 md:w-110', 'w-52 md:w-64', 'w-64 md:w-88'] as const
 const MOSAIQUE_MAX = 5
+const montrees = computed(() => (props.forme === 'mosaique' ? props.realisations.slice(0, MOSAIQUE_MAX) : props.realisations))
+
+/** Mosaïque sans trou : à trois ou quatre images, les dernières s'élargissent pour finir la grille. */
+function placeMosaique(index: number): { carte: string, cadre: string } {
+  const nombre = montrees.value.length
+  if (index === 0) return { carte: 'col-span-2 lg:row-span-2', cadre: 'aspect-4/3 lg:aspect-auto lg:min-h-0 lg:flex-1 lg:basis-0' }
+  if (nombre === 3) return { carte: 'lg:col-span-2', cadre: 'aspect-4/3 lg:aspect-8/3' }
+  if (nombre === 4 && index === 3) return { carte: 'col-span-2', cadre: 'aspect-2/1 lg:aspect-8/3' }
+  return { carte: '', cadre: 'aspect-4/3' }
+}
 </script>
 
 <template>
@@ -18,12 +28,12 @@ const MOSAIQUE_MAX = 5
       : 'grid grid-cols-2 gap-x-4 gap-y-6 lg:grid-cols-4'"
   >
     <li
-      v-for="(realisation, index) in forme === 'mosaique' ? realisations.slice(0, MOSAIQUE_MAX) : realisations"
+      v-for="(realisation, index) in montrees"
       :key="`${realisation.vitrine.username}-${realisation.slug}`"
       class="group relative m-0 flex flex-col"
-      :class="forme === 'bande' ? ['shrink-0 snap-start', LARGEURS_BANDE[index % LARGEURS_BANDE.length]] : index === 0 ? 'col-span-2 lg:row-span-2' : ''"
+      :class="forme === 'bande' ? ['shrink-0 snap-start', LARGEURS_BANDE[index % LARGEURS_BANDE.length]] : placeMosaique(index).carte"
     >
-      <div class="overflow-hidden rounded-sm bg-surface" :class="forme === 'bande' ? 'h-60 md:h-80' : index === 0 ? 'aspect-4/3 lg:aspect-auto lg:min-h-0 lg:flex-1 lg:basis-0' : 'aspect-4/3'">
+      <div class="overflow-hidden rounded-sm bg-surface" :class="forme === 'bande' ? 'h-60 md:h-80' : placeMosaique(index).cadre">
         <ExplorerImage
           :media="realisation.image"
           :alt="realisation.titre"

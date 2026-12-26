@@ -23,9 +23,14 @@ const VOISINES_MAX = 8
 const SECOURS_MAX = 4
 const { data: reperes } = useExplorerReperes()
 
+/** Métiers de toute la ville (comptés par l'API) ; à défaut ceux de la page affichée, dont le nombre n'est juste que s'il n'y a qu'une page. */
 const metiers = computed(() => {
   const nombres = new Map<string, number>()
-  for (const { metier } of props.donnees.vitrines) nombres.set(metier, (nombres.get(metier) ?? 0) + 1)
+  if (props.donnees.metiersPresents?.length) {
+    for (const { libelle, nombre } of props.donnees.metiersPresents) nombres.set(libelle, nombre)
+  } else {
+    for (const { metier } of props.donnees.vitrines) nombres.set(metier, props.donnees.pages > 1 ? 1 : (nombres.get(metier) ?? 0) + 1)
+  }
   return [...nombres].map(([libelle, nombre]) => ({ libelle, nombre: nombre > 1 ? nombre : undefined, href: hrefRecherche({ q: libelle, pays: props.pays, ville: props.ville }) }))
 })
 const lieuxPays = computed(() => reperes.value.lieux.filter((lieu) => lieu.pays.toLowerCase() === props.pays))
@@ -46,8 +51,8 @@ const voisines = computed(() => entreesLieux(lieuxPays.value.filter((lieu) => li
 
     <ExplorerBientot
       v-if="donnees.total === 0"
-      :titre="`Bientôt à ${donnees.titre}`"
-      :message="`Les premières vitrines de ${donnees.titre} se préparent. En attendant, beaucoup de professionnels se déplacent ou travaillent à distance.`"
+      :titre="`Aucune vitrine à ${donnees.titre} pour le moment`"
+      :message="paysAVitrines ? `Voyez les professionnels présents ailleurs ${ouPays}.` : 'Voyez les professionnels présents dans d’autres villes.'"
       :href="paysAVitrines ? cheminLieu(pays) : '/explorer/professionnels'"
       :libelle="paysAVitrines ? `Les professionnels ${ouPays}` : 'Voir les professionnels'"
       :voisins="voisines"
@@ -60,7 +65,8 @@ const voisines = computed(() => entreesLieux(lieuxPays.value.filter((lieu) => li
         <h2 id="titre-metiers" class="m-0 mb-2 font-(family-name:--font-texte)! text-(length:--fs-16) font-semibold text-texte-secondaire">
           Les métiers présents
         </h2>
-        <ExplorerListeCategories :entrees="metiers" />
+        <!-- Colonnes fixes : le nombre de rangées ne dépend pas de la largeur des lettres, donc rien ne saute à l'arrivée des polices. -->
+        <ExplorerListeCategories :entrees="metiers" class="grid! grid-cols-2 gap-x-4! md:grid-cols-3 lg:grid-cols-4" />
       </section>
 
       <section v-if="realisations.length >= REALISATIONS_MIN" class="pb-14 md:pb-20" aria-labelledby="titre-travaux">

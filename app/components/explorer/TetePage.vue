@@ -21,7 +21,7 @@ withDefaults(defineProps<{
     >
       {{ titre }}
     </h1>
-    <p v-if="chapo" class="m-0 max-w-[44ch] font-(family-name:--font-titre) text-[clamp(1.25rem,2.2vw,1.5rem)] leading-snug text-encre">
+    <p v-if="chapo" class="m-0 max-w-[23em] font-(family-name:--font-titre) text-[clamp(1.25rem,2.2vw,1.5rem)] leading-snug text-encre">
       {{ chapo }}
     </p>
     <slot />

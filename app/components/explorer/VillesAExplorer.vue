@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CarteRealisationExplorerDTO, LieuExplorerDTO } from '#shared/dto/explorer'
-import { composerVilles } from '~/utils/explorer-accueil'
+import { composerVilles, estLaVille } from '~/utils/explorer-accueil'
 import { libelleNombreVitrines } from '~/utils/explorer-seo'
 
 // « Près de chez vous » : à gauche, les villes les plus fournies en grande typographie, la première illustrée par un travail qui y a été fait ; à
@@ -13,7 +13,7 @@ const villes = computed(() => composerVilles(props.lieux))
 /** Une réalisation d'une des villes montrées en grand, la plus fournie d'abord. */
 const illustration = computed(() => {
   for (const ville of villes.value.grandes) {
-    const realisation = props.realisations.find((r) => r.vitrine.ville === ville.nom)
+    const realisation = props.realisations.find((r) => estLaVille(r.vitrine.ville, ville.nom))
     if (realisation) return { ville, realisation }
   }
   return null
