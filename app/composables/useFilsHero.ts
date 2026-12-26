@@ -195,7 +195,8 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
     g.clearRect(0, 0, cv.width, cv.height)
     g.setTransform(densite, 0, 0, densite, 0, 0)
     const pas = mobile ? PAS_MOBILE_PX : Math.max(PAS_MIN_PX, largeur / 130)
-    let part = mobile ? FILS_HERO.partMobile : FILS_HERO.partBureau
+    // `number` explicite : sans lui TypeScript fige le type sur les deux constantes littérales et refuse la part du 3e faisceau.
+    let part: number = mobile ? FILS_HERO.partMobile : FILS_HERO.partBureau
     faisceaux.forEach((f, j) => {
       const r = f.reglage
       if (mobile && j >= 2) part = FILS_HERO.partMobileTroisieme
