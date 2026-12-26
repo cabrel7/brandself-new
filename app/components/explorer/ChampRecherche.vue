@@ -30,14 +30,14 @@ const idLieu = useId()
 const avecLieux = computed(() => props.lieux.length > 0)
 const classes = computed(() => (props.sombre
   ? {
-      formulaire: 'border-(--nuit-bordure) bg-(--nuit-carte)',
+      formulaire: 'border-(--nuit-bordure-controle) bg-(--nuit-carte)',
       texte: 'text-(--sur-nuit) placeholder:text-(--sur-nuit-doux)',
       doux: 'text-(--sur-nuit-doux)',
       separation: 'border-(--nuit-bordure)',
       option: 'bg-(--nuit) text-(--sur-nuit)',
     }
   : {
-      formulaire: 'border-bordure bg-champ shadow-md',
+      formulaire: 'border-(--bordure-controle) bg-champ shadow-md',
       texte: 'text-encre placeholder:text-texte-secondaire',
       doux: 'text-texte-secondaire',
       separation: 'border-bordure',

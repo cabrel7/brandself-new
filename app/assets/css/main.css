@@ -13,6 +13,9 @@
   --accent-texte: #894329;
   --accent-doux: #F2DDD2;
   --bordure: #E6DCCB;
+  /* Contour d'un champ de saisie : >= 3:1 (WCAG 1.4.11) sur champ (4,3), fond (4,1), surface (3,7) et accent doux (3,3). `--bordure` sépare,
+     elle ne suffit pas à montrer un contrôle. */
+  --bordure-controle: #85776B;
   --erreur: #B3261E;
   --champ: #FFFFFF;
   /* Texte posé sur l'accent (PROJECT_CONTEXT.md §9.2 : blanc). */
@@ -57,20 +60,7 @@
   --marque-jesuispro: #C1512A;
   --sur-marque: #FFFFFF;
 
-  /* Teintes pastel d'Explorer (cartes de besoin) : fond clair + trait d'icône plus foncé (>= 3:1 sur le fond de la carte,
-     texte en encre >= 12:1). Indépendantes de la palette. Une carte choisit sa teinte par `data-teinte` (règles plus bas). */
-  --teinte-bleu: #E3ECFA;
-  --teinte-bleu-fort: #2F5FA8;
-  --teinte-vert: #E1F0E4;
-  --teinte-vert-fort: #2A7041;
-  --teinte-ambre: #FBEBCF;
-  --teinte-ambre-fort: #8F5A00;
-  --teinte-violet: #E9E4F6;
-  --teinte-violet-fort: #5B47A3;
-  --teinte-rose: #F8E1E5;
-  --teinte-rose-fort: #A8344F;
-  --teinte-peche: #FBE3D6;
-  --teinte-peche-fort: #A24726;
+
 
   /* Hero d'Explorer : fils animés (terracotta, bordeaux, ocre : celles des palettes) et rubriques sombres (villes). */
   --fil-1: #B4532F;
@@ -84,6 +74,8 @@
   --sur-nuit: #FBF7F0;
   --sur-nuit-doux: #CFC4B7;
   --nuit-bordure: #3D3530;
+  /* Contour d'un champ sur la bande sombre : 5,6:1 sur `--nuit`, 5:1 sur `--nuit-carte`. */
+  --nuit-bordure-controle: #A3958A;
   --nuit-carte: #2D2824;
 
   /* Photo de la page /@username : arche 144 x 176 px. */
@@ -338,13 +330,7 @@ h3 {
   mask-composite: intersect;
 }
 
-/* Teinte d'une carte d'Explorer : `data-teinte="bleu"` fixe `--teinte-fond` (fond de la carte) et `--teinte-fort` (icône, initiales). */
-[data-teinte="bleu"] { --teinte-fond: var(--teinte-bleu); --teinte-fort: var(--teinte-bleu-fort); }
-[data-teinte="vert"] { --teinte-fond: var(--teinte-vert); --teinte-fort: var(--teinte-vert-fort); }
-[data-teinte="ambre"] { --teinte-fond: var(--teinte-ambre); --teinte-fort: var(--teinte-ambre-fort); }
-[data-teinte="violet"] { --teinte-fond: var(--teinte-violet); --teinte-fort: var(--teinte-violet-fort); }
-[data-teinte="rose"] { --teinte-fond: var(--teinte-rose); --teinte-fort: var(--teinte-rose-fort); }
-[data-teinte="peche"] { --teinte-fond: var(--teinte-peche); --teinte-fort: var(--teinte-peche-fort); }
+
 
 /* Explorer : la barre du haut est collante et, sous 1024 px, une barre d'onglets est fixe en bas. Un élément atteint au clavier ou par une ancre
    s'arrête donc entre les deux, jamais dessous. Limité aux pages d'Explorer (`.explorer-cadre`). */
