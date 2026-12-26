@@ -345,3 +345,16 @@ h3 {
 [data-teinte="violet"] { --teinte-fond: var(--teinte-violet); --teinte-fort: var(--teinte-violet-fort); }
 [data-teinte="rose"] { --teinte-fond: var(--teinte-rose); --teinte-fort: var(--teinte-rose-fort); }
 [data-teinte="peche"] { --teinte-fond: var(--teinte-peche); --teinte-fort: var(--teinte-peche-fort); }
+
+/* Explorer : la barre du haut est collante et, sous 1024 px, une barre d'onglets est fixe en bas. Un élément atteint au clavier ou par une ancre
+   s'arrête donc entre les deux, jamais dessous. Limité aux pages d'Explorer (`.explorer-cadre`). */
+html:has(.explorer-cadre) {
+  scroll-padding-top: 5rem;
+  scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 64rem) {
+  html:has(.explorer-cadre) {
+    scroll-padding-bottom: 1rem;
+  }
+}
