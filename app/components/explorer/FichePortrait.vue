@@ -10,18 +10,18 @@ const props = withDefaults(defineProps<{
   fiche: FicheProfessionnelExplorerDTO
   forme?: FormeFiche
   inverse?: boolean
-  /** Ce que le titre du groupe dit déjà : inutile de le répéter. */
-  sauf?: 'metier' | 'ville' | null
-}>(), { forme: 'large', inverse: false, sauf: null })
+  /** Le titre du groupe dit déjà la ville : inutile de la répéter. */
+  sansVille?: boolean
+}>(), { forme: 'large', inverse: false, sansVille: false })
 
 const TEXTES = { voir: 'Voir la vitrine', realisations: 'Réalisations', services: 'Services' } as const
 const href = computed(() => `/${props.fiche.username}`)
-const situation = computed(() => [props.sauf === 'metier' ? null : props.fiche.metier, props.sauf === 'ville' ? null : props.fiche.ville].filter(Boolean).join(', '))
+const situation = computed(() => [props.fiche.metier, props.sansVille ? null : props.fiche.ville].filter(Boolean).join(', '))
 const large = computed(() => props.forme === 'large')
 const avecRealisations = computed(() => large.value && props.fiche.realisations.length > 0)
 
 const GRILLES = {
-  duo: 'grid-cols-[7rem_minmax(0,1fr)] gap-x-5 md:grid-cols-1 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-x-7',
+  duo: 'grid-cols-[7rem_minmax(0,1fr)] gap-x-5 md:grid-cols-1 lg:grid-cols-[10rem_minmax(0,1fr)] lg:gap-x-6',
   trio: 'grid-cols-1 content-start',
 } as const
 const grille = computed(() => {
@@ -31,12 +31,12 @@ const grille = computed(() => {
     ? 'md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:gap-x-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,5fr)_minmax(0,5fr)] lg:gap-x-10'
     : 'md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:gap-x-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,5fr)_minmax(0,3fr)] lg:gap-x-10'
 })
-const sizes = computed(() => (large.value ? '(min-width: 1024px) 420px, (min-width: 768px) 40vw, 100vw' : props.forme === 'trio' ? '(min-width: 768px) 32vw, 100vw' : '(min-width: 1024px) 208px, (min-width: 768px) 45vw, 112px'))
+const sizes = computed(() => (large.value ? '(min-width: 1024px) 420px, (min-width: 768px) 40vw, 100vw' : props.forme === 'trio' ? '(min-width: 768px) 32vw, 240px' : '(min-width: 1024px) 160px, (min-width: 768px) 45vw, 112px'))
 </script>
 
 <template>
   <article class="group/fiche relative grid gap-y-5" :class="grille">
-    <div class="aspect-4/5 self-start overflow-hidden rounded-sm bg-surface" :class="[forme === 'trio' ? 'max-md:aspect-square' : '', forme === 'duo' ? 'md:max-lg:aspect-square' : '', inverse ? 'md:order-2 lg:order-3' : '']">
+    <div class="aspect-4/5 self-start overflow-hidden rounded-sm bg-surface" :class="[forme === 'duo' ? 'md:max-lg:aspect-square' : '', inverse ? 'md:order-2 lg:order-3' : '']">
       <ExplorerPortrait :vitrine="fiche" :sizes="sizes" class="transition-transform duration-500 ease-out group-hover/fiche:scale-[1.02] motion-reduce:transition-none motion-reduce:group-hover/fiche:scale-100" />
     </div>
 

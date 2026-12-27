@@ -1,8 +1,10 @@
-// Explorer : page « Professionnels », trois vues (par métier, par ville, de A à Z). L'API trie et donne, pour chaque ligne, sa clé
+// Explorer : page « Professionnels », trois vues (par domaine, par ville, de A à Z). L'API trie et donne, pour chaque ligne, sa clé
 // de regroupement (`groupes`) ; le client regroupe les lignes consécutives qui partagent cette clé.
-import type { FicheProfessionnelExplorerDTO } from '#shared/dto/explorer'
-import { EXPLORER_TRIS_PROFESSIONNELS } from '#shared/explorer'
+import type { EnfantExplorerDTO, FicheProfessionnelExplorerDTO } from '#shared/dto/explorer'
 import type { ExplorerTriProfessionnels } from '#shared/explorer'
+import type { FiltresListeExplorer } from './explorer-filtres'
+import { hrefPageExplorer } from './explorer-liste'
+import { CHEMIN_PROFESSIONNELS } from './explorer-nav'
 
 export interface VueProfessionnels {
   tri: ExplorerTriProfessionnels
@@ -10,16 +12,27 @@ export interface VueProfessionnels {
 }
 
 export const VUES_PROFESSIONNELS: readonly VueProfessionnels[] = [
-  { tri: 'metier', libelle: 'Par métier' },
+  { tri: 'domaine', libelle: 'Par domaine' },
   { tri: 'ville', libelle: 'Par ville' },
   { tri: 'nom', libelle: 'De A à Z' },
 ]
 
 /** Vue ouverte par défaut sur la page (le tri par défaut de l'API est un autre sujet : la page envoie toujours `tri`). */
-export const VUE_PAR_DEFAUT: ExplorerTriProfessionnels = 'metier'
+export const VUE_PAR_DEFAUT: ExplorerTriProfessionnels = 'domaine'
 
+/** Une vue proposée par la page (l'API connaît aussi `metier`, qui donnait presque un titre par personne). */
 export function estTriProfessionnels(valeur: unknown): valeur is ExplorerTriProfessionnels {
-  return (EXPLORER_TRIS_PROFESSIONNELS as readonly unknown[]).includes(valeur)
+  return VUES_PROFESSIONNELS.some(({ tri }) => tri === valeur)
+}
+
+export interface FiltresProfessionnels extends FiltresListeExplorer {
+  /** Une partie du nom ou du métier. */
+  q?: string
+}
+
+/** Adresse de la liste ; la vue par défaut n'a pas de paramètre (une seule adresse par page). */
+export function hrefProfessionnels(filtres: FiltresProfessionnels, tri: ExplorerTriProfessionnels, page = 1): string {
+  return hrefPageExplorer(CHEMIN_PROFESSIONNELS, { domaine: filtres.domaine, lieu: filtres.lieu, q: filtres.q, tri: tri === VUE_PAR_DEFAUT ? undefined : tri }, page)
 }
 
 /** Une ligne et sa clé de regroupement : les deux tableaux de l'API restent liés quand le défilement ajoute des pages. */
@@ -40,9 +53,12 @@ export interface GroupeProfessionnels {
 }
 
 const SANS_VILLE = 'Sans ville'
+const SANS_DOMAINE = 'Autres métiers'
+const CLE_SANS_DOMAINE = 'autres'
 
 function titreDuGroupe(tri: ExplorerTriProfessionnels, premiere: LigneProfessionnel): string {
   if (tri === 'metier') return premiere.vitrine.metier
+  if (tri === 'domaine') return premiere.vitrine.domaine?.libelle ?? SANS_DOMAINE
   if (tri === 'ville') return premiere.vitrine.ville ?? SANS_VILLE
   return (premiere.groupe ?? '').toUpperCase()
 }
@@ -60,6 +76,29 @@ export function grouperProfessionnels(lignes: readonly LigneProfessionnel[], tri
     else groupes.push({ cle, titre: titreDuGroupe(tri, ligne), vitrines: [ligne.vitrine] })
   }
   return groupes
+}
+
+/** Ancre d'un groupe : le domaine lui-même (adresse stable), sinon son rang. */
+export function idGroupe(tri: ExplorerTriProfessionnels, groupe: Pick<GroupeProfessionnels, 'cle'>, rang: number): string {
+  return `groupe-${tri === 'domaine' ? groupe.cle || CLE_SANS_DOMAINE : rang}`
+}
+
+export interface EntreeSommaire {
+  libelle: string
+  nombre: number | null
+  /** `#groupe-sante` si le groupe est déjà dans la page, sinon l'adresse de la liste de ce domaine. */
+  href: string
+  dansLaPage: boolean
+}
+
+/** Sommaire de la vue par domaine : tous les domaines qui ont quelqu'un, puis les métiers sans domaine s'ils sont affichés. */
+export function sommaireDomaines(domaines: readonly EnfantExplorerDTO[], groupes: readonly GroupeProfessionnels[], filtres: FiltresProfessionnels): EntreeSommaire[] {
+  const presents = new Set(groupes.map(({ cle }) => cle))
+  const entrees = domaines.filter(({ nombre }) => nombre > 0).map(({ slug, libelle, nombre }): EntreeSommaire => {
+    const dansLaPage = presents.has(slug)
+    return { libelle, nombre, dansLaPage, href: dansLaPage ? `#groupe-${slug}` : hrefProfessionnels({ ...filtres, domaine: slug }, 'domaine') }
+  })
+  return presents.has('') ? [...entrees, { libelle: SANS_DOMAINE, nombre: null, dansLaPage: true, href: `#groupe-${CLE_SANS_DOMAINE}` }] : entrees
 }
 
 export type FormeFiche = 'large' | 'duo' | 'trio'
