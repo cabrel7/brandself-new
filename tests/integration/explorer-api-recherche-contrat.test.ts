@@ -40,3 +40,9 @@ describe('Recherche : `terme`, le texte réellement cherché', () => {
     expect(r).not.toHaveProperty('resultatsProches')
   })
 })
+
+describe('Octet nul dans la saisie', () => {
+  it.each(['recherche', 'professionnels'] as const)('should answer 422 RECHERCHE_INVALIDE on %s, never a database error', async (route) => {
+    expect(await appelerExplorer(route, {}, { q: 'ab\u0000cd' })).toMatchObject({ status: 422, code: 'RECHERCHE_INVALIDE' })
+  })
+})

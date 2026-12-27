@@ -40,8 +40,15 @@ export const schemaPageExplorerQuery = z.object({
   page: schemaPage.default(1),
 })
 
-/** Terme cherché : de 2 à 80 caractères après rognage. */
-const schemaTerme = z.string().trim().min(EXPLORER_RECHERCHE_MIN).max(EXPLORER_RECHERCHE_MAX)
+const OCTET_NUL = '\u0000'
+
+/** Terme cherché : de 2 à 80 caractères après rognage, sans octet nul (PostgreSQL refuse un texte qui en contient). */
+const schemaTerme = z
+  .string()
+  .trim()
+  .min(EXPLORER_RECHERCHE_MIN)
+  .max(EXPLORER_RECHERCHE_MAX)
+  .refine((valeur) => !valeur.includes(OCTET_NUL), 'octet nul interdit')
 
 /**
  * Filtres communs aux services, aux professionnels et aux réalisations. Tous facultatifs et cumulables ; mal formé = 422, inconnu = liste vide.

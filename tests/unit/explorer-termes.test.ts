@@ -1,6 +1,7 @@
 // Explorer : comparaison des métiers (féminin, pluriel, ponctuation) et entrées des filtres. Fonctions pures.
 import { describe, expect, it } from 'vitest'
-import { racineTerme } from '../../shared/explorer-termes'
+import { VARIANTES_TERMES, developperTerme, formesDuMot, racineTerme } from '../../shared/explorer-termes'
+import { normaliserTerme } from '../../shared/explorer'
 import {
   schemaProfessionnelsExplorerQuery, schemaRealisationsExplorerQuery, schemaRechercheExplorerQuery, schemaServicesExplorerQuery,
 } from '../../shared/schemas/explorer'
@@ -17,6 +18,30 @@ describe('racineTerme', () => {
     expect(racineTerme('  Expert-comptable, (Douala) ')).toBe('expert comptable douala')
     expect(racineTerme('Barbier')).not.toBe(racineTerme('Coiffeuse'))
     expect(racineTerme('%%')).toBe('')
+  })
+})
+
+describe('variantes courantes', () => {
+  it('une abréviation donne sa forme longue, et l’inverse ; un autre mot ne donne que lui-même', () => {
+    expect(formesDuMot('maths').map((f) => f.texte)).toEqual(['math', 'maths', 'mathematique'])
+    expect(formesDuMot('mathematiques')).toEqual([{ texte: 'mathematiques', entier: false }, { texte: 'math', entier: true }, { texte: 'maths', entier: true }])
+    expect(formesDuMot('robe')).toEqual([{ texte: 'robe', entier: false }])
+  })
+  it('developperTerme ne touche que les abréviations, en mots entiers', () => {
+    expect(developperTerme('prof de maths')).toBe('professeur de mathematique')
+    expect(developperTerme('coach professionnel')).toBe('coach professionnel')
+  })
+  it('la table est normalisée et sans doublon', () => {
+    const mots = VARIANTES_TERMES.flatMap((v) => [...v.courtes, ...v.longues])
+    expect(mots.map(normaliserTerme)).toEqual(mots)
+    expect(new Set(mots).size).toBe(mots.length)
+  })
+})
+
+describe('octet nul', () => {
+  it.each([['recherche', schemaRechercheExplorerQuery], ['professionnels', schemaProfessionnelsExplorerQuery]])('%s : `q` avec un octet nul est refusé (PostgreSQL ne sait pas le lire)', (_nom, schema) => {
+    expect(schema.safeParse({ q: 'ab\u0000cd' }).success).toBe(false)
+    expect(schema.safeParse({ q: 'ab cd' }).success).toBe(true)
   })
 })
 
