@@ -48,11 +48,11 @@ export async function rechercher(requete: RechercheExplorerQuery, now: Date): Pr
   if (saisie.length < EXPLORER_RECHERCHE_MIN) throw new UnprocessableError('RECHERCHE_INVALIDE')
 
   const compteurs = await lireCompteurs(now)
-  const lieuSaisi = await lireLieuSaisi(saisie, compteurs)
+  const lieuSaisi = await lireLieuSaisi(requete.q, compteurs)
   const lieuEnvoye = requete.pays !== undefined || requete.ville !== undefined
   // Un lieu envoyé, ou « partout », l'emporte sur le lieu écrit ; celui-ci sort quand même du texte cherché (« plombier Abidjan » cherche un plombier).
   const lieuDetecte = lieuEnvoye || requete.lieu === EXPLORER_LIEU_PARTOUT ? null : lieuSaisi
-  const reste = lieuSaisi?.reste ?? saisie
+  const reste = lieuSaisi === null ? saisie : normaliserTerme(lieuSaisi.reste)
   const resteUtile = reste.length >= EXPLORER_RECHERCHE_MIN
   // Seulement un lieu : toutes ses vitrines. S'il ne sert pas de filtre, c'est peut-être un nom de personne (« Victoria ») : la saisie entière.
   const terme = resteUtile ? reste : lieuDetecte === null ? saisie : null
@@ -87,5 +87,7 @@ export async function rechercher(requete: RechercheExplorerQuery, now: Date): Pr
     .filter((c) => compteurDe(compteurs.categories, c.id).nombre > 0)
     .slice(0, EXPLORER_RECHERCHE_CATEGORIES_MAX)
     .map((c) => ({ slug: c.slug, libelle: c.libelle }))
-  return { resultats, total, page: requete.page, pages: pagesExplorer(total), categories, filtresDetectes: lieuDetecte?.filtres ?? {}, sansResultatLocal, ailleurs }
+  // Un seul caractère à côté du lieu n'est pas cherché : le terme est alors vide, comme pour un lieu seul.
+  const termeCherche = lieuDetecte === null ? requete.q : resteUtile ? lieuDetecte.reste : ''
+  return { terme: termeCherche, resultats, total, page: requete.page, pages: pagesExplorer(total), categories, filtresDetectes: lieuDetecte?.filtres ?? {}, sansResultatLocal, ailleurs }
 }

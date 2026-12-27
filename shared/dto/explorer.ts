@@ -274,15 +274,23 @@ export interface PageRealisationsExplorerDTO {
 
 /**
  * Lieu écrit dans la saisie et appliqué comme filtre : une ville OU un pays, jamais les deux ; `{}` si rien n'est reconnu, si `pays` ou `ville` est envoyé,
- * ou avec `lieu=partout`. Codes pays en majuscules. Un pays peut être fermé à Explorer (il n'a alors pas de page de lieu).
+ * ou avec `lieu=partout`. Codes pays en majuscules. Toujours un lieu ouvert à Explorer : un pays fermé reste un mot cherché comme les autres.
  */
 export interface FiltresDetectesExplorerDTO {
   ville?: { slug: string, libelle: string, pays: string }
   pays?: { code: string, libelle: string }
 }
 
-/** Résultats triés par pertinence : métier affiché, catégorie du métier, synonyme, métier voisin, texte ; la rotation du jour départage les égalités. */
+/**
+ * Résultats triés par pertinence : personne dont le nom contient toute la saisie, métier affiché, catégorie du métier, synonyme, métier voisin, texte ;
+ * la rotation du jour départage les égalités. Les champs facultatifs sont ABSENTS (jamais null) quand ils n'ont rien à dire.
+ */
 export interface RechercheDTO {
+  /**
+   * Texte réellement cherché, dans l'écriture de la personne (casse et accents gardés), SANS le lieu reconnu ni le mot qui l'introduit :
+   * « Photographe à Duala » donne « Photographe ». Vide si la saisie n'est qu'un lieu. Avec `lieu=partout`, `pays` ou `ville` : la saisie telle qu'envoyée.
+   */
+  terme: string
   resultats: CarteResultatExplorerDTO[]
   total: number
   page: number
@@ -293,6 +301,13 @@ export interface RechercheDTO {
   sansResultatLocal: boolean
   /** Le même métier ailleurs (même pays d'abord), au plus EXPLORER_AILLEURS_MAX ; vide si `sansResultatLocal` est faux ou si personne ne l'exerce. */
   ailleurs: CarteResultatExplorerDTO[]
+  /**
+   * Personne ne répond (`resultats` et `ailleurs` vides) : le métier ou le terme réel d'Explorer le plus ressemblant, en minuscules (« mariage » pour
+   * « massage »), à proposer comme nouvelle saisie. Toujours pris dans la liste d'Explorer et exercé par au moins une vitrine visible.
+   */
+  suggestion?: string
+  /** `true` : personne ne répond à TOUS les mots ; `resultats` (ou `ailleurs`) ne répondent qu'aux plus parlants. À annoncer. */
+  resultatsProches?: boolean
 }
 
 export interface MetierExplorerDTO {
