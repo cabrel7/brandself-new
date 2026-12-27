@@ -43,8 +43,10 @@ export const EXPLORER_LIEU_PARTOUT = 'partout'
 export const EXPLORER_AILLEURS_MAX = 6
 /** Nombre maximal de catégories proposées en tête des résultats d'une recherche. */
 export const EXPLORER_RECHERCHE_CATEGORIES_MAX = 5
-/** Limite de requêtes publiques (par minute et par adresse IP). */
+/** Limite de requêtes publiques à l'API (par minute et par adresse IP). */
 export const EXPLORER_LIMITE_PAR_MINUTE = 60
+/** Limite des pages HTML de liste qui portent une chaîne de requête (par minute et par adresse IP), comptée à part de celle de l'API. */
+export const EXPLORER_LIMITE_PAGES_PAR_MINUTE = 60
 /** Studio : nombre maximal de métiers proposés par la recherche « Métier dans Explorer ». */
 export const EXPLORER_METIERS_MAX = 10
 /** Studio : recherches de métiers par utilisateur et par minute (la saisie se fait au fil de la frappe, avec temporisation côté client). */
