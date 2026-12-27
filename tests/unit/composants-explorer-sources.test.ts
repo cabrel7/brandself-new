@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { FILS_HERO } from '../../app/utils/explorer-hero'
 
 const RACINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const lire = (chemin: string): string => readFileSync(path.join(RACINE, chemin), 'utf8')
@@ -120,9 +121,12 @@ describe('ExplorerHero et fils : client seulement, mouvement réduit respecté',
     expect(source).toContain('visibilitychange')
     expect(source).toContain('prefers-reduced-motion')
   })
-  it('sous 700 px, une image fixe : la boucle ne démarre jamais', () => {
+  it('téléphone et tablette (moins de 1024 px, ou écran tactile), une image fixe : la boucle ne démarre jamais', () => {
     const source = lire('app/composables/useFilsHero.ts')
-    expect(source).toContain('const immobile = (): boolean => mobile || mouvementReduit()')
+    expect(FILS_HERO.largeurAnimee).toBe(1024)
+    expect(source).toContain("window.innerWidth < FILS_HERO.largeurAnimee || window.matchMedia('(pointer: coarse)').matches")
+    expect(source).toContain('fixe = petitAppareil()')
+    expect(source).toContain('const immobile = (): boolean => fixe || mouvementReduit()')
     expect(source).toContain('if (enCours || immobile()) return')
   })
 })
@@ -263,6 +267,12 @@ describe('PhraseFiltre : la phrase « Je cherche… » marche avec et sans JavaS
   })
   it('un choix sans résultat est désactivé, jamais celui qui est en cours', () => {
     expect(html).toContain(':disabled="option.nombre === 0 && option.valeur !== liste.actuel"')
+  })
+})
+
+describe('prix : à la couleur du texte, l’accent est réservé à ce qui se touche', () => {
+  it('Prix.vue', () => {
+    expect(modele(lire('app/components/explorer/Prix.vue'))).not.toContain('text-accent')
   })
 })
 

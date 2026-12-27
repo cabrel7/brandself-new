@@ -1,7 +1,7 @@
 // Hero d'Explorer : quatre faisceaux de fils fins qui ondulent par bruit et se croisent en nœuds qui dérivent, sur toute la largeur.
 // Canvas 2D, côté client seulement (rien au rendu serveur : le texte du hero reste lisible sans JavaScript). 30 images par seconde
-// au plus, pause hors écran (IntersectionObserver) et onglet caché. Image fixe (un seul dessin, aucune boucle) sous 700 px de large et si
-// `prefers-reduced-motion`. Les fils sont retirés sous chaque ligne de texte marquée `data-masque` (masque flou) : contraste AA dans le pire cas.
+// au plus, pause hors écran (IntersectionObserver) et onglet caché. Image fixe (un seul dessin, aucune boucle) sur téléphone et tablette
+// (moins de 1024 px de large, ou écran tactile) et si `prefers-reduced-motion`. Les fils sont retirés sous chaque ligne de texte marquée `data-masque` (masque flou) : contraste AA dans le pire cas.
 import { onBeforeUnmount, watch } from 'vue'
 import type { Ref } from 'vue'
 import { COULEURS_REPLI, FAISCEAUX_HERO, FILS_HERO, creerAlea, creerBruit, hexVersRgb, lisse, rgba } from '~/utils/explorer-hero'
@@ -55,6 +55,7 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
   let hauteur = 0
   let densite = 1
   let mobile = false
+  let fixe = false
   let demarre = false
   let detruit = false
   let visible = false
@@ -75,11 +76,11 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
   const couleurs: Record<CleCouleurFil, Rgb> = { ...COULEURS_REPLI }
   let faisceaux: Faisceau[] = []
 
-  /** Tire les courbes : toujours les mêmes sur mobile (image fixe), nouvelles à chaque visite ailleurs. */
+  /** Tire les courbes : toujours les mêmes pour l'image fixe, nouvelles à chaque visite pour l'animation. */
   function tirer(): void {
-    const alea = creerAlea(mobile ? FILS_HERO.imageFixe.graine : Math.floor(Math.random() * GRAINE_MAX))
+    const alea = creerAlea(fixe ? FILS_HERO.imageFixe.graine : Math.floor(Math.random() * GRAINE_MAX))
     bruit = creerBruit(alea)
-    t = mobile ? FILS_HERO.imageFixe.instant : TEMPS_MIN_DEPART + alea() * TEMPS_ALEA_DEPART
+    t = fixe ? FILS_HERO.imageFixe.instant : TEMPS_MIN_DEPART + alea() * TEMPS_ALEA_DEPART
     faisceaux = FAISCEAUX_HERO.map((reglage) => ({
       reglage,
       nx: (mobile ? reglage.noeudMobile : reglage.noeud)[0],
@@ -94,8 +95,10 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
   }
 
   const mouvementReduit = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  /** Aucune boucle : petit écran ou mouvement réduit. */
-  const immobile = (): boolean => mobile || mouvementReduit()
+  /** Téléphone ou tablette, même tenue à l'horizontale : le doigt est le pointeur principal. */
+  const petitAppareil = (): boolean => window.innerWidth < FILS_HERO.largeurAnimee || window.matchMedia('(pointer: coarse)').matches
+  /** Aucune boucle : téléphone, tablette ou mouvement réduit. */
+  const immobile = (): boolean => fixe || mouvementReduit()
 
   function lireCouleurs(): void {
     const style = getComputedStyle(document.documentElement)
@@ -155,9 +158,11 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
     largeur = Math.max(1, Math.round(rect.width))
     hauteur = Math.max(1, Math.round(rect.height))
     const etaitMobile = mobile
+    const etaitFixe = fixe
     mobile = largeur < FILS_HERO.largeurMobile
+    fixe = petitAppareil()
     densite = Math.min(window.devicePixelRatio || 1, mobile ? FILS_HERO.densiteMaxMobile : FILS_HERO.densiteMax)
-    if (mobile !== etaitMobile || faisceaux.length === 0) tirer()
+    if (mobile !== etaitMobile || fixe !== etaitFixe || faisceaux.length === 0) tirer()
     cv.width = masque.width = Math.round(largeur * densite)
     cv.height = masque.height = Math.round(hauteur * densite)
     construireMasque()
@@ -404,7 +409,7 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
   watch(canvas, (element) => {
     if (!element) return
     // Image fixe : on attend les polices pour ne dessiner qu'une fois, avec le bon masque.
-    if (window.innerWidth < FILS_HERO.largeurMobile) void document.fonts.ready.then(demarrer)
+    if (petitAppareil()) void document.fonts.ready.then(demarrer)
     else demarrer()
   }, { flush: 'post' })
 
