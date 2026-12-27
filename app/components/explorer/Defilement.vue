@@ -13,11 +13,13 @@ const props = defineProps<{
 
 /** Une liste qui tient en une page n'a pas besoin de compteur (« 5 sur 5 » ne dit rien). */
 const plusieursPages = computed(() => props.hrefSuivant !== null || props.etat.affiches > props.etat.items.length)
+/** L'API ne donne qu'un nombre borné de pages : au-delà, la liste s'arrête avant la fin, et il faut le dire. */
+const tronquee = computed(() => props.etat.termine && props.etat.affiches < props.etat.total)
 const actif = ref(false)
 onMounted(() => { actif.value = true })
 useHead({ link: computed(() => (props.hrefSuivant ? [{ rel: 'next', href: props.hrefSuivant }] : [])) })
 
-const TEXTES = { chargement: 'Chargement de la suite…', erreur: 'La suite ne s’affiche pas.', reessayer: 'Réessayer', suivante: 'Page suivante' } as const
+const TEXTES = { chargement: 'Chargement de la suite…', erreur: 'La suite ne s’affiche pas.', reessayer: 'Réessayer', suivante: 'Page suivante', preciser: 'Précisez votre recherche pour voir la suite.' } as const
 </script>
 
 <template>
@@ -36,6 +38,9 @@ const TEXTES = { chargement: 'Chargement de la suite…', erreur: 'La suite ne s
       <template v-else>
         <strong class="text-encre">{{ etat.affiches }}</strong> sur {{ etat.total }} {{ unite }}
       </template>
+    </p>
+    <p v-if="tronquee" class="m-0 text-center text-(length:--fs-16) font-semibold text-encre">
+      {{ TEXTES.preciser }}
     </p>
     <div v-if="etat.erreur" role="alert" class="flex items-center gap-3">
       <span class="font-semibold text-erreur">{{ TEXTES.erreur }}</span>
