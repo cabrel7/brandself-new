@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { RayonServicesExplorerDTO } from '#shared/dto/explorer'
+import { libelleNombreServices } from '~/utils/explorer-seo'
 import type { FormeRayon } from '~/utils/explorer-services'
 import { hrefServicesFiltres } from '~/utils/explorer-services'
 
@@ -10,10 +11,9 @@ const props = defineProps<{ rayon: RayonServicesExplorerDTO, forme: FormeRayon }
 const PELLICULE_MAX = 3
 /** Largeurs inégales de la pellicule (colonnes sur 12), hauteur commune. */
 const LARGEURS = ['lg:col-span-5', 'lg:col-span-3', 'lg:col-span-4'] as const
-const NB_SEUL = 1
 
 const id = computed(() => `rayon-${props.rayon.slug}`)
-const nombre = computed(() => `${props.rayon.nombre} ${props.rayon.nombre > NB_SEUL ? 'services' : 'service'}`)
+const nombre = computed(() => libelleNombreServices(props.rayon.nombre))
 const href = computed(() => hrefServicesFiltres({ domaine: props.rayon.slug }))
 const premier = computed(() => props.rayon.services[0])
 const suite = computed(() => props.rayon.services.slice(1))
@@ -30,7 +30,7 @@ const inverse = computed(() => props.forme === 'diptyque-inverse')
         <h2 :id="id" class="m-0 text-[clamp(1.75rem,4vw,3rem)] leading-[1.08] font-medium tracking-[-0.025em] text-balance" :class="sombre ? 'text-(--sur-nuit)' : 'text-encre'">
           {{ rayon.libelle }}
         </h2>
-        <NuxtLink :to="href" class="inline-flex min-h-(--cible-tactile) items-center font-semibold underline underline-offset-4" :class="sombre ? 'text-(--sur-nuit)' : 'text-accent-texte'">
+        <NuxtLink :to="href" aria-current-value="false" class="inline-flex min-h-(--cible-tactile) items-center font-semibold underline underline-offset-4" :class="sombre ? 'text-(--sur-nuit)' : 'text-accent-texte'">
           {{ nombre }}<span class="sr-only"> : {{ rayon.libelle }}</span>
         </NuxtLink>
       </div>
@@ -48,9 +48,9 @@ const inverse = computed(() => props.forme === 'diptyque-inverse')
         </ul>
       </div>
 
-      <div v-else-if="sombre && premier" class="grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
+      <div v-else-if="sombre && premier" class="grid gap-10 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
         <ExplorerServicesCarte :service="premier" cadre="aspect-4/5" grande sombre />
-        <ul class="m-0 flex list-none flex-col justify-between gap-8 p-0">
+        <ul class="m-0 flex list-none flex-col gap-8 p-0 md:justify-center md:gap-10">
           <li v-for="service in suite" :key="`${service.vitrine.username}-${service.slug}`" class="m-0">
             <ExplorerServicesCarte :service="service" forme="texte" grande sombre />
           </li>

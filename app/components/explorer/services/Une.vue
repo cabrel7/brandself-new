@@ -25,7 +25,7 @@ const href = computed(() => serviceDetailHref(props.service.vitrine.username, pr
         {{ TEXTES.compris }} {{ service.inclus.join(', ') }}.
       </p>
       <ExplorerPrix :service="service" taille="grande" />
-      <ExplorerSignature :vitrine="service.vitrine" grand />
+      <ExplorerSignature :vitrine="service.vitrine" avatar />
       <NuxtLink :to="href" class="inline-flex min-h-(--cible-tactile) w-fit items-center gap-2 font-semibold text-accent-texte underline underline-offset-4 after:absolute after:inset-0 after:content-['']">
         {{ TEXTES.voir }}<span class="sr-only"> : {{ service.titre }}</span>
       </NuxtLink>

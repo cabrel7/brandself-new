@@ -16,7 +16,6 @@ const fil = construireFilExplorer({ type: 'categorie', fil: donnees.value.fil, t
 const url = `/api/explorer/categories/${encodeURIComponent(slug)}`
 const defilement = useDefilementPageListe(url, donnees)
 const hrefSuivant = donnees.value.page < donnees.value.pages ? hrefPageExplorer(cheminCategorie(slug), {}, donnees.value.page + 1) : null
-const { data: realisations } = await useExplorerRealisationsDe(`categorie-${slug}-${page}`, donnees.value.vitrines)
 const voisins = await useExplorerVoisins(slug, donnees.value.fil)
 
 useSeoExplorer({
@@ -37,7 +36,6 @@ useSeoExplorer({
       :donnees="donnees"
       :fil="fil"
       :vitrines="defilement.items"
-      :realisations="realisations"
       :voisins="voisins"
       :defilement="defilement"
       :href-suivant="hrefSuivant"

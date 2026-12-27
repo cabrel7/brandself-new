@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CarteRealisationExplorerDTO, CarteVitrineDTO, PageListeDTO } from '#shared/dto/explorer'
+import type { CarteVitrineDTO, PageListeDTO } from '#shared/dto/explorer'
 import { cheminLieu } from '#shared/explorer'
 import type { EtatDefilement } from '~/composables/useDefilementInfini'
 import { entreesLieux, hrefRecherche } from '~/utils/explorer-liste'
@@ -13,7 +13,6 @@ const props = defineProps<{
   donnees: PageListeDTO
   fil: readonly ElementFilExplorer[]
   vitrines: readonly CarteVitrineDTO[]
-  realisations: readonly CarteRealisationExplorerDTO[]
   defilement: EtatDefilement
   hrefSuivant: string | null
 }>()
@@ -23,16 +22,12 @@ const VOISINES_MAX = 8
 const SECOURS_MAX = 4
 const { data: reperes } = useExplorerReperes()
 
-/** Métiers de toute la ville (comptés par l'API) ; à défaut ceux de la page affichée, dont le nombre n'est juste que s'il n'y a qu'une page. */
-const metiers = computed(() => {
-  const nombres = new Map<string, number>()
-  if (props.donnees.metiersPresents?.length) {
-    for (const { libelle, nombre } of props.donnees.metiersPresents) nombres.set(libelle, nombre)
-  } else {
-    for (const { metier } of props.donnees.vitrines) nombres.set(metier, props.donnees.pages > 1 ? 1 : (nombres.get(metier) ?? 0) + 1)
-  }
-  return [...nombres].map(([libelle, nombre]) => ({ libelle, nombre: nombre > 1 ? nombre : undefined, href: hrefRecherche({ q: libelle, pays: props.pays, ville: props.ville }) }))
-})
+/** Métiers de toute la ville, comptés par l'API : le nombre n'apparaît qu'à partir de deux. */
+const metiers = computed(() => (props.donnees.metiersPresents ?? []).map(({ libelle, nombre }) => ({
+  libelle,
+  nombre: nombre > 1 ? nombre : undefined,
+  href: hrefRecherche({ q: libelle, pays: props.pays, ville: props.ville }),
+})))
 const lieuxPays = computed(() => reperes.value.lieux.filter((lieu) => lieu.pays.toLowerCase() === props.pays))
 const paysLibelle = computed(() => props.donnees.fil[0]?.libelle ?? '')
 /** « au Cameroun » */
@@ -61,7 +56,7 @@ const voisines = computed(() => entreesLieux(lieuxPays.value.filter((lieu) => li
     />
 
     <template v-else>
-      <section class="border-t border-encre pt-6 pb-12 md:pb-16" aria-labelledby="titre-metiers">
+      <section v-if="metiers.length > 0" class="border-t border-encre pt-6 pb-12 md:pb-16" aria-labelledby="titre-metiers">
         <h2 id="titre-metiers" class="m-0 mb-2 font-(family-name:--font-texte)! text-(length:--fs-16) font-semibold text-texte-secondaire">
           Les métiers présents
         </h2>
@@ -69,11 +64,11 @@ const voisines = computed(() => entreesLieux(lieuxPays.value.filter((lieu) => li
         <ExplorerListeCategories :entrees="metiers" class="grid! grid-cols-2 gap-x-4! md:grid-cols-3 lg:grid-cols-4" />
       </section>
 
-      <section v-if="realisations.length >= REALISATIONS_MIN" class="pb-14 md:pb-20" aria-labelledby="titre-travaux">
+      <section v-if="donnees.realisations.length >= REALISATIONS_MIN" class="pb-14 md:pb-20" aria-labelledby="titre-travaux">
         <h2 id="titre-travaux" class="m-0 mb-6 text-[clamp(1.75rem,3.6vw,2.75rem)] leading-[1.08] font-medium tracking-[-0.02em] text-encre">
           Ce qui se fait à {{ donnees.titre }}
         </h2>
-        <ExplorerRealisations :realisations="realisations" forme="bande" />
+        <ExplorerRealisations :realisations="donnees.realisations" forme="bande" />
       </section>
 
       <section aria-labelledby="titre-personnes">

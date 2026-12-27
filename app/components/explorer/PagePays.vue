@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CarteRealisationExplorerDTO, CarteVitrineDTO, PageListeDTO } from '#shared/dto/explorer'
+import type { CarteVitrineDTO, PageListeDTO } from '#shared/dto/explorer'
 import { cheminLieu } from '#shared/explorer'
 import type { EtatDefilement } from '~/composables/useDefilementInfini'
 import { estLaVille, villesDuPays } from '~/utils/explorer-accueil'
@@ -14,7 +14,6 @@ const props = defineProps<{
   donnees: PageListeDTO
   fil: readonly ElementFilExplorer[]
   vitrines: readonly CarteVitrineDTO[]
-  realisations: readonly CarteRealisationExplorerDTO[]
   defilement: EtatDefilement
   hrefSuivant: string | null
 }>()
@@ -30,7 +29,7 @@ const sousTitre = computed(() => [libelleNombreProfessionnels(props.donnees.tota
 const enGrand = computed(() => garnies.value.slice(0, VILLES_ILLUSTREES_MAX).map((ville) => ({
   ...ville,
   href: cheminLieu(props.pays, ville.slug),
-  realisation: props.realisations.find((r) => estLaVille(r.vitrine.ville, ville.libelle)) ?? null,
+  realisation: props.donnees.realisations.find((r) => estLaVille(r.vitrine.ville, ville.libelle)) ?? null,
 })))
 /** Places sur 6 colonnes, sans trou : une seule ville sur toute la largeur, trois en 1 + 2, cinq en 2 + 3. */
 function place(index: number): 'pleine' | 'moitie' | 'tiers' {

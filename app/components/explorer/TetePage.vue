@@ -9,11 +9,13 @@ withDefaults(defineProps<{
   fil?: readonly ElementFilExplorer[] | null
   geant?: boolean
   serree?: boolean
-}>(), { chapo: null, fil: null, geant: false, serree: false })
+  /** Encore plus court sur téléphone : le contenu de la page doit entrer dans le premier écran. */
+  compacte?: boolean
+}>(), { chapo: null, fil: null, geant: false, serree: false, compacte: false })
 </script>
 
 <template>
-  <header class="flex flex-col gap-5 pt-2 md:gap-6" :class="serree ? 'pb-6 md:pb-8' : 'pb-10 md:pb-14'">
+  <header class="flex flex-col md:gap-6 md:pt-2" :class="compacte ? 'gap-2.5 pb-3 md:pb-6' : ['gap-5 pt-2', serree ? 'pb-6 md:pb-8' : 'pb-10 md:pb-14']">
     <ExplorerFilAriane v-if="fil" :elements="fil" />
     <h1
       class="m-0 text-balance font-(family-name:--font-titre) leading-[1.06] font-medium tracking-[-0.035em] wrap-break-word text-encre"

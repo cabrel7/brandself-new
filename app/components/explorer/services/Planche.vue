@@ -22,7 +22,7 @@ const place = (index: number): Place => PLACES[index % PLACES.length] ?? PLACES[
 <template>
   <ul class="m-0 grid list-none gap-x-6 gap-y-10 p-0 md:grid-cols-2 lg:grid-cols-12 lg:gap-y-16">
     <li v-for="(service, index) in services" :key="`${service.vitrine.username}-${service.slug}`" class="m-0" :class="place(index).largeur">
-      <ExplorerServicesCarte niveau="h2" :service="service" :cadre="place(index).cadre" :grande="place(index).grande" :sizes="place(index).grande ? '(min-width: 1024px) 58vw, 100vw' : undefined" />
+      <ExplorerServicesCarte niveau="h2" :service="service" :cadre="place(index).cadre" :grande="place(index).grande" :ligne-mobile="!place(index).grande" :sizes="place(index).grande ? '(min-width: 1024px) 58vw, 100vw' : undefined" />
     </li>
   </ul>
 </template>

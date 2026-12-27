@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CarteRealisationExplorerDTO, CarteVitrineDTO, EnfantExplorerDTO, PageListeDTO } from '#shared/dto/explorer'
+import type { CarteVitrineDTO, EnfantExplorerDTO, PageListeDTO } from '#shared/dto/explorer'
 import type { EtatDefilement } from '~/composables/useDefilementInfini'
 import { metierCorrespond } from '~/utils/explorer-accueil'
 import { entreesCategories } from '~/utils/explorer-liste'
@@ -11,7 +11,6 @@ const props = defineProps<{
   donnees: PageListeDTO
   fil: readonly ElementFilExplorer[]
   vitrines: readonly CarteVitrineDTO[]
-  realisations: readonly CarteRealisationExplorerDTO[]
   /** Autres enfants du même parent (métier) ou autres domaines ; tous, même sans vitrine. */
   voisins: readonly EnfantExplorerDTO[]
   defilement: EtatDefilement
@@ -51,8 +50,8 @@ const parent = computed(() => props.fil.filter((element) => !element.courant).at
     />
 
     <template v-else>
-      <section v-if="realisations.length >= REALISATIONS_MIN" class="pb-14 md:pb-20" aria-label="Réalisations">
-        <ExplorerRealisations :realisations="realisations" forme="mosaique" prioritaire />
+      <section v-if="donnees.realisations.length >= REALISATIONS_MIN" class="pb-14 md:pb-20" aria-label="Réalisations">
+        <ExplorerRealisations :realisations="donnees.realisations" forme="mosaique" prioritaire />
       </section>
       <section aria-labelledby="titre-personnes">
         <h2 id="titre-personnes" class="m-0 mb-6 text-[clamp(1.75rem,3.6vw,2.75rem)] leading-[1.08] font-medium tracking-[-0.02em] text-encre md:mb-8">

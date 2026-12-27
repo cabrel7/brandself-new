@@ -1,11 +1,12 @@
 import type {
-  AccueilExplorerDTO, CarteRealisationExplorerDTO, CarteServiceExplorerDTO, CarteVitrineDTO, EnfantExplorerDTO, FicheProfessionnelExplorerDTO, LieuExplorerDTO,
-  PageListeDTO, PageProfessionnelsExplorerDTO, PageServicesExplorerDTO, RechercheDTO,
+  AccueilExplorerDTO, CarteVitrineDTO, EnfantExplorerDTO, LieuExplorerDTO, PageListeDTO, RechercheDTO,
 } from '#shared/dto/explorer'
-import { EXPLORER_PAGES_MAX, EXPLORER_PAR_PAGE, EXPLORER_RECHERCHE_MAX, EXPLORER_RECHERCHE_MIN, EXPLORER_SLUG_FORMAT, EXPLORER_SLUG_LONGUEUR_MAX } from '#shared/explorer'
-import { partager, rassemblerPages } from '../utils/explorer-rassembler'
-import { choixServices, filtrerServices } from '../utils/explorer-services'
-import type { ChoixServices, FiltresServices } from '../utils/explorer-services'
+import type { EXPLORER_LIEU_PARTOUT} from '#shared/explorer';
+import { EXPLORER_PAGES_MAX, EXPLORER_RECHERCHE_MAX, EXPLORER_RECHERCHE_MIN, EXPLORER_SLUG_FORMAT, EXPLORER_SLUG_LONGUEUR_MAX } from '#shared/explorer'
+import { paramsLieu } from '../utils/explorer-filtres'
+import type { FiltresListeExplorer } from '../utils/explorer-filtres'
+import { partager } from '../utils/explorer-rassembler'
+import type { FiltresServices } from '../utils/explorer-services'
 
 // Explorer v1 : lecture seule, rendu serveur. Aucune logique métier : l'API décide de ce qui existe (404 si inconnu ;
 // un domaine ou un lieu sans vitrine existe : 200 et liste vide) ; ici on ne fait que charger, convertir les erreurs en erreur de page, et lire les paramètres d'adresse.
@@ -108,29 +109,29 @@ export interface FiltresRecherche {
   categorie?: string
   pays?: string
   ville?: string
+  /** « partout » : ne pas filtrer sur le lieu écrit dans la saisie. */
+  lieu?: typeof EXPLORER_LIEU_PARTOUT
   page: number
 }
 
 /**
- * Recherche : aucune requête sous 2 caractères. 404 (aucun résultat) = liste vide ; une autre erreur est montrée sur la
- * page (état « erreur »), sans casser le rendu.
+ * Recherche : aucune requête sous 2 caractères. Une page au-delà de la dernière répond 200 et une liste vide : c'est une 404, comme pour les autres listes.
+ * Un échec est montré dans la page (état « erreur »), avec un nouvel essai.
  */
 export async function useExplorerRecherche(filtres: FiltresRecherche) {
   const actif = termeAssezLong(filtres.q)
-  const { data, error, refresh } = await useAsyncData(
-    `explorer-recherche-${filtres.q}-${filtres.categorie ?? ''}-${filtres.pays ?? ''}-${filtres.ville ?? ''}-${filtres.page}`,
-    async () => {
-      if (!actif) return null
-      return $fetch<RechercheDTO>('/api/explorer/recherche', { query: filtres })
-    },
+  const { data, error, status, refresh } = await useAsyncData(
+    `explorer-recherche-${JSON.stringify(filtres)}`,
+    async () => (actif ? chargerPageRecherche(filtres, filtres.page) : null),
   )
-  const code = error.value ? statusCodeOf(error.value) : null
-  const vide = code === HTTP_NOT_FOUND || code === HTTP_UNPROCESSABLE
+  if (data.value && filtres.page > data.value.pages) throw erreurDePage({ statusCode: HTTP_NOT_FOUND })
+  /** Saisie refusée par l'API (422) : rien à montrer, mais pas un incident. */
+  const refusee = computed(() => error.value !== undefined && error.value !== null && [HTTP_NOT_FOUND, HTTP_UNPROCESSABLE].includes(statusCodeOf(error.value)))
   return {
     resultats: computed<RechercheDTO | null>(() => data.value ?? null),
     actif,
-    vide,
-    erreur: code !== null && !vide,
+    erreur: computed(() => error.value !== undefined && error.value !== null && !refusee.value),
+    enCours: computed(() => status.value === 'pending'),
     refresh,
   }
 }
@@ -140,64 +141,60 @@ export function chargerPageListe(url: string, numero: number, signal?: AbortSign
   return $fetch<PageListeDTO>(url, { query: { page: numero }, signal })
 }
 
-/** Professionnels, triés par `tri` : 404 ou 422 de l'API = page d'erreur 404. */
-export async function useExplorerProfessionnels(tri: string, page: number): Promise<Ref<PageProfessionnelsExplorerDTO>> {
-  const { data, error } = await useAsyncData(`explorer-professionnels-${tri}-${page}`, () => $fetch<PageProfessionnelsExplorerDTO>('/api/explorer/professionnels', { query: { tri, page } }))
-  if (error.value || !data.value) throw erreurDePage(error.value ?? { statusCode: HTTP_NOT_FOUND })
-  return computed(() => data.value!) as Ref<PageProfessionnelsExplorerDTO>
+/** Adresse et paramètres d'une liste filtrable (services, professionnels, réalisations). */
+export interface DemandeListe {
+  chemin: string
+  query: Record<string, string | undefined>
 }
 
-export function chargerPageProfessionnels(tri: string, numero: number, signal?: AbortSignal): Promise<PageProfessionnelsExplorerDTO> {
-  return $fetch<PageProfessionnelsExplorerDTO>('/api/explorer/professionnels', { query: { tri, page: numero }, signal })
+function demande(chemin: string, filtres: FiltresListeExplorer, autres: Record<string, string | undefined> = {}): DemandeListe {
+  return { chemin: `/api/explorer/${chemin}`, query: { ...autres, domaine: filtres.domaine, ...(paramsLieu(filtres.lieu) ?? {}) } }
 }
 
-/** Tous les services (page sans filtre) : 404 ou 422 = page d'erreur 404. */
-export async function useExplorerServices(page: number): Promise<Ref<PageServicesExplorerDTO>> {
-  const { data, error } = await useAsyncData(`explorer-services-${page}`, () => $fetch<PageServicesExplorerDTO>('/api/explorer/services', { query: { tri: TRI_SERVICES, page } }))
-  if (error.value || !data.value) throw erreurDePage(error.value ?? { statusCode: HTTP_NOT_FOUND })
-  return computed(() => data.value!) as Ref<PageServicesExplorerDTO>
+/** Services, du moins cher au plus cher. */
+export function demandeServices(filtres: FiltresServices): DemandeListe {
+  return demande('services', filtres, { tri: TRI_SERVICES, tranche: filtres.tranche })
 }
 
-export function chargerPageServices(numero: number, signal?: AbortSignal): Promise<PageServicesExplorerDTO> {
-  return $fetch<PageServicesExplorerDTO>('/api/explorer/services', { query: { tri: TRI_SERVICES, page: numero }, signal })
+/** Professionnels, dans l'ordre de la vue choisie ; `q` : une partie du nom ou du métier (jamais envoyée vide). */
+export function demandeProfessionnels(filtres: FiltresListeExplorer & { q?: string }, tri: string): DemandeListe {
+  return demande('professionnels', filtres, { tri, q: filtres.q })
 }
 
-export interface PageServicesFiltree {
-  services: CarteServiceExplorerDTO[]
-  total: number
+export function demandeRealisations(filtres: FiltresListeExplorer): DemandeListe {
+  return demande('realisations', filtres)
+}
+
+interface PageDeListe {
   page: number
   pages: number
-  choix: ChoixServices
+  total: number
+}
+
+/** Page `numero` d'une liste, pour le défilement infini (erreur propagée à l'appelant). */
+export function chargerPageDeListe<T extends PageDeListe>({ chemin, query }: DemandeListe, numero: number, signal?: AbortSignal): Promise<T> {
+  // Type de retour donné explicitement : l'inférence de Nitro sur une adresse variable est trop profonde.
+  return $fetch<unknown>(chemin, { query: { ...query, page: numero }, signal }) as Promise<T>
 }
 
 /**
- * Services filtrés par domaine, lieu ou budget. L'API ne connaît que la tranche de budget : on lit toutes ses pages (EXPLORER_PAGES_MAX au plus, soit
- * 480 services), puis on filtre et on pagine ici. À remplacer par des paramètres d'API avant que le catalogue n'atteigne cette taille.
+ * Page d'une liste filtrable, rendue par le serveur. Une adresse inconnue ou une page au-delà de la dernière est une 404 ; tout autre échec (limite de
+ * requêtes atteinte, incident) se montre DANS la page, avec un nouvel essai (ExplorerErreurListe) : le reste de la page reste utilisable.
  */
-export async function chargerServicesFiltres(filtres: FiltresServices, numero: number): Promise<PageServicesFiltree> {
-  const tous = await partager('services', dureePartage(), () => rassemblerPages(async (page) => {
-    const lue = await $fetch<PageServicesExplorerDTO>('/api/explorer/services', { query: { tri: TRI_SERVICES, page } })
-    return { items: lue.services, pages: lue.pages }
-  }))
-  const retenus = filtrerServices(tous, filtres)
-  const debut = (numero - 1) * EXPLORER_PAR_PAGE
+export async function useExplorerListeFiltrable<T extends PageDeListe>(liste: DemandeListe, page: number) {
+  const cle = `explorer-${liste.chemin}-${JSON.stringify(liste.query)}-${page}`
+  const { data, error, status, refresh } = await useAsyncData(cle, () => chargerPageDeListe<T>(liste, page))
+  const code = error.value ? statusCodeOf(error.value) : null
+  if (code === HTTP_NOT_FOUND || code === HTTP_UNPROCESSABLE) throw erreurDePage(error.value)
+  // Les professionnels répondent 200 et une liste vide au-delà de la dernière page : même règle que les autres listes.
+  if (data.value && page > data.value.pages) throw erreurDePage({ statusCode: HTTP_NOT_FOUND })
   return {
-    services: retenus.slice(debut, debut + EXPLORER_PAR_PAGE),
-    total: retenus.length,
-    page: numero,
-    pages: Math.max(1, Math.ceil(retenus.length / EXPLORER_PAR_PAGE)),
-    choix: choixServices(tous, filtres),
+    donnees: computed(() => (data.value ?? null) as T | null),
+    erreur: computed(() => error.value !== undefined && error.value !== null),
+    enCours: computed(() => status.value === 'pending'),
+    reessayer: () => refresh(),
   }
 }
-
-export async function useExplorerServicesFiltres(filtres: FiltresServices, page: number): Promise<Ref<PageServicesFiltree>> {
-  const cle = `explorer-services-filtres-${filtres.domaine ?? ''}-${filtres.lieu ?? ''}-${filtres.tranche ?? ''}-${page}`
-  const { data, error } = await useAsyncData(cle, () => chargerServicesFiltres(filtres, page))
-  if (error.value || !data.value) throw erreurDePage(error.value ?? { statusCode: HTTP_NOT_FOUND })
-  return computed(() => data.value!) as Ref<PageServicesFiltree>
-}
-
-const REALISATIONS_PAGE_MAX = 7
 
 /** Voisins d'une catégorie : les autres enfants de son parent, ou les autres domaines. Une erreur laisse la rubrique absente. */
 export async function useExplorerVoisins(slug: string, fil: PageListeDTO['fil']): Promise<Ref<EnfantExplorerDTO[]>> {
@@ -211,30 +208,6 @@ export async function useExplorerVoisins(slug: string, fil: PageListeDTO['fil'])
     return enfants.filter((enfant) => enfant.slug !== slug)
   }, { default: (): EnfantExplorerDTO[] => [] })
   return data
-}
-
-/**
- * Réalisations des vitrines d'une page de catégorie ou de ville, une par personne d'abord. `PageListeDTO` ne les donne pas : on les prend dans les fiches
- * des professionnels. `par-ville` : une seule par ville (page d'un pays). Une erreur laisse la rubrique absente, jamais la page.
- */
-export function useExplorerRealisationsDe(cle: string, vitrines: readonly CarteVitrineDTO[], choix: 'premieres' | 'par-ville' = 'premieres') {
-  const voulues = new Set(vitrines.map((vitrine) => vitrine.username))
-  return useAsyncData<CarteRealisationExplorerDTO[]>(`explorer-realisations-${cle}`, async () => {
-    if (voulues.size === 0) return []
-    const fiches = await partager<FicheProfessionnelExplorerDTO[]>('fiches', dureePartage(), () => rassemblerPages(async (page) => {
-      const lue = await $fetch<PageProfessionnelsExplorerDTO>('/api/explorer/professionnels', { query: { tri: 'nom', page } })
-      return { items: lue.vitrines, pages: lue.pages }
-    }))
-    const retenues = fiches.filter((fiche) => voulues.has(fiche.username))
-    const rangs = Math.max(0, ...retenues.map((fiche) => fiche.realisations.length))
-    const toutes = Array.from({ length: rangs }, (_, rang) => retenues.flatMap(({ username, nomAffiche, metier, ville, realisations }) => {
-      const realisation = realisations[rang]
-      return realisation ? [{ ...realisation, vitrine: { username, nomAffiche, metier, ville } }] : []
-    })).flat()
-    if (choix === 'premieres') return toutes.slice(0, REALISATIONS_PAGE_MAX)
-    const villes = new Set<string | null>()
-    return toutes.filter(({ vitrine }) => !villes.has(vitrine.ville) && villes.add(vitrine.ville))
-  }, { default: () => [] })
 }
 
 /** Recherche : page `numero` seulement (défilement infini). */

@@ -21,7 +21,6 @@ const donnees = await useExplorerListe(
 const fil = construireFilExplorer({ type: 'ville', fil: donnees.value.fil, titre: donnees.value.titre, chemin })
 const defilement = useDefilementPageListe(`/api/explorer/lieux/${encodeURIComponent(pays)}/${encodeURIComponent(ville)}`, donnees)
 const hrefSuivant = donnees.value.page < donnees.value.pages ? hrefPageExplorer(chemin, {}, donnees.value.page + 1) : null
-const { data: realisations } = await useExplorerRealisationsDe(`ville-${pays}-${ville}-${page}`, donnees.value.vitrines)
 
 useSeoExplorer({
   type: 'ville',
@@ -44,7 +43,6 @@ useSeoExplorer({
       :donnees="donnees"
       :fil="fil"
       :vitrines="defilement.items"
-      :realisations="realisations"
       :defilement="defilement"
       :href-suivant="hrefSuivant"
     />

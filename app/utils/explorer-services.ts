@@ -1,41 +1,18 @@
-// Explorer, page Services : filtres (domaine, lieu, budget), nombres de chaque choix et composition de la page. Fonctions pures, sans Vue.
-import type { CarteServiceExplorerDTO, RayonServicesExplorerDTO } from '#shared/dto/explorer'
-import { TRANCHES_BUDGET, trancheDuService } from './explorer-budget'
+// Explorer, page Services : adresses, choix de la phrase et composition de la vue d'ensemble. Fonctions pures, sans Vue.
+import type { CarteServiceExplorerDTO, EnfantExplorerDTO, FacettesServicesExplorerDTO, RayonServicesExplorerDTO } from '#shared/dto/explorer'
+import { TRANCHES_BUDGET } from './explorer-budget'
 import type { CleTranche } from './explorer-budget'
+import { choixDepuisFacettes, cleDeVitrine, listesDomaineEtLieu } from './explorer-filtres'
+import type { ChoixListe, FiltresListeExplorer, ListePhrase } from './explorer-filtres'
 import { hrefPageExplorer } from './explorer-liste'
 import { CHEMIN_SERVICES } from './explorer-nav'
-import { localisationPays } from './explorer-seo'
 
-export interface FiltresServices {
+export interface FiltresServices extends FiltresListeExplorer {
   tranche?: CleTranche
-  domaine?: string
-  /** `cm` (pays) ou `cm-douala` (ville) : une seule valeur, donc un seul choix à faire. */
-  lieu?: string
 }
 
-export interface ChoixFiltre {
-  valeur: string
-  libelle: string
-  /** `null` : nombre inconnu (jamais affiché ni utilisé pour désactiver). */
-  nombre: number | null
-}
-
-export interface ChoixLieu extends ChoixFiltre {
-  /** Vrai pour une ville (rangée sous son pays). */
-  ville: boolean
-}
-
-export interface ChoixServices {
-  domaines: ChoixFiltre[]
-  lieux: ChoixLieu[]
-  tranches: Array<ChoixFiltre & { valeur: CleTranche }>
-}
-
-const LONGUEUR_CODE_PAYS = 2
-
-export function valeurLieu(pays: string, ville?: string | null): string {
-  return ville ? `${pays.toLowerCase()}-${ville}` : pays.toLowerCase()
-}
+/** `?vue=tout` : tous les services en planche, sans filtre (la page nue est la vue d'ensemble). */
+export const VUE_TOUT = 'tout'
 
 export function estFiltre(filtres: FiltresServices): boolean {
   return filtres.domaine !== undefined || filtres.lieu !== undefined || filtres.tranche !== undefined
@@ -45,102 +22,63 @@ export function hrefServicesFiltres(filtres: FiltresServices, page = 1): string 
   return hrefPageExplorer(CHEMIN_SERVICES, { domaine: filtres.domaine, lieu: filtres.lieu, tranche: filtres.tranche }, page)
 }
 
-function estAuLieu(service: CarteServiceExplorerDTO, lieu: string): boolean {
-  const pays = service.vitrine.pays
-  if (pays === undefined) return false
-  return lieu.length === LONGUEUR_CODE_PAYS ? pays.toLowerCase() === lieu : service.vitrine.villeSlug != null && valeurLieu(pays, service.vitrine.villeSlug) === lieu
-}
-
-export function filtrerServices(services: readonly CarteServiceExplorerDTO[], filtres: FiltresServices): CarteServiceExplorerDTO[] {
-  return services.filter((service) =>
-    (filtres.domaine === undefined || service.domaine?.slug === filtres.domaine)
-    && (filtres.lieu === undefined || estAuLieu(service, filtres.lieu))
-    && (filtres.tranche === undefined || trancheDuService(service) === filtres.tranche))
-}
-
-/** Libellé d'un pays seul (« Cameroun ») à partir de sa formule de lieu ; le code si le pays n'est pas dans la liste. */
-function libellePays(code: string): string {
-  return localisationPays(code)?.replace(/^\S+ /, '') ?? code.toUpperCase()
-}
-
-function compter(valeurs: Iterable<string>): Map<string, number> {
-  const nombres = new Map<string, number>()
-  for (const valeur of valeurs) nombres.set(valeur, (nombres.get(valeur) ?? 0) + 1)
-  return nombres
+/** Planche des services : avec filtres, ou de tous les services. */
+export function hrefPlancheServices(filtres: FiltresServices, page = 1): string {
+  return estFiltre(filtres) ? hrefServicesFiltres(filtres, page) : hrefPageExplorer(CHEMIN_SERVICES, { vue: VUE_TOUT }, page)
 }
 
 /**
- * Choix possibles de chaque filtre, avec le nombre de services qu'on obtiendrait en gardant les AUTRES filtres : un choix à 0 est une
- * impasse (l'interface le désactive).
+ * Listes de la phrase. Le budget n'est proposé que s'il mène quelque part : les tranches sont en francs, un pays en euros les a toutes à 0. Un budget
+ * déjà choisi reste visible, pour pouvoir le changer.
  */
-export function choixServices(services: readonly CarteServiceExplorerDTO[], filtres: FiltresServices): ChoixServices {
-  const sansDomaine = compter(filtrerServices(services, { ...filtres, domaine: undefined }).flatMap((s) => (s.domaine ? [s.domaine.slug] : [])))
-  const horsLieu = filtrerServices(services, { ...filtres, lieu: undefined })
-  const parLieu = compter(horsLieu.flatMap(({ vitrine }) => (vitrine.pays === undefined
-    ? []
-    : [valeurLieu(vitrine.pays), ...(vitrine.villeSlug ? [valeurLieu(vitrine.pays, vitrine.villeSlug)] : [])])))
-  const parTranche = compter(filtrerServices(services, { ...filtres, tranche: undefined }).flatMap((s) => trancheDuService(s) ?? []))
-
-  const domaines = new Map<string, string>()
-  const pays = new Map<string, Map<string, string>>()
-  for (const { domaine, vitrine } of services) {
-    if (domaine) domaines.set(domaine.slug, domaine.libelle)
-    if (vitrine.pays === undefined) continue
-    const villes = pays.get(vitrine.pays) ?? new Map<string, string>()
-    if (vitrine.villeSlug) villes.set(vitrine.villeSlug, vitrine.ville ?? vitrine.villeSlug)
-    pays.set(vitrine.pays, villes)
-  }
-  const parLibelle = (a: [string, string], b: [string, string]): number => a[1].localeCompare(b[1], 'fr')
-  return {
-    domaines: [...domaines].sort(parLibelle).map(([valeur, libelle]) => ({ valeur, libelle, nombre: sansDomaine.get(valeur) ?? 0 })),
-    lieux: [...pays].map(([code, villes]) => ({ code, libelle: libellePays(code), villes })).sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr')).flatMap(({ code, libelle, villes }) => [
-      { valeur: valeurLieu(code), libelle, nombre: parLieu.get(valeurLieu(code)) ?? 0, ville: false },
-      ...[...villes].sort(parLibelle).map(([slug, nom]) => ({ valeur: valeurLieu(code, slug), libelle: nom, nombre: parLieu.get(valeurLieu(code, slug)) ?? 0, ville: true })),
-    ]),
-    tranches: TRANCHES_BUDGET.map(({ cle, titre }) => ({ valeur: cle, libelle: titre, nombre: parTranche.get(cle) ?? 0 })),
-  }
+export function listesServices(facettes: FacettesServicesExplorerDTO, filtres: FiltresServices): ListePhrase[] {
+  const tranches = TRANCHES_BUDGET.map(({ cle, titre }) => ({ valeur: cle, libelle: titre, nombre: facettes.tranches.find((t) => t.cle === cle)?.nombre ?? 0 }))
+  const choix: ChoixListe = choixDepuisFacettes(facettes)
+  const listes = listesDomaineEtLieu(choix, filtres)
+  if (filtres.tranche === undefined && tranches.every(({ nombre }) => nombre === 0)) return listes
+  return [...listes, { nom: 'tranche', label: 'Budget, en XAF ou XOF', defaut: 'tous les budgets', actuel: filtres.tranche, options: tranches }]
 }
 
-/** « à Douala », « au Cameroun » ; `null` si le lieu n'est pas dans les choix. */
-export function formuleLieu(choix: readonly ChoixLieu[], lieu: string | undefined): string | null {
-  if (lieu === undefined) return null
-  const trouve = choix.find((c) => c.valeur === lieu)
-  if (!trouve) return null
-  return trouve.ville ? `à ${trouve.libelle}` : (localisationPays(lieu) ?? trouve.libelle)
-}
-
-/** Titre d'une page filtrée : « Santé à Douala », « Les services au Cameroun », « Mode et couture ». */
-export function titreServicesFiltres(filtres: FiltresServices, choix: Pick<ChoixServices, 'domaines' | 'lieux'>): string {
-  const domaine = choix.domaines.find((c) => c.valeur === filtres.domaine)?.libelle ?? 'Les services'
-  const lieu = formuleLieu(choix.lieux, filtres.lieu)
-  return lieu === null ? domaine : `${domaine} ${lieu}`
-}
-
-/** Trois mises en page de rayon qui alternent ; la première revient en miroir une fois sur deux. */
-export const FORMES_RAYON = ['diptyque', 'pellicule', 'affiche', 'diptyque-inverse', 'pellicule'] as const
+/** Quatre mises en page, une par rayon montré. */
+export const FORMES_RAYON = ['diptyque', 'pellicule', 'affiche', 'diptyque-inverse'] as const
 export type FormeRayon = (typeof FORMES_RAYON)[number]
 
-export function formeRayon(index: number): FormeRayon {
-  return FORMES_RAYON[index % FORMES_RAYON.length] ?? FORMES_RAYON[0]
-}
-
 export interface CouvertureServices {
-  /** Service du jour, retiré de son rayon (jamais montré deux fois dans la couverture) ; `null` si aucun n'est illustré. */
+  /** Service du jour ; `null` si aucun n'est illustré. */
   une: CarteServiceExplorerDTO | null
+  /** Rayons du jour, au plus un par mise en page. */
   rayons: RayonServicesExplorerDTO[]
+  gratuits: CarteServiceExplorerDTO[]
+  /** Domaines sans rayon aujourd'hui, avec leur nombre de services (0 compris). */
+  autres: EnfantExplorerDTO[]
 }
 
 const MS_PAR_JOUR = 86_400_000
 
-/** Service « à la une » : le premier service illustré du rayon du jour (rotation, aucun classement). */
-export function composerCouverture(rayons: readonly RayonServicesExplorerDTO[], jour: Date): CouvertureServices {
-  const candidats = rayons.filter((rayon) => rayon.services[0]?.image != null)
-  const choisi = candidats[Math.floor(jour.getTime() / MS_PAR_JOUR) % Math.max(1, candidats.length)]
-  const une = choisi?.services[0] ?? null
-  return {
-    une,
-    rayons: rayons
-      .map((rayon) => (rayon === choisi ? { ...rayon, services: rayon.services.slice(1) } : { ...rayon }))
-      .filter((rayon) => rayon.services.length > 0),
-  }
+/** La liste, commencée à la place du jour : chaque élément passe premier à son tour. */
+function tourner<T>(elements: readonly T[], jour: number): T[] {
+  const debut = elements.length === 0 ? 0 : jour % elements.length
+  return [...elements.slice(debut), ...elements.slice(0, debut)]
+}
+
+/**
+ * Vue d'ensemble du jour : un service en ouverture, quatre domaines, les services gratuits, puis les autres domaines par leur nom. Rotation quotidienne,
+ * aucun classement. Un même service n'y figure qu'une fois ; le domaine de l'ouverture n'a pas de rayon en plus s'il y en a assez d'autres.
+ */
+export function composerCouverture(
+  { rayons, gratuits, domaines }: { rayons: readonly RayonServicesExplorerDTO[], gratuits: readonly CarteServiceExplorerDTO[], domaines: readonly EnfantExplorerDTO[] },
+  jour: Date,
+): CouvertureServices {
+  const rang = Math.floor(jour.getTime() / MS_PAR_JOUR)
+  const pris = new Set(gratuits.map(cleDeVitrine))
+  const disponibles = rayons.map((rayon) => ({ ...rayon, services: rayon.services.filter((service) => !pris.has(cleDeVitrine(service))) }))
+  const ouverture = tourner(disponibles.filter(({ services }) => services.some(({ image }) => image !== null)), rang)[0]
+  const une = ouverture?.services.find(({ image }) => image !== null) ?? null
+  const garnis = disponibles
+    .map((rayon) => ({ ...rayon, services: rayon.services.filter((service) => service !== une) }))
+    .filter(({ services }) => services.length > 0)
+  // Le pas (nombre de rayons montrés) renouvelle toute la page chaque jour, au lieu de la décaler d'un seul domaine.
+  const tour = tourner(garnis, rang * FORMES_RAYON.length)
+  const choisis = [...tour.filter(({ slug }) => slug !== ouverture?.slug), ...tour.filter(({ slug }) => slug === ouverture?.slug)].slice(0, FORMES_RAYON.length)
+  return { une, rayons: choisis, gratuits: [...gratuits], autres: domaines.filter(({ slug }) => !choisis.some((rayon) => rayon.slug === slug)) }
 }
