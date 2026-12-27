@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import type { Browser, Page } from '@playwright/test'
 import {
@@ -6,7 +7,7 @@ import {
 } from './helpers/explorer'
 import { attendreHydration } from './helpers/hydratation'
 import { ouvrirContexte } from './helpers/ia'
-import { BASE_URL, fermerConnexions, seConnecter } from './helpers/session'
+import { BASE_URL, db, fermerConnexions, seConnecter } from './helpers/session'
 import type { Session } from './helpers/session'
 import { ExplorerPage } from './pages/explorer'
 
@@ -241,10 +242,13 @@ test.describe('vitrines explorables et non explorables', () => {
 
   test('/explorer/services liste les services des 6 vitrines explorables, aucun de ceux des 3 autres', async ({ page }) => {
     const explorer = new ExplorerPage(page, T)
-    await explorer.goto('/explorer/services')
     const attenduesServices = CLES_EXPLORABLES.map((cle) => `/${unique(cle)}/services/svc-${cle}`)
-    expect([...(await explorer.servicesVisibles())].sort()).toEqual([...attenduesServices].sort())
-    for (const cle of CLES_CACHEES) await expect(page.getByText(titreService(cle))).toHaveCount(0)
+    // Vue d'ensemble et planche entière : chaque service une seule fois.
+    for (const chemin of ['/explorer/services', '/explorer/services?vue=tout']) {
+      await explorer.goto(chemin)
+      expect([...(await explorer.servicesVisibles())].sort(), chemin).toEqual([...attenduesServices].sort())
+      for (const cle of CLES_CACHEES) await expect(page.getByText(titreService(cle))).toHaveCount(0)
+    }
   })
 
   test('la catégorie « photographe » et le lieu « Douala » ne montrent que les 3 vitrines photographes explorables', async ({ page }) => {
@@ -262,12 +266,12 @@ test.describe('vitrines explorables et non explorables', () => {
     const { urls } = (await reponse.json()) as { urls: Array<{ loc: string, lastmod: string }> }
     const chemins = urls.map((u) => new URL(u.loc, BASE_URL).pathname)
     for (const nom of [...cachees, ...attendues]) expect(chemins.some((c) => c.includes(nom)), nom).toBe(false)
-    // 6 vitrines au total (>= 3) : annuaire, services, accueil, catégorie « photographe » (3), pays CM (6), ville de Douala (3).
+    // 6 vitrines au total (>= 3) : annuaire, services, domaines, accueil, catégorie « photographe » (3), pays CM (6), ville de Douala (3).
     expect(chemins).toEqual(expect.arrayContaining([
-      '/explorer', '/explorer/professionnels', '/explorer/services', '/explorer/categories/photographe', '/explorer/lieux/cm', '/explorer/lieux/cm/douala',
+      '/explorer', '/explorer/professionnels', '/explorer/services', '/explorer/categories', '/explorer/categories/photographe', '/explorer/lieux/cm', '/explorer/lieux/cm/douala',
     ]))
-    // Sous le seuil de 3 : avocat (2 vitrines), Yaoundé (2), développeur web (1), Bafoussam (1).
-    for (const absent of ['/explorer/categories/avocat', '/explorer/lieux/cm/yaounde', '/explorer/categories/developpeur-web', '/explorer/lieux/cm/bafoussam']) {
+    // Sous le seuil de 3 : réalisations (aucune), avocat (2 vitrines), Yaoundé (2), développeur web (1), Bafoussam (1).
+    for (const absent of ['/explorer/realisations', '/explorer/categories/avocat', '/explorer/lieux/cm/yaounde', '/explorer/categories/developpeur-web', '/explorer/lieux/cm/bafoussam']) {
       expect(chemins, absent).not.toContain(absent)
     }
     for (const u of urls) expect(Number.isNaN(Date.parse(u.lastmod)), `lastmod de ${u.loc}`).toBe(false)
@@ -275,11 +279,13 @@ test.describe('vitrines explorables et non explorables', () => {
 })
 
 test.describe('/explorer/professionnels : trois vues groupées', () => {
-  test('par métier : un groupe titré par métier, deux écritures d’un même métier (casse, accent) forment UN groupe', async ({ page }) => {
+  test('par domaine (vue par défaut) : un groupe titré par domaine, dans l’ordre de la taxonomie, avec un sommaire', async ({ page }) => {
     const explorer = new ExplorerPage(page, T)
-    await explorer.goto('/explorer/professionnels?tri=metier')
-    // Groupes triés par métier normalisé : avocat (q1, q2), développeur (r1), photographe (p1, p2, p3 écrits de trois façons).
-    expect(await explorer.titresGroupes()).toEqual([`Avocat${T}`, `Developpeur${T}`, `Photographe${T}`])
+    await explorer.goto('/explorer/professionnels')
+    // Droit (q1, q2), numérique (r1), photo (p1, p2, p3, dont le métier est écrit de trois façons).
+    expect(await explorer.titresGroupes()).toEqual(['Droit et justice', 'Technologie et numérique', 'Photo, vidéo et événementiel'])
+    const sommaire = page.getByRole('navigation', { name: 'Aller à un domaine' }).getByRole('link')
+    expect(await sommaire.evaluateAll((liens) => liens.map((lien) => lien.getAttribute('href')))).toEqual(['#groupe-droit-justice', '#groupe-technologie-numerique', '#groupe-photo-video-evenementiel'])
     const sections = page.locator('main section[aria-labelledby^="groupe-"]')
     await expect(sections).toHaveCount(3)
     await expect(sections.nth(0).getByRole('link')).toHaveCount(2)
@@ -306,7 +312,32 @@ test.describe('/explorer/professionnels : trois vues groupées', () => {
     expect(await explorer.titresGroupes()).toEqual(['A', 'E', 'M', 'N', 'T', 'Z'])
     expect(await explorer.vitrinesVisibles()).toEqual(['p1', 'q1', 'p2', 'q2', 'r1', 'p3'].map(unique))
     // La vue active est signalée.
-    await expect(page.getByRole('navigation', { name: 'Choisir une vue' }).getByRole('link', { name: 'De A à Z' })).toHaveAttribute('aria-current', 'true')
+    const vues = page.getByRole('navigation', { name: 'Choisir une vue' })
+    await expect(vues.getByRole('link', { name: 'De A à Z' })).toHaveAttribute('aria-current', 'true')
+    await expect(vues.locator('[aria-current="true"]')).toHaveCount(1)
+  })
+
+  test('la phrase resserre la liste par domaine, puis par nom ; chaque filtre se retire', async ({ page }) => {
+    const explorer = new ExplorerPage(page, T)
+    await explorer.goto('/explorer/professionnels')
+    await attendreHydration(page)
+    await page.getByLabel('Domaine', { exact: true }).selectOption('droit-justice')
+    await expect(page).toHaveURL('/explorer/professionnels?domaine=droit-justice')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Droit et justice')
+    expect(await explorer.vitrinesVisibles()).toEqual(['q1', 'q2'].map(unique))
+    await page.getByLabel(/Nom ou métier/).fill(`nkolo${T}`)
+    await page.getByRole('button', { name: 'Chercher ce nom' }).click()
+    await expect(page).toHaveURL(`/explorer/professionnels?domaine=droit-justice&q=nkolo${T}`)
+    // L'adresse change juste avant la page : la puce du nom dit que la nouvelle liste est là.
+    await expect(page.getByRole('link', { name: `Retirer le filtre : « nkolo${T} »` })).toBeVisible()
+    expect(await explorer.vitrinesVisibles()).toEqual([unique('q2')])
+    expect(await directivesRobots(page)).toContain(NOINDEX_SUIVRE)
+    await page.getByRole('link', { name: 'Retirer le filtre : Droit et justice' }).click()
+    await expect(page).toHaveURL(`/explorer/professionnels?q=nkolo${T}`)
+  })
+
+  test('une page au-delà de la dernière répond 404', async ({ page }) => {
+    for (const chemin of ['/explorer/professionnels?page=15', '/explorer/services?page=15']) expect((await page.goto(chemin))?.status(), chemin).toBe(404)
   })
 })
 
@@ -328,9 +359,9 @@ test.describe('/explorer/services : tranches de budget (XAF)', () => {
     expect(await tranche(page, 'plus-100000')).toEqual(['q1'])
   })
 
-  test('sans tranche : prix formatés, « Gratuit » et « Sur devis » regroupés hors tranches, compteurs des tranches', async ({ page }) => {
+  test('planche entière : prix formatés, du moins cher au plus cher, « Gratuit » et « Sur devis » à la fin ; compteurs des tranches', async ({ page }) => {
     const explorer = new ExplorerPage(page, T)
-    await explorer.goto('/explorer/services')
+    await explorer.goto('/explorer/services?vue=tout')
     const prix = async (cle: string): Promise<string> => espacesNormaux(await explorer.ligneService(titreService(cle)).innerText())
     expect(await prix('p1')).toContain('24 999 XAF')
     expect(await prix('p2')).toContain('25 000 XAF')
@@ -340,7 +371,10 @@ test.describe('/explorer/services : tranches de budget (XAF)', () => {
     expect(await prix('q2')).not.toContain('XAF')
     expect(await prix('r1')).toContain('Sur devis')
     expect(await prix('r1')).not.toContain('XAF')
-    expect(await explorer.titresTranches()).toEqual(['Moins de 25 000', '25 000 à 100 000', 'Plus de 100 000', 'Gratuit ou sur devis'])
+    const ordre = (await explorer.servicesVisibles()).map((chemin) => chemin.split('/svc-')[1])
+    expect(ordre.slice(0, 4)).toEqual(['p1', 'p2', 'p3', 'q1'])
+    expect(ordre.slice(4).sort()).toEqual(['q2', 'r1'])
+    await explorer.goto('/explorer/services')
     const budget = page.getByRole('navigation', { name: 'Votre budget' })
     await expect(budget.getByRole('link', { name: /Moins de 25 000/ })).toContainText('1 service')
     await expect(budget.getByRole('link', { name: /25 000 à 100 000/ })).toContainText('2 services')
@@ -353,9 +387,11 @@ test.describe('/explorer/services : filtres par domaine et par lieu', () => {
     const explorer = new ExplorerPage(page, T)
     await explorer.goto('/explorer/services')
     await attendreHydration(page)
-    await page.getByLabel('Domaine').selectOption('droit-justice')
+    // Avec JavaScript, chaque choix s'applique aussitôt : pas de bouton.
+    await expect(page.getByRole('button', { name: 'Voir les services' })).toBeHidden()
+    await page.getByLabel('Domaine', { exact: true }).selectOption('droit-justice')
+    await expect(page).toHaveURL('/explorer/services?domaine=droit-justice')
     await page.getByLabel('Ville ou pays').selectOption('cm-yaounde')
-    await page.getByRole('button', { name: 'Voir les services' }).click()
     await expect(page).toHaveURL('/explorer/services?domaine=droit-justice&lieu=cm-yaounde')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Droit et justice à Yaoundé')
     expect((await explorer.servicesVisibles()).sort()).toEqual(['q1', 'q2'].map((cle) => `/${unique(cle)}/services/svc-${cle}`).sort())
@@ -370,15 +406,37 @@ test.describe('/explorer/services : filtres par domaine et par lieu', () => {
     await expect(page).toHaveURL('/explorer/services?lieu=cm-yaounde')
   })
 
-  test('« Votre budget » montre une tranche sur place, sans quitter la page', async ({ page }) => {
-    await new ExplorerPage(page, T).goto('/explorer/services')
+  test('« Votre budget » : chaque tranche mène à la planche de ses services', async ({ page }) => {
+    const explorer = new ExplorerPage(page, T)
+    await explorer.goto('/explorer/services')
+    await page.getByRole('navigation', { name: 'Votre budget' }).getByRole('link', { name: /Plus de 100 000/ }).click()
+    await expect(page).toHaveURL('/explorer/services?tranche=plus-100000')
+    await expect(page.getByRole('main').getByRole('article')).toHaveCount(1)
+    await expect(page.getByRole('main').getByRole('article')).toContainText(titreService('q1'))
+  })
+
+  test('sans JavaScript, la phrase a son bouton et mène à la même planche', async ({ browser }) => {
+    const { contexte, page } = await pageSansJavaScript(browser)
+    await page.goto('/explorer/services')
+    await page.getByLabel('Domaine', { exact: true }).selectOption('droit-justice')
+    await page.getByRole('button', { name: 'Voir les services' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Droit et justice')
+    expect((await new ExplorerPage(page, T).servicesVisibles()).sort()).toEqual(['q1', 'q2'].map((cle) => `/${unique(cle)}/services/svc-${cle}`).sort())
+    await contexte.close()
+  })
+
+  test('trop de demandes (429) : un message et un nouvel essai dans la page, jamais une page d’erreur', async ({ page }) => {
+    const explorer = new ExplorerPage(page, T)
+    await explorer.goto('/explorer/professionnels')
     await attendreHydration(page)
-    const rubrique = page.getByRole('region', { name: 'Votre budget' })
-    await expect(rubrique.getByRole('article')).toContainText([titreService('p1')])
-    await rubrique.getByRole('link', { name: /Plus de 100 000/ }).first().click()
-    await expect(rubrique.getByRole('article')).toHaveCount(1)
-    await expect(rubrique.getByRole('article')).toContainText(titreService('q1'))
-    await expect(page).toHaveURL('/explorer/services')
+    await page.route('**/api/explorer/services**', (route) => route.fulfill({ status: 429, contentType: 'application/json', body: '{"statusCode":429}' }))
+    await page.getByRole('banner').getByRole('link', { name: 'Services' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ce que vous pouvez obtenir')
+    await expect(page.getByRole('alert')).toContainText('Les services ne s’affichent pas.')
+    await page.unroute('**/api/explorer/services**')
+    await page.getByRole('button', { name: 'Réessayer' }).click()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    expect(await explorer.servicesVisibles()).toHaveLength(CLES_EXPLORABLES.length)
   })
 })
 
@@ -388,11 +446,26 @@ test.describe('jamais une impasse', () => {
     await explorer.goto(`/explorer/recherche?q=Eyenga${T}&ville=douala`)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Résultats pour « Eyenga${T} » à Douala`)
     const main = page.getByRole('main')
-    await expect(main.getByText('Aucun professionnel trouvé')).toBeVisible()
-    await expect(main.getByRole('link', { name: 'Retirer le filtre : Douala' })).toHaveAttribute('href', `/explorer/recherche?q=Eyenga${T}`)
-    await main.getByRole('link', { name: /^Chercher partout \(1 professionnel\)/ }).click()
+    // Personne à Douala : on le dit, et la même demande ailleurs est déjà là, sans clic de plus.
+    await expect(main.getByRole('heading', { level: 2, name: `Aucun professionnel « Eyenga${T} » à Douala. Ailleurs :` })).toBeVisible()
+    expect(await explorer.vitrinesVisibles()).toEqual([unique('q1')])
+    const partout = `/explorer/recherche?q=Eyenga${T}&lieu=partout`
+    await expect(main.getByRole('link', { name: 'Retirer le filtre : Douala' })).toHaveAttribute('href', partout)
+    await main.getByRole('link', { name: 'Chercher partout' }).click()
+    await expect(page).toHaveURL(partout)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Résultats pour « Eyenga${T} »`)
     expect(await explorer.vitrinesVisibles()).toEqual([unique('q1')])
+  })
+
+  test('une ville écrite dans la saisie devient un filtre retirable, et la carte montre le service avec son prix', async ({ page }) => {
+    const explorer = new ExplorerPage(page, T)
+    await explorer.goto(`/explorer/recherche?q=${encodeURIComponent(`Mbarga${T} à Douala`)}`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Résultats pour « Mbarga${T} » à Douala`)
+    expect(await explorer.vitrinesVisibles()).toEqual([unique('p2')])
+    const carte = page.getByRole('main').getByRole('listitem').filter({ has: page.locator(`a[href="/${unique('p2')}"]`) })
+    expect(espacesNormaux(await carte.innerText())).toContain('25 000 XAF')
+    await expect(carte).toContainText(titreService('p2'))
+    await expect(page.getByRole('link', { name: 'Retirer le filtre : Douala' })).toHaveAttribute('href', `/explorer/recherche?q=Mbarga${T}&lieu=partout`)
   })
 
   test('recherche sans résultat nulle part : « Voir les professionnels » d’abord, et de vraies vitrines', async ({ page }) => {
@@ -410,7 +483,7 @@ test.describe('jamais une impasse', () => {
     await expect(page.getByRole('main').getByText(/(^|\D)0 vitrine/)).toHaveCount(0)
   })
 
-  for (const chemin of ['/explorer/categories/nexiste-pas', '/explorer/realisations']) {
+  for (const chemin of ['/explorer/categories/nexiste-pas', '/explorer/realisations/nexiste-pas']) {
     test(`${chemin} : 404, mais avec l’en-tête, la recherche et le pied de page d’Explorer`, async ({ page }) => {
       const reponse = await page.goto(chemin)
       expect(reponse?.status()).toBe(404)
@@ -493,5 +566,54 @@ test.describe('SEO des pages d’Explorer', () => {
     const seo = await robots(page, `/explorer/recherche?q=${T}`)
     expect(seo.meta).toContain(NOINDEX_SUIVRE)
     expect(seo.entete).toBe(NOINDEX_SUIVRE)
+  })
+})
+
+// En dernier : ces réalisations s'ajoutent à l'accueil et au plan du site.
+test.describe('/explorer/realisations', () => {
+  test('sans réalisation : 200, noindex, et une sortie vers les professionnels', async ({ page }) => {
+    const reponse = await page.goto('/explorer/realisations')
+    expect(reponse?.status()).toBe(200)
+    expect(await directivesRobots(page)).toContain(NOINDEX_SUIVRE)
+    await expect(page.getByText('Aucune réalisation à montrer pour le moment')).toBeVisible()
+    await expect(page.getByRole('main').getByRole('link', { name: 'Voir les professionnels' })).toHaveAttribute('href', '/explorer/professionnels')
+  })
+
+  test('un mur où chaque image mène à la vitrine de son auteur, filtrable, indexable, lié depuis l’en-tête, le pied, l’accueil et le plan du site', async ({ page, request }) => {
+    for (const cle of ['p1', 'p2', 'q1', 'n1']) {
+      await db().query(
+        `INSERT INTO realisations (id, vitrine_id, slug, titre, image_media_id) SELECT $1, id, $2, $3, photo_media_id FROM vitrines WHERE username = $4`,
+        [randomUUID(), `real-${cle}`, `Realisation ${cle} ${T}`, unique(cle)],
+      )
+    }
+    await viderCachesExplorer()
+    const reponse = await page.goto('/explorer/realisations')
+    expect(reponse?.status()).toBe(200)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Les réalisations')
+    await expect(page).toHaveTitle(/^Réalisations de professionnels \| /)
+    expect(await canoniqueChemin(page)).toBe('/explorer/realisations')
+    expect(await directivesRobots(page)).not.toContain(NOINDEX_SUIVRE)
+    const explorer = new ExplorerPage(page, T)
+    // n1 est exclue d'Explorer : sa réalisation n'y est pas.
+    expect((await explorer.vitrinesVisibles()).sort()).toEqual(['p1', 'p2', 'q1'].map(unique).sort())
+    const main = page.getByRole('main')
+    for (const cle of ['p1', 'p2', 'q1']) await expect(main.getByRole('img', { name: `Realisation ${cle} ${T}` })).toHaveCount(1)
+    await expect(main.getByText(new RegExp(`Avocat${T}, Yaoundé`))).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Navigation d’Explorer', exact: true }).getByRole('link', { name: 'Réalisations' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Réalisations' })).toHaveAttribute('href', '/explorer/realisations')
+
+    await page.goto('/explorer/realisations?domaine=droit-justice')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Droit et justice')
+    expect(await explorer.vitrinesVisibles()).toEqual([unique('q1')])
+    expect(await directivesRobots(page)).toContain(NOINDEX_SUIVRE)
+    expect((await page.goto('/explorer/realisations?page=2'))?.status()).toBe(404)
+
+    // L'accueil garde sa réponse quelques secondes côté serveur (PARTAGE_SERVEUR_MS) : on le relit jusqu'à voir les nouvelles réalisations.
+    await expect(async () => {
+      await page.goto('/explorer')
+      await expect(page.getByRole('main').getByRole('link', { name: 'Toutes les réalisations' })).toHaveAttribute('href', '/explorer/realisations', { timeout: 1_000 })
+    }).toPass({ timeout: 30_000 })
+    const { urls } = (await (await request.get('/api/__sitemap__/explorer')).json()) as { urls: Array<{ loc: string }> }
+    expect(urls.map(({ loc }) => new URL(loc, BASE_URL).pathname)).toContain('/explorer/realisations')
   })
 })

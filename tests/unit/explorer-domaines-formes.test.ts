@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CarteServiceExplorerDTO, RayonServicesExplorerDTO } from '../../shared/dto/explorer'
 import { colonnesSansOrpheline, estLaVille, formeListe, illustrerDomaines, metierCorrespond, villesDuPays } from '../../app/utils/explorer-accueil'
-import { CHEMIN_DOMAINES, NAV_EXPLORER, entreeActive } from '../../app/utils/explorer-nav'
+import { CHEMIN_DOMAINES, NAV_EXPLORER, NAV_EXPLORER_BAS, entreeActive } from '../../app/utils/explorer-nav'
 import { construireGrapheExplorer, construireMetasExplorer } from '../../app/utils/explorer-seo'
 
 const actives = (chemin: string): string[] => NAV_EXPLORER.filter((entree) => entreeActive(entree, chemin)).map(({ libelle }) => libelle)
@@ -20,6 +20,8 @@ describe('navigation : une seule entrée active, barre finale ignorée', () => {
   })
   it('aucune entrée ne mène à une ancre', () => {
     for (const { to } of NAV_EXPLORER) expect(to).not.toContain('#')
+    expect(NAV_EXPLORER.map(({ libelle }) => libelle)).toEqual(['Explorer', 'Professionnels', 'Services', 'Réalisations', 'Domaines'])
+    expect(NAV_EXPLORER_BAS.map(({ court }) => court)).toEqual(['Explorer', 'Professionnels', 'Services', 'Domaines'])
   })
 })
 

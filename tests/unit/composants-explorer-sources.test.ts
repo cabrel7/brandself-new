@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 const RACINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const lire = (chemin: string): string => readFileSync(path.join(RACINE, chemin), 'utf8')
 
-const COMPOSANTS = ['ChampRecherche', 'CarteVitrine', 'ListeVitrines', 'FilAriane', 'ListeCategories', 'PageVille', 'PagePays', 'PageCategorie', 'PageDomaines', 'CarteLarge', 'Realisations', 'Bientot', 'Introuvable', 'FiltresActifs', 'Signature', 'Prix', 'Visages', 'Entete', 'BarreBasse', 'Cadre', 'Hero', 'Fils', 'Image', 'Portrait', 'Rail', 'RailBesoins', 'RailServices', 'ALaUne', 'MurRealisations', 'BandeSelections', 'FichePortrait', 'services/Carte', 'services/Phrase', 'services/Une', 'services/Rayon', 'services/Budget', 'services/Gratuits', 'services/Planche', 'services/Repertoire', 'ListeDomaines', 'Pied', 'EtatVide', 'Defilement', 'TetePage', 'TitreRubrique', 'VillesAExplorer', 'AppelCreer']
+const COMPOSANTS = ['ChampRecherche', 'CarteVitrine', 'ListeVitrines', 'FilAriane', 'ListeCategories', 'PageVille', 'PagePays', 'PageCategorie', 'PageDomaines', 'CarteLarge', 'Realisations', 'Bientot', 'Introuvable', 'FiltresActifs', 'Signature', 'ErreurListe', 'PhraseFiltre', 'professionnels/Sommaire', 'professionnels/Resultats', 'recherche/CarteResultat', 'recherche/ListeResultats', 'recherche/Resultats', 'realisations/Mur', 'realisations/Resultats', 'Prix', 'Visages', 'Entete', 'BarreBasse', 'Cadre', 'Hero', 'Fils', 'Image', 'Portrait', 'Rail', 'RailBesoins', 'RailServices', 'ALaUne', 'MurRealisations', 'BandeSelections', 'FichePortrait', 'services/Carte', 'services/Une', 'services/Rayon', 'services/Budget', 'services/Gratuits', 'services/Planche', 'services/Couverture', 'services/Resultats', 'services/AutresDomaines', 'ListeDomaines', 'Pied', 'EtatVide', 'Defilement', 'TetePage', 'TitreRubrique', 'VillesAExplorer', 'AppelCreer']
   .map((nom) => `app/components/explorer/${nom}.vue`)
 const PAGES = [
   'app/pages/explorer/index.vue',
@@ -19,6 +19,7 @@ const PAGES = [
   'app/pages/explorer/lieux/[pays]/[ville].vue',
   'app/pages/explorer/professionnels.vue',
   'app/pages/explorer/services.vue',
+  'app/pages/explorer/realisations.vue',
 ]
 const TOUS = [...COMPOSANTS, ...PAGES]
 
@@ -68,7 +69,7 @@ describe('Accueil hub : chaque rangée dépend de ses données', () => {
     expect(html).toContain(extrait)
   })
   it('fiches : ni disponibilité ni créneau (non implémentés), pas de tableau', () => {
-    for (const nom of ['FichePortrait', 'services/Carte', 'services/Repertoire', 'services/Planche', 'ALaUne']) {
+    for (const nom of ['FichePortrait', 'services/Carte', 'services/AutresDomaines', 'services/Planche', 'ALaUne', 'recherche/CarteResultat', 'realisations/Mur']) {
       expect(modele(lire(`app/components/explorer/${nom}.vue`))).not.toMatch(/créneau|Disponible cette semaine|<table|<thead/i)
     }
   })
@@ -86,7 +87,7 @@ describe('Accueil hub : chaque rangée dépend de ses données', () => {
     expect(html).toContain('tabindex="0"')
   })
   it('un service sans image est typographique : ni icône, ni teinte, ni pastille, ni photo d’un autre', () => {
-    for (const nom of ['services/Carte', 'services/Une', 'services/Rayon', 'services/Repertoire', 'services/Planche', 'services/Gratuits', 'RailServices', 'Prix']) {
+    for (const nom of ['services/Carte', 'services/Une', 'services/Rayon', 'services/AutresDomaines', 'services/Planche', 'services/Gratuits', 'RailServices', 'Prix']) {
       const source = lire(`app/components/explorer/${nom}.vue`)
       expect(source, nom).not.toMatch(/i-ph-briefcase|data-teinte|--teinte-/)
       expect(source, nom).not.toMatch(/service\.vitrine\.photo/)
@@ -171,7 +172,7 @@ describe('pages : un seul h1, aucun store, rendu serveur', () => {
   it.each(PAGES)('%s', (chemin) => {
     const source = lire(chemin)
     const html = modele(source)
-    const titres = chemin.endsWith('index.vue') && /lieux|categories/.test(chemin) || chemin.endsWith('[slug].vue') || chemin.endsWith('[ville].vue') || /professionnels|services|recherche/.test(chemin)
+    const titres = chemin.endsWith('index.vue') && /lieux|categories/.test(chemin) || chemin.endsWith('[slug].vue') || chemin.endsWith('[ville].vue') || /professionnels|services|recherche|realisations/.test(chemin)
       ? modele(lire('app/components/explorer/TetePage.vue')).match(/<h1[\s>]/g) ?? []
       : chemin.endsWith('explorer/index.vue')
         ? modele(lire('app/components/explorer/Hero.vue')).match(/<h1[\s>]/g) ?? []
@@ -248,5 +249,36 @@ describe('liens internes', () => {
     const pied = lire('app/components/marketing/Pied.vue')
     expect(pied).toContain('EXPLORER_CHEMIN')
     expect(pied).toContain("explorer: 'Explorer'")
+  })
+})
+
+describe('PhraseFiltre : la phrase « Je cherche… » marche avec et sans JavaScript', () => {
+  const source = lire('app/components/explorer/PhraseFiltre.vue')
+  const html = modele(source)
+  it('formulaire GET, listes nommées et étiquetées ; le bouton n’est masqué que si les scripts sont actifs', () => {
+    expect(html).toMatch(/<form[^>]*method="get"/)
+    expect(html).toContain('<label :for="`filtre-${liste.nom}`"')
+    expect(html).toContain('@change="surChoix(liste.nom)"')
+    expect(html).toMatch(/<BsButton type="submit" class="\[@media\(scripting:enabled\)\]:hidden!"/)
+  })
+  it('un choix sans résultat est désactivé, jamais celui qui est en cours', () => {
+    expect(html).toContain(':disabled="option.nombre === 0 && option.valeur !== liste.actuel"')
+  })
+})
+
+describe('échec d’une liste : dans la page, jamais en pleine page', () => {
+  it.each(['services', 'professionnels', 'realisations', 'recherche'])('%s montre ErreurListe avec un nouvel essai', (nom) => {
+    expect(modele(lire(`app/pages/explorer/${nom}.vue`))).toMatch(/<ExplorerErreurListe v-if="erreur|v-if="erreur[^>]*>\s*<ExplorerErreurListe/)
+  })
+  it('l’état d’erreur rendu par le serveur répond 503', () => {
+    expect(lire('app/components/explorer/ErreurListe.vue')).toContain('setResponseStatus(evenement, HTTP_UNAVAILABLE)')
+  })
+})
+
+describe('accueil : « Toutes les réalisations » mène à la page Réalisations', () => {
+  it('lien et libellé', () => {
+    const source = lire('app/pages/explorer/index.vue')
+    expect(source).toContain('toutesRealisations: \'Toutes les réalisations\'')
+    expect(modele(source)).toContain(':to="CHEMIN_REALISATIONS"')
   })
 })

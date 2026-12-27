@@ -1,11 +1,14 @@
-// Page Services d'Explorer : filtres, choix désactivés, composition ; lecture groupée des pages ; rythme de la page Professionnels (fonctions pures).
+// Page Services d'Explorer : filtres (facettes), composition ; lecture partagée ; pages Professionnels et Réalisations, saisie de recherche (fonctions pures).
 import { describe, expect, it, vi } from 'vitest'
-import type { CarteServiceExplorerDTO, FicheProfessionnelExplorerDTO } from '../../shared/dto/explorer'
-import { dureeLisible, grouperServices, prixAffiche } from '../../app/utils/explorer-budget'
-import { composerProfessionnels } from '../../app/utils/explorer-professionnels'
-import { partager, rassemblerPages } from '../../app/utils/explorer-rassembler'
-import { choixServices, composerCouverture, filtrerServices, formeRayon, hrefServicesFiltres, titreServicesFiltres } from '../../app/utils/explorer-services'
-import { lieuCherche } from '../../app/utils/explorer-liste'
+import type { CarteServiceExplorerDTO, FacettesServicesExplorerDTO, FicheProfessionnelExplorerDTO, RealisationExplorerDTO } from '../../shared/dto/explorer'
+import { demandeProfessionnels, demandeRealisations, demandeServices } from '../../app/composables/useExplorer'
+import { dureeLisible, prixAffiche } from '../../app/utils/explorer-budget'
+import { choixDepuisFacettes, filtresRetirables, paramsLieu, titreFiltre } from '../../app/utils/explorer-filtres'
+import { composerProfessionnels, estTriProfessionnels, grouperProfessionnels, hrefProfessionnels, idGroupe, sommaireDomaines } from '../../app/utils/explorer-professionnels'
+import { composerMur, formatImage } from '../../app/utils/explorer-realisations'
+import { partager } from '../../app/utils/explorer-rassembler'
+import { FORMES_RAYON, composerCouverture, hrefPlancheServices, hrefServicesFiltres, listesServices } from '../../app/utils/explorer-services'
+import { lieuCherche, lieuDetecte, termeSansLieu } from '../../app/utils/explorer-liste'
 
 const IMAGE = { id: 'm', url: '/m', srcset: '', largeur: 10, hauteur: 10 }
 type Lieu = readonly [pays: string, slug: string | null, ville: string]
@@ -21,60 +24,90 @@ function service(slug: string, domaine: string | null, lieu: Lieu, prix: number 
   }
 }
 
-const SERVICES = [
-  service('a', 'sante', DOUALA, 5_000), service('b', 'sante', PARIS, 90_000, 'EUR'), service('c', 'mode', DOUALA, 150_000),
-  service('d', null, ['CM', null, 'Edéa'], 'gratuit'), service('e', 'mode', PARIS, 'devis'),
-]
 const slugs = (liste: readonly CarteServiceExplorerDTO[]): string[] => liste.map((s) => s.slug)
 
-describe('filtrerServices', () => {
-  it('par domaine, pays, ville et tranche, seuls ou réunis', () => {
-    expect(slugs(filtrerServices(SERVICES, {}))).toEqual(['a', 'b', 'c', 'd', 'e'])
-    expect(slugs(filtrerServices(SERVICES, { domaine: 'sante' }))).toEqual(['a', 'b'])
-    expect(slugs(filtrerServices(SERVICES, { lieu: 'cm' }))).toEqual(['a', 'c', 'd'])
-    expect(slugs(filtrerServices(SERVICES, { lieu: 'cm-douala' }))).toEqual(['a', 'c'])
-    expect(slugs(filtrerServices(SERVICES, { lieu: 'cm-douala', domaine: 'mode' }))).toEqual(['c'])
-  })
-  it('un prix en euros (en centimes) n’entre jamais dans une tranche en francs', () => {
-    expect(slugs(filtrerServices(SERVICES, { tranche: '25000-100000' }))).toEqual([])
-    expect(grouperServices(SERVICES).map((g) => g.titre)).toEqual(['Moins de 25 000', 'En euros ou en dollars', 'Plus de 100 000', 'Gratuit ou sur devis'])
-  })
-})
+const FACETTES: FacettesServicesExplorerDTO = {
+  domaines: [{ slug: 'sante', libelle: 'Santé', nombre: 2 }, { slug: 'mode', libelle: 'Mode', nombre: 0 }],
+  lieux: [
+    { pays: 'CM', ville: null, slug: 'cm', libelle: 'Cameroun', nombre: 3 }, { pays: 'FR', ville: null, slug: 'fr', libelle: 'France', nombre: 1 },
+    { pays: 'FR', ville: 'paris', slug: 'paris', libelle: 'Paris', nombre: 1 }, { pays: 'CM', ville: 'douala', slug: 'douala', libelle: 'Douala', nombre: 0 },
+  ],
+  tranches: [{ cle: 'moins-25000', nombre: 1 }, { cle: '25000-100000', nombre: 0 }, { cle: 'plus-100000', nombre: 0 }],
+}
 
-describe('choixServices : une impasse a le nombre 0', () => {
-  it('chaque nombre tient compte des AUTRES filtres, pas du sien', () => {
-    const choix = choixServices(SERVICES, { domaine: 'sante' })
-    expect(Object.fromEntries(choix.domaines.map((c) => [c.valeur, c.nombre]))).toEqual({ mode: 2, sante: 2 })
-    expect(Object.fromEntries(choix.tranches.map((c) => [c.valeur, c.nombre]))).toEqual({ 'moins-25000': 1, '25000-100000': 0, 'plus-100000': 0 })
+describe('filtres : les choix et leurs nombres viennent des facettes de l’API', () => {
+  it('domaines dans l’ordre de l’API, chaque pays suivi de ses villes, nombres (0 compris) inchangés', () => {
+    const choix = choixDepuisFacettes(FACETTES)
+    expect(choix.domaines.map((c) => [c.valeur, c.nombre])).toEqual([['sante', 2], ['mode', 0]])
     expect(choix.lieux.map((c) => [c.valeur, c.libelle, c.nombre, c.ville])).toEqual([
-      ['cm', 'Cameroun', 1, false], ['cm-douala', 'Douala', 1, true], ['fr', 'France', 1, false], ['fr-paris', 'Paris', 1, true],
+      ['cm', 'Cameroun', 3, false], ['cm-douala', 'Douala', 0, true], ['fr', 'France', 1, false], ['fr-paris', 'Paris', 1, true],
     ])
   })
-  it('titre et adresse d’une page filtrée', () => {
-    const choix = choixServices(SERVICES, {})
-    expect(titreServicesFiltres({ domaine: 'sante', lieu: 'cm-douala' }, choix)).toBe('SANTE à Douala')
-    expect(titreServicesFiltres({ lieu: 'cm' }, choix)).toBe('Les services au Cameroun')
-    expect(titreServicesFiltres({ tranche: 'moins-25000' }, choix)).toBe('Les services')
+  it('le budget disparaît quand toutes ses tranches sont à 0, sauf s’il est déjà choisi', () => {
+    const vides = { ...FACETTES, tranches: FACETTES.tranches.map((t) => ({ ...t, nombre: 0 })) }
+    expect(listesServices(FACETTES, {}).map((l) => l.nom)).toEqual(['domaine', 'lieu', 'tranche'])
+    expect(listesServices(vides, { lieu: 'fr' }).map((l) => l.nom)).toEqual(['domaine', 'lieu'])
+    expect(listesServices(vides, { lieu: 'fr', tranche: 'moins-25000' }).at(-1)?.actuel).toBe('moins-25000')
+  })
+  it('un lieu d’adresse devient pays et ville ; ce qui n’est pas un lieu est ignoré', () => {
+    expect(paramsLieu('cm')).toEqual({ pays: 'cm' })
+    expect(paramsLieu('sn-saint-louis')).toEqual({ pays: 'sn', ville: 'saint-louis' })
+    expect(paramsLieu(undefined)).toEqual({})
+    for (const faux of ['douala', 'c', 'cm-', 'cm--x', 'cmr-douala']) expect(paramsLieu(faux), faux).toBeNull()
+  })
+  it('requête envoyée à l’API : jamais `lieu`, jamais de terme vide', () => {
+    expect(demandeServices({ domaine: 'sante', lieu: 'cm-douala', tranche: 'moins-25000' })).toEqual({ chemin: '/api/explorer/services', query: { tri: 'prix-asc', tranche: 'moins-25000', domaine: 'sante', pays: 'cm', ville: 'douala' } })
+    expect(demandeProfessionnels({}, 'domaine').query).toEqual({ tri: 'domaine', q: undefined, domaine: undefined })
+    expect(demandeRealisations({ lieu: 'fr' })).toEqual({ chemin: '/api/explorer/realisations', query: { domaine: undefined, pays: 'fr' } })
+  })
+  it('titre, adresses et filtres retirables', () => {
+    const choix = choixDepuisFacettes(FACETTES)
+    expect(titreFiltre({ domaine: 'sante', lieu: 'cm-douala' }, choix, 'Les services')).toBe('Santé à Douala')
+    expect(titreFiltre({ lieu: 'cm' }, choix, 'Les services')).toBe('Les services au Cameroun')
+    expect(titreFiltre({}, choix, 'Les services')).toBe('Les services')
     expect(hrefServicesFiltres({ domaine: 'sante', lieu: 'cm' }, 2)).toBe('/explorer/services?domaine=sante&lieu=cm&page=2')
     expect(hrefServicesFiltres({})).toBe('/explorer/services')
+    expect(hrefPlancheServices({}, 2)).toBe('/explorer/services?vue=tout&page=2')
+    expect(hrefPlancheServices({ lieu: 'cm' })).toBe('/explorer/services?lieu=cm')
+    expect(filtresRetirables({ domaine: 'sante', lieu: 'cm' }, choix, hrefPlancheServices)).toEqual([
+      { libelle: 'Santé', href: '/explorer/services?lieu=cm' }, { libelle: 'au Cameroun', href: '/explorer/services?domaine=sante' },
+    ])
   })
 })
 
 describe('composerCouverture', () => {
   const rayon = (slug: string, services: CarteServiceExplorerDTO[]) => ({ slug, libelle: slug, nombre: services.length, services })
-  it('le service du jour est illustré et retiré de son rayon ; le choix change avec le jour', () => {
+  const jour = (n: number): Date => new Date(n * 86_400_000)
+  const LETTRES = 'abcdefghijklm'.split('')
+  const treize = LETTRES.map((l) => rayon(l, [service(`${l}1`, l, DOUALA, 1), service(`${l}2`, l, PARIS, 'gratuit')]))
+  const domaines = LETTRES.map((slug) => ({ slug, libelle: slug, nombre: 2 }))
+  const gratuits = [treize[0]!.services[1]!, treize[5]!.services[1]!]
+
+  it('quatre rayons au plus, un même service jamais deux fois, chaque domaine absent des rayons est dans l’index', () => {
+    for (let n = 0; n < 30; n += 1) {
+      const c = composerCouverture({ rayons: treize, gratuits, domaines }, jour(n))
+      const montres = [...slugs(c.une ? [c.une] : []), ...c.rayons.flatMap((r) => slugs(r.services)), ...slugs(c.gratuits)]
+      expect(new Set(montres).size, `jour ${n}`).toBe(montres.length)
+      expect(c.rayons).toHaveLength(FORMES_RAYON.length)
+      expect([...c.rayons, ...c.autres].map((d) => d.slug).sort()).toEqual(LETTRES)
+      expect(c.rayons.map((r) => r.slug)).not.toContain(c.une?.domaine?.slug)
+    }
+  })
+  it('la rotation quotidienne fait passer tous les domaines', () => {
+    const vus = new Set(Array.from({ length: 13 }, (_, n) => composerCouverture({ rayons: treize, gratuits, domaines }, jour(n)).rayons.map((r) => r.slug)).flat())
+    expect([...vus].sort()).toEqual(LETTRES)
+  })
+  it('le service du jour est illustré ; un rayon vidé disparaît (jamais un titre sans contenu)', () => {
     const rayons = [rayon('x', [service('sans', 'x', DOUALA, 1, 'XAF', null)]), rayon('y', [service('y1', 'y', DOUALA, 1), service('y2', 'y', DOUALA, 1)]), rayon('z', [service('z1', 'z', DOUALA, 1)])]
-    const jours = [0, 1].map((n) => composerCouverture(rayons, new Date(n * 86_400_000)))
+    const jours = [0, 1].map((n) => composerCouverture({ rayons, gratuits: [], domaines: [] }, jour(n)))
     expect(jours.map((c) => c.une?.slug)).toEqual(['y1', 'z1'])
-    for (const { une, rayons: restants } of jours) expect(restants.flatMap((r) => slugs(r.services))).not.toContain(une?.slug)
-    // Un rayon vidé par la une disparaît (jamais un titre sans contenu).
-    expect(jours[1]?.rayons.map((r) => r.slug)).toEqual(['x', 'y'])
+    expect(jours[1]?.rayons.map((r) => r.slug).sort()).toEqual(['x', 'y'])
   })
-  it('sans rayon illustré, pas de une', () => {
-    expect(composerCouverture([], new Date(0))).toEqual({ une: null, rayons: [] })
+  it('sans rayon : ni une ni rayons', () => {
+    expect(composerCouverture({ rayons: [], gratuits: [], domaines: [] }, jour(0))).toEqual({ une: null, rayons: [], gratuits: [], autres: [] })
   })
-  it('deux rayons voisins n’ont jamais la même mise en page', () => {
-    for (let i = 0; i < 20; i += 1) expect(formeRayon(i)).not.toBe(formeRayon(i + 1))
+  it('les quatre mises en page sont différentes', () => {
+    expect(new Set(FORMES_RAYON).size).toBe(4)
   })
 })
 
@@ -89,12 +122,7 @@ describe('durée et prix lisibles', () => {
   })
 })
 
-describe('rassembler et partager', () => {
-  it('lit toutes les pages, dans l’ordre', async () => {
-    const lire = vi.fn(async (page: number) => ({ items: [page * 10, page * 10 + 1], pages: 3 }))
-    expect(await rassemblerPages(lire)).toEqual([10, 11, 20, 21, 30, 31])
-    expect(lire).toHaveBeenCalledTimes(3)
-  })
+describe('partager', () => {
   it('partage une lecture pendant sa durée, relit après, et ne garde jamais un échec', async () => {
     const lire = vi.fn(async () => 'ok')
     await partager('cle-a', 100, lire, 0)
@@ -132,5 +160,62 @@ describe('lieuCherche : un filtre actif est toujours nommé', () => {
     expect(lieuCherche(LIEUX, 'ci', undefined)?.formule).toMatch(/^en Côte/)
     expect(lieuCherche(LIEUX, undefined, 'ville-inconnue')?.formule).toBe('à ville inconnue')
     expect(lieuCherche(LIEUX, undefined, undefined)).toBeNull()
+  })
+})
+
+describe('page Professionnels : par domaine', () => {
+  const fiche = (username: string, metier: string, domaine: string | null) => ({ username, metier, ville: 'Douala', domaine: domaine === null ? null : { slug: domaine, libelle: domaine.toUpperCase() } }) as FicheProfessionnelExplorerDTO
+  const lignes = [fiche('a', 'Développeur web', 'numerique'), fiche('b', 'Développeuse web', 'numerique'), fiche('c', 'Traducteur', null)].map((vitrine) => ({ vitrine, groupe: vitrine.domaine?.slug ?? null }))
+  const groupes = grouperProfessionnels(lignes, 'domaine')
+
+  it('le titre est le libellé du domaine, jamais le slug ; les métiers non rattachés ont le leur', () => {
+    expect(groupes.map((g) => [g.titre, g.vitrines.length])).toEqual([['NUMERIQUE', 2], ['Autres métiers', 1]])
+    expect(groupes.map((g, rang) => idGroupe('domaine', g, rang))).toEqual(['groupe-numerique', 'groupe-autres'])
+  })
+  it('le sommaire mène à l’ancre d’un domaine déjà affiché, sinon à sa liste filtrée ; un domaine sans personne n’y est pas', () => {
+    const domaines = [{ slug: 'numerique', libelle: 'Numérique', nombre: 2 }, { slug: 'mode', libelle: 'Mode', nombre: 1 }, { slug: 'droit', libelle: 'Droit', nombre: 0 }]
+    expect(sommaireDomaines(domaines, groupes, { lieu: 'cm' }).map((e) => [e.libelle, e.href])).toEqual([
+      ['Numérique', '#groupe-numerique'], ['Mode', '/explorer/professionnels?domaine=mode&lieu=cm'], ['Autres métiers', '#groupe-autres'],
+    ])
+  })
+  it('trois vues ; la vue par défaut n’a pas de paramètre', () => {
+    expect(['domaine', 'ville', 'nom', 'metier', 'x'].map(estTriProfessionnels)).toEqual([true, true, true, false, false])
+    expect(hrefProfessionnels({}, 'domaine')).toBe('/explorer/professionnels')
+    expect(hrefProfessionnels({ q: 'awa' }, 'ville', 2)).toBe('/explorer/professionnels?q=awa&tri=ville&page=2')
+  })
+})
+
+describe('recherche : le lieu écrit dans la saisie', () => {
+  it.each([
+    ['plombier Abidjan', 'Abidjan', 'plombier'], ['photographe à Douala', 'Douala', 'photographe'], ['avocat au Sénégal', 'Sénégal', 'avocat'], ['Douala', 'Douala', ''],
+    ['notaire en cote d\'ivoire', 'Côte d’Ivoire', 'notaire'], ['Abidjan plombier', 'Abidjan', 'plombier'], ['Coiffeuse, saint louis', 'Saint-Louis', 'Coiffeuse'],
+    ['plombier Yde', 'Yaoundé', 'plombier Yde'],
+  ])('« %s » sans %s donne « %s »', (saisie, lieu, attendu) => {
+    expect(termeSansLieu(saisie, lieu)).toBe(attendu)
+  })
+  it('une ville, un pays (même fermé), rien', () => {
+    expect(lieuDetecte({ ville: { slug: 'abidjan', libelle: 'Abidjan', pays: 'CI' } })).toEqual({ libelle: 'Abidjan', formule: 'à Abidjan' })
+    expect(lieuDetecte({ pays: { code: 'BE', libelle: 'Belgique' } })).toEqual({ libelle: 'Belgique', formule: 'en Belgique' })
+    expect(lieuDetecte({})).toBeNull()
+  })
+})
+
+describe('mur des réalisations', () => {
+  const image = (n: number, largeur: number, hauteur: number) => ({ slug: `r${n}`, image: { id: `${n}`, url: '/m', srcset: '', largeur, hauteur } }) as RealisationExplorerDTO
+  const liste = (nombre: number) => Array.from({ length: nombre }, (_, n) => (n % 3 === 0 ? image(n, 600, 800) : image(n, 1500, 1000)))
+  const toutes = (mur: ReturnType<typeof composerMur>) => mur.flatMap((t) => [...(t.grande ? [t.grande] : []), ...t.rangees.flat()])
+
+  it.each([0, 1, 2, 3, 4, 9, 10, 11, 24, 25, 149])('%i images : aucune perdue ni répétée, jamais une rangée d’une seule quand il y en a d’autres', (nombre) => {
+    const mur = composerMur(liste(nombre))
+    expect(toutes(mur).map((r) => r.slug).sort()).toEqual(liste(nombre).map((r) => r.slug).sort())
+    for (const { grande, rangees } of mur) for (const rangee of rangees) expect(rangee.length >= 2 || (grande === null && rangees.length === 1)).toBe(true)
+  })
+  it('la pièce maîtresse est une image large, à gauche puis à droite', () => {
+    const mur = composerMur(liste(24))
+    expect(mur.map((t) => t.inverse)).toEqual([false, true, false])
+    for (const { grande } of mur) expect(grande && formatImage(grande)).toBeGreaterThan(1)
+  })
+  it('la suite qui se charge ne déplace pas ce qui est déjà affiché', () => {
+    expect(composerMur(liste(48)).slice(0, 3)).toEqual(composerMur(liste(24)))
   })
 })
