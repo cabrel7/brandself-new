@@ -7,15 +7,22 @@ const props = defineProps<{ entrees: readonly EntreeSommaire[] }>()
 
 const TEXTE_LABEL = 'Aller à un domaine'
 /** Ligne de lecture : sous la barre du haut et la bande du sommaire. */
-const LIGNE_LECTURE = 0.2
-const MARGE_LECTURE = `-${LIGNE_LECTURE * 100}% 0px -70% 0px`
+const MARGE_LECTURE = '-20% 0px -70% 0px'
+/** Tout ce qui est sous cette ligne, aussi bas soit-il : le premier domaine y est quand on est remonté au-dessus de la liste. */
+const MARGE_AVANT_LISTE = '-30% 0px 1000000px 0px'
 
 const nav = ref<HTMLElement | null>(null)
 const enCours = ref<string | null>(null)
 let observateur: IntersectionObserver | null = null
+let observateurDebut: IntersectionObserver | null = null
+
+function arreter(): void {
+  observateur?.disconnect()
+  observateurDebut?.disconnect()
+}
 
 function observer(): void {
-  observateur?.disconnect()
+  arreter()
   if (!('IntersectionObserver' in window)) return
   const observes: Element[] = []
   const surLaLigne = new Set<Element>()
@@ -25,15 +32,20 @@ function observer(): void {
       else surLaLigne.delete(target)
     }
     const lu = observes.find((groupe) => surLaLigne.has(groupe))
+    // Entre deux domaines, ou sous la liste, on garde le dernier lu.
     if (lu) enCours.value = `#${lu.getAttribute('aria-labelledby') ?? ''}`
-    // Remonté au-dessus du premier domaine : plus aucun n'est en cours. Entre deux domaines, on garde le dernier lu.
-    else if (observes.every((groupe) => groupe.getBoundingClientRect().top > window.innerHeight * LIGNE_LECTURE)) enCours.value = null
   }, { rootMargin: MARGE_LECTURE })
+  // Remonté au-dessus du premier domaine, même d'un bond : plus aucun n'est en cours.
+  observateurDebut = new IntersectionObserver((changements) => {
+    if (changements.at(-1)?.intersectionRatio === 1) enCours.value = null
+  }, { rootMargin: MARGE_AVANT_LISTE, threshold: 1 })
   for (const { href, dansLaPage } of props.entrees) {
     const groupe = dansLaPage ? document.getElementById(href.slice(1))?.closest('section') : null
     if (groupe) observes.push(groupe)
   }
   for (const groupe of observes) observateur.observe(groupe)
+  const premierTitre = observes[0]?.querySelector('h2')
+  if (premierTitre) observateurDebut.observe(premierTitre)
 }
 
 /** La bande suit la lecture : l'entrée en cours reste visible (défilement horizontal seulement). */
@@ -46,7 +58,7 @@ watch(enCours, async () => {
 })
 watch(() => props.entrees, () => nextTick(observer))
 onMounted(observer)
-onBeforeUnmount(() => observateur?.disconnect())
+onBeforeUnmount(arreter)
 
 /** Sans changer l'adresse : la page est recréée à chaque adresse, la suite déjà chargée serait perdue. */
 function aller(evenement: MouseEvent, href: string): void {
