@@ -10,6 +10,8 @@ import { EXPLORER_CHEMIN, cheminCategorie, cheminLieu, normaliserTerme } from '#
 import { EXPLORER_BESOINS, EXPLORER_BESOINS_DOSSIER_VISUELS } from '#shared/explorer-besoins'
 import { libelleSansPrix, prixAffiche } from './explorer-budget'
 
+const MS_PAR_JOUR = 86_400_000
+
 /** Dimensions déclarées des tuiles de besoin (ratio 3:4 ; le fichier est recadré par `object-cover`). */
 export const TUILE_BESOIN = { largeur: 640, hauteur: 853 } as const
 
@@ -193,31 +195,56 @@ export function metierCorrespond(metier: string, libelle: string): boolean {
   })
 }
 
-export interface DomaineIllustre extends ElementFilDTO {
-  nombre: number
-  href: string
+/** Ce que la page « Domaines » garde des services d'un domaine : une photo et des métiers, jamais la réponse entière. */
+export interface IllustrationDomaine {
   photo: MediaDTO | null
   /** Quelques métiers réellement présents, tels que les professionnels les écrivent. */
   metiers: string[]
 }
 
+export interface DomaineIllustre extends ElementFilDTO, IllustrationDomaine {
+  nombre: number
+  href: string
+}
+
 export const DOMAINE_METIERS_MAX = 3
+
+/** Photo d'un service réel et métiers présents, par slug de domaine. « Développeuse web » après « Développeur web » n'apprend rien : au genre près, un métier n'est dit qu'une fois. */
+export function illustrationsDomaines(rayons: readonly RayonServicesExplorerDTO[]): Record<string, IllustrationDomaine> {
+  return Object.fromEntries(rayons.map(({ slug, services }) => {
+    const metiers = services.reduce<string[]>((dits, { vitrine: { metier } }) => (dits.some((dit) => metierCorrespond(dit, metier) || metierCorrespond(metier, dit)) ? dits : [...dits, metier]), [])
+    return [slug, { photo: services.find(({ image }) => image !== null)?.image ?? null, metiers: metiers.slice(0, DOMAINE_METIERS_MAX) }]
+  }))
+}
 
 function photoDeBesoin(slug: string): MediaDTO | null {
   const besoin = EXPLORER_BESOINS.find(({ domaineSlug }) => domaineSlug === slug)
   return besoin ? { id: besoin.visuel, url: urlVisuelBesoin(besoin.visuel), srcset: '', ...TUILE_BESOIN } : null
 }
 
-/** Page « Domaines » : chaque domaine avec la photo d'un service réel (à défaut celle du besoin associé) et des métiers présents. */
-export function illustrerDomaines(domaines: readonly EnfantExplorerDTO[], rayons: readonly RayonServicesExplorerDTO[]): DomaineIllustre[] {
-  return domaines.map(({ slug, libelle, nombre }) => {
-    const services = rayons.find((rayon) => rayon.slug === slug)?.services ?? []
-    // « Développeuse web » après « Développeur web » n'apprend rien : un métier déjà dit, au genre près, est passé.
-    const metiers = services.reduce<string[]>((dits, { vitrine: { metier } }) => (dits.some((dit) => metierCorrespond(dit, metier) || metierCorrespond(metier, dit)) ? dits : [...dits, metier]), [])
-    return {
-      slug, libelle, nombre, href: cheminCategorie(slug),
-      photo: services.find(({ image }) => image !== null)?.image ?? photoDeBesoin(slug),
-      metiers: metiers.slice(0, DOMAINE_METIERS_MAX),
-    }
-  })
+/** Page « Domaines » : chaque domaine avec la photo d'un travail réel (à défaut celle du besoin associé) et des métiers présents. */
+export function illustrerDomaines(domaines: readonly EnfantExplorerDTO[], illustrations: Readonly<Record<string, IllustrationDomaine>>): DomaineIllustre[] {
+  return domaines.map(({ slug, libelle, nombre }) => ({
+    slug, libelle, nombre, href: cheminCategorie(slug),
+    photo: illustrations[slug]?.photo ?? photoDeBesoin(slug),
+    metiers: illustrations[slug]?.metiers ?? [],
+  }))
+}
+
+/** Domaines montrés en grand chaque jour. */
+export const DOMAINES_DU_JOUR = 4
+
+export interface DomainesComposes {
+  /** En grand, avec photo : seulement des domaines où il y a quelqu'un. */
+  duJour: DomaineIllustre[]
+  /** Tous les autres, dans l'ordre de l'API. */
+  autres: DomaineIllustre[]
+}
+
+/** Quatre domaines en grand, différents chaque jour (chacun passe à son tour, aucun classement) ; les autres en liste. Aucun domaine n'est perdu. */
+export function composerDomaines(domaines: readonly DomaineIllustre[], jour: Date): DomainesComposes {
+  const illustres = domaines.filter(({ nombre, photo }) => nombre > 0 && photo !== null)
+  const debut = illustres.length === 0 ? 0 : (Math.floor(jour.getTime() / MS_PAR_JOUR) * DOMAINES_DU_JOUR) % illustres.length
+  const duJour = [...illustres.slice(debut), ...illustres.slice(0, debut)].slice(0, DOMAINES_DU_JOUR)
+  return { duJour, autres: domaines.filter((domaine) => !duJour.includes(domaine)) }
 }

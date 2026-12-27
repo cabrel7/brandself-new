@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { PageServicesExplorerDTO } from '#shared/dto/explorer'
 import { EXPLORER_SEUIL_INDEXATION } from '#shared/explorer'
 import { sansBarreFinale } from '#shared/seo'
 import { illustrerDomaines } from '~/utils/explorer-accueil'
@@ -13,10 +12,10 @@ const TEXTES = {
 } as const
 
 const { data: reperes, error, refresh } = await useExplorerReperes()
-// Les photos et les métiers viennent des services : sans eux, la page garde ses liens et ses photos de repli.
-const { donnees: services } = await useExplorerListeFiltrable<PageServicesExplorerDTO>(demandeServices({}), 1)
+// Sans elles, la page garde ses liens et ses photos de repli.
+const { data: illustrations } = await useExplorerIllustrationsDomaines()
 
-const domaines = computed(() => illustrerDomaines(reperes.value.domaines, services.value?.rayons ?? []))
+const domaines = computed(() => illustrerDomaines(reperes.value.domaines, illustrations.value))
 const erreur = computed(() => Boolean(error.value))
 const total = reperes.value.domaines.reduce((somme, domaine) => somme + domaine.nombre, 0)
 

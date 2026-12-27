@@ -1,7 +1,7 @@
 // Explorer : navigation, page « Domaines », forme des listes selon leur nombre, villes d'un pays (fonctions pures).
 import { describe, expect, it } from 'vitest'
 import type { CarteServiceExplorerDTO, RayonServicesExplorerDTO } from '../../shared/dto/explorer'
-import { colonnesSansOrpheline, estLaVille, formeListe, illustrerDomaines, metierCorrespond, villesDuPays } from '../../app/utils/explorer-accueil'
+import { DOMAINES_DU_JOUR, colonnesSansOrpheline, composerDomaines, estLaVille, formeListe, illustrationsDomaines, illustrerDomaines, metierCorrespond, villesDuPays } from '../../app/utils/explorer-accueil'
 import { CHEMIN_DOMAINES, NAV_EXPLORER, NAV_EXPLORER_BAS, entreeActive } from '../../app/utils/explorer-nav'
 import { construireGrapheExplorer, construireMetasExplorer } from '../../app/utils/explorer-seo'
 
@@ -77,11 +77,40 @@ describe('page « Domaines »', () => {
   const domaines = [{ slug: 'sante', libelle: 'Santé', nombre: 2 }, { slug: 'mode-couture', libelle: 'Mode et couture', nombre: 0 }, { slug: 'conseil-management', libelle: 'Conseil', nombre: 0 }]
 
   it('photo d’un service réel, sinon celle du besoin associé, sinon aucune ; métiers sans doublon', () => {
-    const [sante, mode, conseil] = illustrerDomaines(domaines, rayons)
+    const [sante, mode, conseil] = illustrerDomaines(domaines, illustrationsDomaines(rayons))
     expect(sante).toMatchObject({ href: '/explorer/categories/sante', photo: image, metiers: ['Infirmier', 'Pédiatre'] })
     expect(mode?.photo?.url).toBe('/explorer/besoins/couture-atelier.webp')
     expect(mode?.metiers).toEqual([])
     expect(conseil?.photo).toBeNull()
+  })
+
+  it('la page ne garde des services qu’une photo et des métiers', () => {
+    expect(illustrationsDomaines(rayons)).toEqual({ sante: { photo: image, metiers: ['Infirmier', 'Pédiatre'] } })
+  })
+
+  describe('composerDomaines', () => {
+    const domaine = (n: number, nombre = 1, avecPhoto = true) => ({ slug: `d${n}`, libelle: `D${n}`, href: `/d${n}`, nombre, metiers: [], photo: avecPhoto ? image : null })
+    const treize = Array.from({ length: 13 }, (_, n) => domaine(n))
+    const jour = (n: number): Date => new Date(n * 86_400_000)
+
+    it('quatre en grand, les autres en liste dans l’ordre de l’API : aucun perdu ni répété', () => {
+      for (let n = 0; n < 30; n += 1) {
+        const { duJour, autres } = composerDomaines(treize, jour(n))
+        expect(duJour).toHaveLength(DOMAINES_DU_JOUR)
+        expect([...duJour, ...autres].map((d) => d.slug).sort()).toEqual(treize.map((d) => d.slug).sort())
+        expect(autres).toEqual(treize.filter((d) => autres.includes(d)))
+      }
+    })
+    it('chaque domaine passe en grand à son tour', () => {
+      const vus = new Set(Array.from({ length: 13 }, (_, n) => composerDomaines(treize, jour(n)).duJour.map((d) => d.slug)).flat())
+      expect(vus.size).toBe(13)
+    })
+    it('jamais en grand sans vitrine ni photo', () => {
+      const { duJour, autres } = composerDomaines([domaine(0, 0), domaine(1, 2, false), domaine(2)], jour(5))
+      expect(duJour.map((d) => d.slug)).toEqual(['d2'])
+      expect(autres.map((d) => d.slug)).toEqual(['d0', 'd1'])
+      expect(composerDomaines([], jour(5))).toEqual({ duJour: [], autres: [] })
+    })
   })
 
   it('SEO : titre et canonique propres, jamais « 0 vitrine », JSON-LD qui liste les domaines', () => {
@@ -89,7 +118,7 @@ describe('page « Domaines »', () => {
     const metas = construireMetasExplorer({ ...params, total: 48 })
     expect(metas).toEqual({ titre: 'Tous les domaines : trouvez un professionnel | jesuis.pro', description: 'Choisissez un domaine. 48 vitrines à découvrir.', canonique: 'https://jesuis.pro/explorer/categories', robots: null })
     expect(construireMetasExplorer({ ...params, total: 0 }).description).toBe('Choisissez un domaine.')
-    const [page] = construireGrapheExplorer({ siteUrl: params.siteUrl, chemin: CHEMIN_DOMAINES, titre: 't', description: 'd', vitrines: [], liens: illustrerDomaines(domaines, []), page: 1, fil: [] }) as { mainEntity: { numberOfItems: number, itemListElement: { url: string }[] } }[]
+    const [page] = construireGrapheExplorer({ siteUrl: params.siteUrl, chemin: CHEMIN_DOMAINES, titre: 't', description: 'd', vitrines: [], liens: illustrerDomaines(domaines, {}), page: 1, fil: [] }) as { mainEntity: { numberOfItems: number, itemListElement: { url: string }[] } }[]
     expect(page?.mainEntity.numberOfItems).toBe(3)
     expect(page?.mainEntity.itemListElement[0]?.url).toBe('https://jesuis.pro/explorer/categories/sante')
   })

@@ -1,8 +1,10 @@
 import type {
-  AccueilExplorerDTO, CarteVitrineDTO, EnfantExplorerDTO, LieuExplorerDTO, PageListeDTO, RechercheDTO,
+  AccueilExplorerDTO, CarteVitrineDTO, EnfantExplorerDTO, LieuExplorerDTO, PageListeDTO, PageServicesExplorerDTO, RechercheDTO,
 } from '#shared/dto/explorer'
 import type { EXPLORER_LIEU_PARTOUT} from '#shared/explorer';
 import { EXPLORER_PAGES_MAX, EXPLORER_RECHERCHE_MAX, EXPLORER_RECHERCHE_MIN, EXPLORER_SLUG_FORMAT, EXPLORER_SLUG_LONGUEUR_MAX } from '#shared/explorer'
+import { illustrationsDomaines } from '../utils/explorer-accueil'
+import type { IllustrationDomaine } from '../utils/explorer-accueil'
 import { paramsLieu } from '../utils/explorer-filtres'
 import type { FiltresListeExplorer } from '../utils/explorer-filtres'
 import { partager } from '../utils/explorer-rassembler'
@@ -194,6 +196,14 @@ export async function useExplorerListeFiltrable<T extends PageDeListe>(liste: De
     enCours: computed(() => status.value === 'pending'),
     reessayer: () => refresh(),
   }
+}
+
+/** Photo et métiers de chaque domaine, tirés des services. Seul ce résumé part dans la page, jamais la réponse entière des services. */
+export function useExplorerIllustrationsDomaines() {
+  return useAsyncData<Record<string, IllustrationDomaine>>('explorer-domaines-illustrations', async () => {
+    const { rayons } = await chargerPageDeListe<PageServicesExplorerDTO>(demandeServices({}), PAGE_PREMIERE)
+    return illustrationsDomaines(rayons ?? [])
+  }, { default: () => ({}) })
 }
 
 /** Voisins d'une catégorie : les autres enfants de son parent, ou les autres domaines. Une erreur laisse la rubrique absente. */
