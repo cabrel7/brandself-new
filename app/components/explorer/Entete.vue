@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { MARQUE } from '#shared/brand'
 import { EXPLORER_CHEMIN } from '#shared/explorer'
-import { CHEMIN_CONNEXION, CHEMIN_CREER_VITRINE, CHEMIN_STUDIO, NAV_EXPLORER, entreeActive } from '~/utils/explorer-nav'
+import { CHEMIN_CONNEXION, CHEMIN_CREER_VITRINE, CHEMIN_RECHERCHE, CHEMIN_STUDIO, NAV_EXPLORER, entreeActive } from '~/utils/explorer-nav'
 
-// Barre du haut d'Explorer : logo, quatre entrées, recherche, puis « Connexion » + « Créer ma vitrine » pour un visiteur,
+// Barre du haut d'Explorer : logo, cinq entrées, recherche, puis « Connexion » + « Créer ma vitrine » pour un visiteur,
 // « Studio » + pastille d'identité pour un utilisateur connecté (lu côté navigateur seulement). Sous 1024 px (`lg`), la navigation passe
 // dans la barre d'onglets du bas (ExplorerBarreBasse). Logo, libellés et forme des boutons : ceux de l'accueil du site (MarketingEntete).
 const TEXTES = {
@@ -16,7 +16,6 @@ const TEXTES = {
   compte: 'Votre compte',
 } as const
 
-const CHEMIN_RECHERCHE = `${EXPLORER_CHEMIN}/recherche`
 const route = useRoute()
 const { connecte, initiale } = useExplorerConnecte()
 </script>
@@ -29,18 +28,18 @@ const { connecte, initiale } = useExplorerConnecte()
     >{{ TEXTES.evitement }}</a>
 
     <div class="mx-auto flex min-h-16 w-full max-w-290 items-center justify-between gap-3 px-4 md:px-6">
-      <div class="flex shrink-0 items-center gap-8">
+      <div class="flex shrink-0 items-center gap-4 xl:gap-8">
         <NuxtLink :to="EXPLORER_CHEMIN" :aria-label="`${MARQUE.nom}, Explorer`" class="inline-flex min-h-(--cible-tactile) shrink-0 items-center">
           <BsLogo variante="wordmark" class="h-8 md:hidden" />
           <BsLogo variante="horizontal" class="hidden h-10 md:block" />
         </NuxtLink>
-        <nav :aria-label="TEXTES.navigation" class="hidden items-center gap-1 lg:flex">
+        <nav :aria-label="TEXTES.navigation" class="hidden items-center lg:flex xl:gap-1">
           <NuxtLink
             v-for="entree in NAV_EXPLORER"
             :key="entree.to"
             :to="entree.to"
             :aria-current="entreeActive(entree, route.path) ? 'page' : undefined"
-            class="inline-flex min-h-(--cible-tactile) items-center border-b-2 px-3 font-medium no-underline transition-colors hover:text-encre"
+            class="inline-flex min-h-(--cible-tactile) items-center border-b-2 px-2 font-medium xl:px-3 no-underline transition-colors hover:text-encre"
             :class="entreeActive(entree, route.path) ? 'border-accent text-encre' : 'border-transparent text-texte-secondaire'"
           >
             {{ entree.libelle }}

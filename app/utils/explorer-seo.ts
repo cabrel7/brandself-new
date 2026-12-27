@@ -9,7 +9,7 @@ import { normaliserChemin, tronquerDescription, urlAbsolue, urlCanonique, SEO_DE
 import type { DirectiveRobots } from '#shared/seo'
 import { libellePaysVitrine, nettoyerJsonLd } from './seo-schema'
 
-export type TypePageExplorer = 'accueil' | 'categorie' | 'pays' | 'ville' | 'recherche' | 'professionnels' | 'services' | 'domaines'
+export type TypePageExplorer = 'accueil' | 'categorie' | 'pays' | 'ville' | 'recherche' | 'professionnels' | 'services' | 'realisations' | 'domaines'
 
 export const LIBELLE_EXPLORER = 'Explorer'
 const NOINDEX: DirectiveRobots = 'noindex, follow'
@@ -37,6 +37,16 @@ export function libelleNombreVitrines(total: number): string {
 /** « 1 professionnel » / « 12 professionnels ». */
 export function libelleNombreProfessionnels(total: number): string {
   return `${total} ${total > 1 ? 'professionnels' : 'professionnel'}`
+}
+
+/** « 1 service » / « 12 services ». */
+export function libelleNombreServices(total: number): string {
+  return `${total} ${total > 1 ? 'services' : 'service'}`
+}
+
+/** « 1 réalisation » / « 12 réalisations ». */
+export function libelleNombreRealisations(total: number): string {
+  return `${total} ${total > 1 ? 'réalisations' : 'réalisation'}`
 }
 
 export interface ParamsMetasExplorer {
@@ -69,6 +79,7 @@ function titreDeLaPage(p: ParamsMetasExplorer): string {
     case 'recherche': return `Recherche : ${p.libelle}${suffixe}`
     case 'professionnels': return `Les professionnels${suffixe}`
     case 'services': return `Services et prix de départ${suffixe}`
+    case 'realisations': return `Réalisations de professionnels${suffixe}`
     case 'domaines': return `${p.libelle} : trouvez un professionnel${suffixe}`
     case 'categorie': return `${p.libelle} : professionnels${suffixe}`
     case 'pays': {
@@ -92,7 +103,8 @@ function descriptionDeLaPage(p: ParamsMetasExplorer): string {
   const base = p.description?.trim() || `Les professionnels de ${p.libelle} présents sur ${MARQUE.nom}.`
   // Rien à compter : la description (et l'aperçu de partage) ne dit jamais « 0 vitrine à découvrir ».
   if (p.total === 0) return tronquerDescription(base, SEO_DESCRIPTION_MAX)
-  const compteur = p.type === 'services' ? `${p.total} ${p.total > 1 ? 'services' : 'service'} à découvrir.` : `${libelleNombreVitrines(p.total)} à découvrir.`
+  const compte = p.type === 'services' ? libelleNombreServices(p.total) : p.type === 'realisations' ? libelleNombreRealisations(p.total) : libelleNombreVitrines(p.total)
+  const compteur = `${compte} à découvrir.`
   // Le nombre réel reste entier : c'est le texte qu'on raccourcit.
   return `${tronquerDescription(base, SEO_DESCRIPTION_MAX - compteur.length - 1)} ${compteur}`
 }

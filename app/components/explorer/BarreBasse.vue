@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { NAV_EXPLORER, entreeActive } from '~/utils/explorer-nav'
+import { NAV_EXPLORER_BAS, entreeActive } from '~/utils/explorer-nav'
 
-// Barre d'onglets du bas (sous 1024 px : téléphone et tablette) : les mêmes entrées que la barre du haut.
+// Barre d'onglets du bas (sous 1024 px : téléphone et tablette) : les entrées principales de la barre du haut, quatre au plus.
 const TEXTE_NAVIGATION = 'Navigation d’Explorer, mobile'
 const route = useRoute()
 </script>
@@ -12,7 +12,7 @@ const route = useRoute()
     class="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-bordure bg-fond pb-[env(safe-area-inset-bottom)] lg:hidden"
   >
     <NuxtLink
-      v-for="entree in NAV_EXPLORER"
+      v-for="entree in NAV_EXPLORER_BAS"
       :key="entree.to"
       :to="entree.to"
       :aria-current="entreeActive(entree, route.path) ? 'page' : undefined"
