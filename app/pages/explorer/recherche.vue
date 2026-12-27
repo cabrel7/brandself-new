@@ -150,7 +150,7 @@ useSeoExplorer({
       >
         <template v-if="suggestion" #titre>
           {{ TEXTES.suggestion }}
-          <NuxtLink :to="suggestion.href" class="text-accent-texte underline decoration-2 underline-offset-4">{{ entreGuillemets(suggestion.mot) }}</NuxtLink>&nbsp;?
+          <NuxtLink :to="suggestion.href" class="inline-flex min-h-(--cible-tactile) items-center text-accent-texte underline decoration-2 underline-offset-4">{{ entreGuillemets(suggestion.mot) }}</NuxtLink>&nbsp;?
         </template>
       </ExplorerEtatVide>
 

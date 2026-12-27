@@ -23,10 +23,10 @@ const composes = computed(() => composerDomaines(props.domaines, new Date(jour.v
 
 /** Quatre places inégales : large et haute, puis l'inverse. Sur téléphone : une pleine largeur, deux côte à côte, une pleine largeur. */
 const PLACES = [
-  { largeur: 'col-span-2 lg:col-span-7', cadre: 'aspect-4/3 lg:aspect-auto lg:h-104', titre: 'text-[clamp(1.75rem,3.6vw,2.75rem)]', sizes: '(min-width: 1024px) 640px, 100vw' },
+  { largeur: 'col-span-2 lg:col-span-7', cadre: 'aspect-4/3 md:aspect-2/1 lg:aspect-auto lg:h-104', titre: 'text-[clamp(1.75rem,3.6vw,2.75rem)]', sizes: '(min-width: 1024px) 640px, 100vw' },
   { largeur: 'lg:col-span-5', cadre: 'aspect-4/5 md:aspect-4/3 lg:aspect-auto lg:h-104', titre: 'text-[clamp(1.25rem,3.6vw,2.25rem)]', sizes: '(min-width: 1024px) 460px, 50vw' },
   { largeur: 'lg:col-span-5', cadre: 'aspect-4/5 md:aspect-4/3 lg:aspect-auto lg:h-80', titre: 'text-[clamp(1.25rem,3.6vw,2.25rem)]', sizes: '(min-width: 1024px) 460px, 50vw' },
-  { largeur: 'col-span-2 lg:col-span-7', cadre: 'aspect-4/3 lg:aspect-auto lg:h-80', titre: 'text-[clamp(1.75rem,3.6vw,2.75rem)]', sizes: '(min-width: 1024px) 640px, 100vw' },
+  { largeur: 'col-span-2 lg:col-span-7', cadre: 'aspect-4/3 md:aspect-2/1 lg:aspect-auto lg:h-80', titre: 'text-[clamp(1.75rem,3.6vw,2.75rem)]', sizes: '(min-width: 1024px) 640px, 100vw' },
 ] as const
 /** Un domaine qui resterait seul sur sa rangée la prend entière. */
 const seul = (index: number): boolean => index === composes.value.duJour.length - 1 && index % 2 === 0
@@ -47,7 +47,7 @@ const place = (index: number) => PLACES[index % PLACES.length] ?? PLACES[0]
     </div>
 
     <template v-else>
-      <ul v-if="composes.duJour.length > 0" class="m-0 mb-12 grid list-none grid-cols-2 gap-x-4 gap-y-8 p-0 md:mb-20 md:gap-x-6 md:gap-y-10 lg:grid-cols-12 lg:gap-y-14">
+      <ul v-if="composes.duJour.length > 0" class="mt-3 mb-12 grid list-none grid-cols-2 gap-x-4 gap-y-8 p-0 md:mb-20 md:gap-x-6 md:gap-y-10 lg:grid-cols-12 lg:gap-y-14">
         <li v-for="(domaine, index) in composes.duJour" :key="domaine.slug" class="group relative m-0" :class="seul(index) ? 'col-span-2 lg:col-span-12' : place(index).largeur">
           <div class="overflow-hidden rounded-sm bg-surface" :class="seul(index) ? 'aspect-4/3 md:aspect-5/2' : place(index).cadre">
             <ExplorerImage
@@ -55,7 +55,7 @@ const place = (index: number) => PLACES[index % PLACES.length] ?? PLACES[0]
               :media="domaine.photo"
               :prioritaire="index === 0"
               :sizes="place(index).sizes"
-              class="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+              class="size-full object-cover object-[50%_30%] transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
             />
           </div>
           <h2 class="mt-3 mb-0 leading-[1.08] font-medium tracking-[-0.02em] text-balance wrap-break-word md:mt-4" :class="place(index).titre">
