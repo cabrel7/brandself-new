@@ -12,16 +12,17 @@ const props = withDefaults(defineProps<{
   ville?: string
   /** Pays proposés dans le sélecteur de lieu (vide : pas de sélecteur). */
   lieux?: readonly EntreeLieuRecherche[]
+  /** Texte du choix sans pays : le lieu déjà écrit dans la saisie (« Abidjan »), sinon « Partout ». */
+  sansPays?: string
   /** Sur le fond sombre du hero : couleurs de la bande sombre de la palette. */
   sombre?: boolean
-}>(), { valeur: '', categorie: undefined, pays: undefined, ville: undefined, lieux: () => [], sombre: false })
+}>(), { valeur: '', categorie: undefined, pays: undefined, ville: undefined, lieux: () => [], sansPays: 'Partout', sombre: false })
 
 const TEXTES = {
   libelle: 'Décrivez ce dont vous avez besoin',
   exemple: 'Métier, service, nom…',
   action: 'Explorer',
   lieu: 'Lieu',
-  partout: 'Partout',
 } as const
 
 const ACTION = `${EXPLORER_CHEMIN}/recherche`
@@ -92,7 +93,7 @@ const filtres = computed(() => [
         :class="sombre ? 'text-(--sur-nuit)' : 'text-encre'"
       >
         <option value="" :class="classes.option">
-          {{ TEXTES.partout }}
+          {{ sansPays }}
         </option>
         <option v-for="lieu in lieux" :key="lieu.valeur" :value="lieu.valeur" :selected="lieu.valeur === pays" :class="classes.option">
           {{ lieu.libelle }}

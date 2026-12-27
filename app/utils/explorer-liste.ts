@@ -1,7 +1,8 @@
 // Explorer v1 : pagination par liens, adresses et textes des listes. Fonctions pures, sans Vue.
 
-import type { ElementFilDTO, EnfantExplorerDTO, LieuExplorerDTO } from '#shared/dto/explorer'
-import { EXPLORER_CHEMIN, cheminCategorie, cheminLieu } from '#shared/explorer'
+import type { ElementFilDTO, EnfantExplorerDTO, FiltresDetectesExplorerDTO, LieuExplorerDTO } from '#shared/dto/explorer'
+import { EXPLORER_CHEMIN, cheminCategorie, cheminLieu, normaliserTerme } from '#shared/explorer'
+import { estMotDeLiaison } from '#shared/explorer-termes'
 import { localisationPays } from './explorer-seo'
 
 /** Pages voisines de la page courante proposées en liens. */
@@ -115,4 +116,32 @@ export function lieuCherche(lieux: readonly LieuExplorerDTO[], pays: string | un
   if (pays === undefined) return null
   const libelle = lieux.find((lieu) => lieu.ville === null && lieu.pays.toLowerCase() === pays)?.libelle ?? pays.toUpperCase()
   return { libelle, formule: localisationPays(pays) ?? `: ${libelle}` }
+}
+
+/** Lieu reconnu par l'API dans la saisie (« plombier Abidjan ») : une ville ou un pays, même fermé à Explorer. */
+export function lieuDetecte({ ville, pays }: FiltresDetectesExplorerDTO): LieuCherche | null {
+  if (ville) return { libelle: ville.libelle, formule: `à ${ville.libelle}` }
+  return pays ? { libelle: pays.libelle, formule: localisationPays(pays.code) ?? `: ${pays.libelle}` } : null
+}
+
+const enMots = (texte: string): string[] => normaliserTerme(texte).split(/[^a-z0-9]+/).filter((mot) => mot !== '')
+
+/**
+ * Ce qui est cherché, sans le lieu que la saisie contient : « plombier à Abidjan » donne « plombier », tel que la personne l'a écrit. Vide si la saisie
+ * n'est qu'un lieu ; saisie entière si le lieu y est écrit autrement (« Yde » pour Yaoundé).
+ */
+export function termeSansLieu(saisie: string, libelleLieu: string): string {
+  const mots = saisie.trim().split(/\s+/)
+  const lieu = enMots(libelleLieu).join(' ')
+  for (let taille = mots.length; taille >= 1; taille -= 1) {
+    for (let debut = mots.length - taille; debut >= 0; debut -= 1) {
+      const passage = enMots(mots.slice(debut, debut + taille).join(' '))
+      while (passage.length > 0 && estMotDeLiaison(passage[0]!) && passage.join(' ') !== lieu) passage.shift()
+      if (passage.join(' ') !== lieu) continue
+      const avant = mots.slice(0, debut)
+      while (avant.length > 0 && enMots(avant.at(-1)!).every(estMotDeLiaison)) avant.pop()
+      return [...avant, ...mots.slice(debut + taille)].join(' ').replace(/^[\s,;:.-]+|[\s,;:.-]+$/g, '')
+    }
+  }
+  return saisie.trim()
 }
