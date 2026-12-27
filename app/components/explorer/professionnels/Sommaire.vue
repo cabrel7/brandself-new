@@ -7,7 +7,8 @@ const props = defineProps<{ entrees: readonly EntreeSommaire[] }>()
 
 const TEXTE_LABEL = 'Aller à un domaine'
 /** Ligne de lecture : sous la barre du haut et la bande du sommaire. */
-const MARGE_LECTURE = '-20% 0px -70% 0px'
+const LIGNE_LECTURE = 0.2
+const MARGE_LECTURE = `-${LIGNE_LECTURE * 100}% 0px -70% 0px`
 
 const nav = ref<HTMLElement | null>(null)
 const enCours = ref<string | null>(null)
@@ -16,14 +17,23 @@ let observateur: IntersectionObserver | null = null
 function observer(): void {
   observateur?.disconnect()
   if (!('IntersectionObserver' in window)) return
-  observateur = new IntersectionObserver((groupes) => {
-    const lu = groupes.find((groupe) => groupe.isIntersecting)
-    if (lu) enCours.value = `#${lu.target.getAttribute('aria-labelledby') ?? ''}`
+  const observes: Element[] = []
+  const surLaLigne = new Set<Element>()
+  observateur = new IntersectionObserver((changements) => {
+    for (const { target, isIntersecting } of changements) {
+      if (isIntersecting) surLaLigne.add(target)
+      else surLaLigne.delete(target)
+    }
+    const lu = observes.find((groupe) => surLaLigne.has(groupe))
+    if (lu) enCours.value = `#${lu.getAttribute('aria-labelledby') ?? ''}`
+    // Remonté au-dessus du premier domaine : plus aucun n'est en cours. Entre deux domaines, on garde le dernier lu.
+    else if (observes.every((groupe) => groupe.getBoundingClientRect().top > window.innerHeight * LIGNE_LECTURE)) enCours.value = null
   }, { rootMargin: MARGE_LECTURE })
   for (const { href, dansLaPage } of props.entrees) {
     const groupe = dansLaPage ? document.getElementById(href.slice(1))?.closest('section') : null
-    if (groupe) observateur.observe(groupe)
+    if (groupe) observes.push(groupe)
   }
+  for (const groupe of observes) observateur.observe(groupe)
 }
 
 /** La bande suit la lecture : l'entrée en cours reste visible (défilement horizontal seulement). */
@@ -31,7 +41,8 @@ watch(enCours, async () => {
   await nextTick()
   const bande = nav.value?.querySelector('ul')
   const entree = nav.value?.querySelector<HTMLElement>('[aria-current="true"]')
-  if (bande && entree && bande.scrollWidth > bande.clientWidth) bande.scrollTo({ left: entree.offsetLeft - bande.clientWidth / 3 })
+  if (!bande || bande.scrollWidth <= bande.clientWidth) return
+  bande.scrollTo({ left: entree ? entree.offsetLeft - bande.clientWidth / 3 : 0 })
 })
 watch(() => props.entrees, () => nextTick(observer))
 onMounted(observer)

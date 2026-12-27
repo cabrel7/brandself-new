@@ -5,7 +5,7 @@ import { serviceDetailHref } from '#shared/services'
 // Le service du jour, en ouverture : sa photo en très grand, bord à bord sur mobile, et le texte qui la chevauche sur grand écran.
 const props = defineProps<{ service: CarteServiceExplorerDTO }>()
 
-const TEXTES = { surtitre: 'Aujourd’hui', compris: 'Compris :', voir: 'Voir ce service' } as const
+const TEXTES = { surtitre: 'À découvrir', compris: 'Compris :', voir: 'Voir ce service' } as const
 const href = computed(() => serviceDetailHref(props.service.vitrine.username, props.service.slug))
 </script>
 

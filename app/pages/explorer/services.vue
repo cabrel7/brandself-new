@@ -13,9 +13,10 @@ import type { FiltresServices } from '~/utils/explorer-services'
 definePageMeta({ key: (route) => route.fullPath })
 
 const TEXTES = {
-  titre: 'Ce que vous pouvez obtenir',
+  titre: 'Des services, avec leur prix',
   titreTout: 'Tous les services',
-  chapo: 'Des services décrits par ce qu’ils livrent, avec leur prix de départ et leur durée.',
+  chapo: 'Ce que chacun comprend, son prix de départ et sa durée.',
+  description: 'Des services décrits par ce qu’ils livrent, avec leur prix de départ et leur durée.',
   sansDomaine: 'Les services',
   tout: 'Voir tous les services',
   action: 'Voir les services',
@@ -57,7 +58,7 @@ const fil = construireFilExplorer({ type: 'services', fil: [], titre: 'Services'
 useSeoExplorer({
   type: 'services',
   libelle: 'Services',
-  description: TEXTES.chapo,
+  description: TEXTES.description,
   total,
   page,
   indexable: !enPlanche && total >= EXPLORER_SEUIL_INDEXATION,
