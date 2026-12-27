@@ -39,10 +39,16 @@ interface OptionsListe {
   parPage?: number
 }
 
+/** Nombre de vitrines visibles qui vérifient `filtre`. */
+export async function compterLignes(filtre: SQL | undefined, now: Date): Promise<number> {
+  const [comptage] = await db.select({ total: sql<number>`count(*)::int` }).from(vitrines).where(and(sqlVitrineExplorable(now), filtre))
+  return comptage?.total ?? 0
+}
+
 /** Une page de lignes (et le total) des vitrines visibles qui vérifient `filtre`. Ordre : `dabord`, rotation du jour, puis id. */
 export async function listerLignes(filtre: SQL | undefined, page: number, now: Date, { dabord = [], parPage = EXPLORER_PAR_PAGE }: OptionsListe = {}): Promise<LignesPage> {
   const where = and(sqlVitrineExplorable(now), filtre)
-  const [comptage] = await db.select({ total: sql<number>`count(*)::int` }).from(vitrines).where(where)
+  const total = await compterLignes(filtre, now)
   const lignes = await db
     .select(colonnesFiche)
     .from(vitrines)
@@ -51,7 +57,7 @@ export async function listerLignes(filtre: SQL | undefined, page: number, now: D
     .orderBy(...dabord, sqlRotation(vitrines.id, now), vitrines.id)
     .limit(parPage)
     .offset((page - 1) * parPage)
-  return { lignes, total: comptage?.total ?? 0 }
+  return { lignes, total }
 }
 
 async function listerCartes(filtre: SQL | undefined, page: number, now: Date, options?: OptionsListe): Promise<CartesPage> {

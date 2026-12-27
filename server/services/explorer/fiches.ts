@@ -1,7 +1,8 @@
 // Explorer v5 : fiche d'un professionnel = carte + au plus FICHE_REALISATIONS_MAX réalisations et FICHE_SERVICES_MAX services. Les réalisations et les
 // services de TOUTES les vitrines d'une page sont chargés en deux requêtes groupées (fenêtre `row_number()` par vitrine) : jamais une requête par vitrine.
 // Seuls les contenus actifs entrent (une réalisation sans image n'est pas montrée). Les appelants ne passent que des vitrines déjà visibles.
-import { and, eq, getTableColumns, inArray, isNotNull, lte, sql } from 'drizzle-orm'
+import { and, eq, getTableColumns, inArray, isNotNull, lte, or, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
 import { FICHE_REALISATIONS_MAX, FICHE_SERVICES_MAX } from '../../../shared/dto/explorer'
 import type { CarteResultatExplorerDTO, ElementFilDTO, FicheProfessionnelExplorerDTO } from '../../../shared/dto/explorer'
 import { medias, realisations, services, vitrines } from '../../../shared/db/schema'
@@ -9,7 +10,7 @@ import { toCarteVitrineResource, toFicheProfessionnelResource, toMiniRealisation
 import type { LigneCarteExplorer, LigneMiniRealisationExplorer, LigneMiniServiceExplorer } from '../../resources/explorer'
 import { db } from '../../utils/db'
 import { sqlArbreDomaines } from './filtres'
-import { echapperLike } from './pertinence'
+import { sqlReprendMot, sqlMots } from './pertinence'
 import { sqlPrixEnFrancs } from './prix'
 
 /** Ligne d'une carte avec l'identifiant de sa vitrine (`colonnesFiche`). */
@@ -70,28 +71,44 @@ export async function chargerFiches(lignes: LigneFicheExplorer[]): Promise<Fiche
   return lignes.map((l) => toFicheProfessionnelResource(l, reals.get(l.id) ?? [], servs.get(l.id) ?? [], domaines.get(l.id) ?? null))
 }
 
+/** De quoi choisir le service montré sur une carte de résultat. */
+export interface LienRecherche {
+  /** Mots cherchés, normalisés ; vide si seul un lieu est cherché. */
+  mots: string[]
+  /** Vitrines (condition sur `vitrines`) dont c'est le métier : tous leurs services répondent à la recherche. */
+  duMetier: SQL | undefined
+}
+
 /**
- * Le service à montrer pour chaque vitrine : celui dont le titre reprend le plus de mots cherchés ; à égalité celui mis en avant, puis le moins cher (les
- * prix comparables, en francs, avant les autres devises), puis gratuit, puis sur devis.
+ * Le service à montrer pour chaque vitrine, seulement s'il répond à la recherche : son titre reprend un mot cherché, ou la vitrine exerce le métier cherché.
+ * D'abord celui qui reprend le plus de mots, puis celui dont le titre COMMENCE par l'un d'eux (« Site d'une page » avant « Accélération d'un site ») ; à
+ * égalité celui mis en avant, puis le moins cher (les prix comparables, en francs, avant les autres devises), puis gratuit, puis sur devis.
  */
-async function serviceCorrespondantParVitrine(ids: string[], mots: string[]) {
-  const reprises = mots.map((mot) => sql`(lower(f_unaccent(${services.titre})) LIKE ${`%${echapperLike(mot)}%`})::int`)
-  const parReprises = reprises.length === 0 ? [] : [sql`(${sql.join(reprises, sql` + `)}) DESC`]
+async function serviceCorrespondantParVitrine(ids: string[], { mots, duMetier }: LienRecherche) {
+  const titre = sqlMots(sql`${services.titre}`)
+  const reprises = mots.map((mot) => sqlReprendMot(titre, mot))
+  const premierMot = sql`split_part(${titre}, ' ', 1)`
+  const lie = or(...reprises, duMetier)
+  if (lie === undefined) return []
+  const parReprises = reprises.length === 0
+    ? []
+    : [sql`(${sql.join(reprises.map((reprise) => sql`${reprise}::int`), sql` + `)}) DESC`, sql`(${or(...mots.map((mot) => sqlReprendMot(premierMot, mot)))}) DESC`]
   const prix = sql`CASE WHEN ${sqlPrixEnFrancs()} THEN 0 WHEN ${services.tarif} = 'payant' THEN 1 WHEN ${services.tarif} = 'gratuit' THEN 2 ELSE 3 END`
   return db
     .selectDistinctOn([services.vitrineId], {
       vitrineId: services.vitrineId, titre: services.titre, tarif: services.tarif, prixMontant: services.prixMontant, prixDevise: services.prixDevise, dureeMin: services.dureeMin,
     })
     .from(services)
-    .where(and(inArray(services.vitrineId, ids), eq(services.actif, true)))
+    .innerJoin(vitrines, eq(vitrines.id, services.vitrineId))
+    .where(and(inArray(services.vitrineId, ids), eq(services.actif, true), lie))
     .orderBy(services.vitrineId, ...parReprises, sql`${services.enVedette} DESC`, prix, services.prixMontant, services.ordre, services.id)
 }
 
-/** Cartes d'une recherche, dans le même ordre, avec un service et une image de réalisation. Deux requêtes au total. `mots` : termes normalisés. */
-export async function chargerCartesResultat(lignes: LigneFicheExplorer[], mots: string[]): Promise<CarteResultatExplorerDTO[]> {
+/** Cartes d'une recherche, dans le même ordre, avec le service qui répond à la recherche et une image de réalisation. Deux requêtes au total. */
+export async function chargerCartesResultat(lignes: LigneFicheExplorer[], lien: LienRecherche): Promise<CarteResultatExplorerDTO[]> {
   if (lignes.length === 0) return []
   const ids = lignes.map((l) => l.id)
-  const [reals, servs] = await Promise.all([realisationsParVitrine(ids, 1), serviceCorrespondantParVitrine(ids, mots)])
+  const [reals, servs] = await Promise.all([realisationsParVitrine(ids, 1), serviceCorrespondantParVitrine(ids, lien)])
   const parVitrine = new Map(servs.map((s) => [s.vitrineId, s]))
   return lignes.map((ligne) => {
     const service = parVitrine.get(ligne.id)

@@ -1,13 +1,13 @@
 // Explorer : reconnaît une ville ou un pays dans la saisie libre (« plombier Abidjan », « avocat au Sénégal »). Mots ENTIERS seulement, comparés sans
 // accents, casse ni ponctuation aux écritures connues : jamais de ressemblance, donc jamais de lieu deviné. Le lieu trouvé est retiré du texte cherché.
 import { sql } from 'drizzle-orm'
-import type { SQL } from 'drizzle-orm'
 import type { FiltresDetectesExplorerDTO } from '../../../shared/dto/explorer'
 import { normaliserTerme } from '../../../shared/explorer'
 import { estMotDeLiaison } from '../../../shared/explorer-termes'
 import { db } from '../../utils/db'
 import { compteurDe } from './compteurs'
 import type { Compteurs } from './compteurs'
+import { sqlMots } from './pertinence'
 
 /** Le nom de lieu le plus long compte cinq mots (« République démocratique du Congo »). */
 const MOTS_LIEU_MAX = 5
@@ -23,10 +23,6 @@ export interface LieuSaisi {
 type LigneLieu = { type: 'ville' | 'pays', id: string, slug: string, libelle: string, pays: string, ecriture: string }
 interface Mot { texte: string, debut: number, fin: number }
 interface Passage { ecriture: string, premier: number, dernier: number }
-
-function sqlEcriture(texte: SQL): SQL {
-  return sql`btrim(regexp_replace(lower(f_unaccent(${texte})), '[^a-z0-9]+', ' ', 'g'))`
-}
 
 const ALPHANUMERIQUE = /^[a-z0-9]+$/
 const ACCENT_COMBINANT = /^\p{M}$/u
@@ -86,13 +82,13 @@ export async function lireLieuSaisi(saisie: string, compteurs: Compteurs): Promi
   const ecritures = sql.join([...new Set(possibles.map((p) => p.ecriture))].map((e) => sql`${e}`), sql`, `)
   const { rows } = await db.execute<LigneLieu>(sql`
     SELECT * FROM (
-      SELECT 'ville' AS type, e.id, e.slug, e.libelle, e.pays_code AS pays, ${sqlEcriture(sql`x.terme`)} AS ecriture
+      SELECT 'ville' AS type, e.id, e.slug, e.libelle, e.pays_code AS pays, ${sqlMots(sql`x.terme`)} AS ecriture
         FROM explorer_villes_variantes x JOIN explorer_villes e ON e.id = x.ville_id AND e.actif JOIN pays p ON p.code = e.pays_code AND p.explorer_ouvert
       UNION
-      SELECT 'ville', e.id, e.slug, e.libelle, e.pays_code, ${sqlEcriture(sql`e.libelle`)}
+      SELECT 'ville', e.id, e.slug, e.libelle, e.pays_code, ${sqlMots(sql`e.libelle`)}
         FROM explorer_villes e JOIN pays p ON p.code = e.pays_code AND p.explorer_ouvert WHERE e.actif
       UNION
-      SELECT 'pays', p.code, lower(p.code), p.libelle, p.code, ${sqlEcriture(sql`p.libelle`)} FROM pays p WHERE p.explorer_ouvert
+      SELECT 'pays', p.code, lower(p.code), p.libelle, p.code, ${sqlMots(sql`p.libelle`)} FROM pays p WHERE p.explorer_ouvert
     ) lieux WHERE ecriture IN (${ecritures}) ORDER BY id`)
   if (rows.length === 0) return null
 

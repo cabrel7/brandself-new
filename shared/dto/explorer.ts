@@ -42,7 +42,10 @@ export interface ServiceCorrespondantExplorerDTO {
 
 /** Carte d'un résultat de recherche : de quoi choisir sans ouvrir la vitrine. Les deux champs sont ABSENTS (jamais null) s'il n'y a rien à montrer. */
 export interface CarteResultatExplorerDTO extends CarteVitrineDTO {
-  /** Service actif dont le titre reprend le plus de mots cherchés ; sinon celui mis en avant, sinon le moins cher. */
+  /**
+   * Service actif qui répond à la recherche : celui dont le titre reprend le plus de mots cherchés ; à défaut, si la vitrine exerce le métier cherché, celui
+   * mis en avant ou le moins cher. ABSENT dans les autres cas (vitrine trouvée par son nom, sa ville ou son accroche ; recherche d'un lieu seul).
+   */
   serviceCorrespondant?: ServiceCorrespondantExplorerDTO
   /** Une réalisation active avec image (mise en avant d'abord). */
   realisationVignette?: MiniRealisationExplorerDTO
