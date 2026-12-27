@@ -89,6 +89,15 @@ export function listesDomaineEtLieu(choix: ChoixListe, filtres: FiltresListeExpl
   ]
 }
 
+/**
+ * Choix montrés par une liste. Une valeur d'adresse absente des choix (domaine inconnu, ou choix non reçus parce que l'API a échoué) y est ajoutée en tête : le
+ * filtre en cours se voit, se change, et n'est jamais effacé à l'insu de la personne.
+ */
+export function optionsAffichees({ actuel, options }: Pick<ListePhrase, 'actuel' | 'options'>): ListePhrase['options'] {
+  if (actuel === undefined || options.some(({ valeur }) => valeur === actuel)) return options
+  return [{ valeur: actuel, libelle: actuel.replaceAll('-', ' '), nombre: 0 }, ...options]
+}
+
 /** Filtres retirables du domaine et du lieu : l'adresse de la même liste sans ce filtre. */
 export function filtresRetirables<T extends FiltresListeExplorer>(filtres: T, choix: ChoixListe, href: (filtres: T) => string): Array<{ libelle: string, href: string }> {
   const libelle = (liste: readonly ChoixFiltre[], valeur: string): string => liste.find((c) => c.valeur === valeur)?.libelle ?? valeur.replaceAll('-', ' ')

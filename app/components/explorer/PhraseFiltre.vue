@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { optionsAffichees } from '~/utils/explorer-filtres'
 import type { ListePhrase } from '~/utils/explorer-filtres'
 
 // Les filtres d'une liste en une phrase à compléter : « Je cherche [tous les domaines] [partout] ». Vrai formulaire GET à listes natives. Avec
@@ -25,18 +26,34 @@ const formulaire = ref<HTMLFormElement | null>(null)
 /** La page est recréée à chaque adresse : la liste qu'on vient de changer reprend le focus (clavier, lecteur d'écran). */
 const dernierChoix = useState<string | null>('explorer-phrase-focus', () => null)
 
-async function envoyer(): Promise<void> {
+/** Au clavier, certains navigateurs changent une liste fermée à chaque flèche : on attend la fin du parcours (une page et une requête par pause). */
+const DELAI_CLAVIER_MS = 400
+let auClavier = false
+let attente: number | undefined
+const router = useRouter()
+
+/** `remplacer` : l'adresse en cours est corrigée sans entrée d'historique (le bouton Retour garde son sens). */
+async function envoyer({ choix = null, remplacer = false }: { choix?: string | null, remplacer?: boolean } = {}): Promise<void> {
+  window.clearTimeout(attente)
   if (!formulaire.value) return
   const valeurs: Record<string, string> = {}
   for (const [nom, valeur] of new FormData(formulaire.value)) {
     if (typeof valeur === 'string' && valeur.trim() !== '') valeurs[nom] = valeur.trim()
   }
-  await navigateTo(props.versHref(valeurs))
+  const href = props.versHref(valeurs)
+  if (router.resolve(href).fullPath === router.currentRoute.value.fullPath) return
+  dernierChoix.value = choix
+  await navigateTo(href, { replace: remplacer })
+}
+
+function noterClavier(oui: boolean): void {
+  auClavier = oui
 }
 
 function surChoix(nom: string): void {
-  dernierChoix.value = nom
-  void envoyer()
+  window.clearTimeout(attente)
+  if (auClavier) attente = window.setTimeout(() => void envoyer({ choix: nom }), DELAI_CLAVIER_MS)
+  else void envoyer({ choix: nom })
 }
 
 const listeDe = (nom: string): HTMLSelectElement | null => formulaire.value?.querySelector<HTMLSelectElement>(`select[name="${nom}"]`) ?? null
@@ -48,12 +65,13 @@ onMounted(() => {
     return
   }
   // Un choix fait avant que la page ne soit active : il s'applique maintenant.
-  if (props.listes.some(({ nom, actuel }) => (listeDe(nom)?.value ?? '') !== (actuel ?? ''))) void envoyer()
+  if (props.listes.some(({ nom, actuel }) => (listeDe(nom)?.value ?? '') !== (actuel ?? ''))) void envoyer({ remplacer: true })
 })
+onBeforeUnmount(() => window.clearTimeout(attente))
 </script>
 
 <template>
-  <form ref="formulaire" method="get" :action="action" autocomplete="off" class="flex flex-wrap items-center gap-x-3 gap-y-1 md:gap-x-4" @submit.prevent="envoyer">
+  <form ref="formulaire" method="get" :action="action" autocomplete="off" class="flex flex-wrap items-center gap-x-3 gap-y-1 md:gap-x-4" @submit.prevent="envoyer()">
     <p :id="idAide" class="sr-only">
       {{ TEXTE_AIDE }}
     </p>
@@ -67,12 +85,14 @@ onMounted(() => {
         :aria-describedby="idAide"
         :class="classeTexte"
         class="min-h-(--cible-tactile) max-w-full cursor-pointer appearance-none truncate rounded-none border-0 border-b-2 border-encre bg-transparent pr-7 text-accent-texte [field-sizing:content] hover:border-accent md:min-h-(--hauteur-controle)"
+        @keydown="noterClavier(true)"
+        @pointerdown="noterClavier(false)"
         @change="surChoix(liste.nom)"
       >
         <option value="" :selected="liste.actuel === undefined">
           {{ liste.defaut }}
         </option>
-        <option v-for="option in liste.options" :key="option.valeur" :value="option.valeur" :selected="option.valeur === liste.actuel" :disabled="option.nombre === 0 && option.valeur !== liste.actuel">
+        <option v-for="option in optionsAffichees(liste)" :key="option.valeur" :value="option.valeur" :selected="option.valeur === liste.actuel" :disabled="option.nombre === 0 && option.valeur !== liste.actuel">
           {{ option.retrait ? RETRAIT_VILLE : '' }}{{ option.libelle }}
         </option>
       </select>
