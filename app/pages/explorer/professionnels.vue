@@ -2,6 +2,7 @@
 import type { PageProfessionnelsExplorerDTO } from '#shared/dto/explorer'
 import { EXPLORER_RECHERCHE_MAX, EXPLORER_RECHERCHE_MIN, EXPLORER_SEUIL_INDEXATION } from '#shared/explorer'
 import { choixDepuisFacettes, filtresRetirables, lieuValide, listesDomaineEtLieu, titreFiltre } from '~/utils/explorer-filtres'
+import { entreGuillemets } from '~/utils/explorer-liste'
 import { CHEMIN_PROFESSIONNELS } from '~/utils/explorer-nav'
 import { VUE_PAR_DEFAUT, VUES_PROFESSIONNELS, estTriProfessionnels, hrefProfessionnels } from '~/utils/explorer-professionnels'
 import type { FiltresProfessionnels } from '~/utils/explorer-professionnels'
@@ -50,7 +51,7 @@ const versHref = ({ domaine, lieu, q }: Record<string, string>): string => hrefP
 const titre = computed(() => titreFiltre(filtres, choix.value, TEXTES.titre))
 const actifs = computed(() => [
   ...filtresRetirables(filtres, choix.value, (reste) => hrefProfessionnels(reste, tri)),
-  ...(filtres.q ? [{ libelle: `« ${filtres.q} »`, href: hrefProfessionnels({ ...filtres, q: undefined }, tri) }] : []),
+  ...(filtres.q ? [{ libelle: entreGuillemets(filtres.q), href: hrefProfessionnels({ ...filtres, q: undefined }, tri) }] : []),
 ])
 const total = donnees.value?.total ?? 0
 const fil = construireFilExplorer({ type: 'professionnels', fil: [], titre: TEXTES.titre, chemin: CHEMIN_PROFESSIONNELS })

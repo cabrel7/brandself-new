@@ -1,8 +1,8 @@
 // Explorer v1 : pagination par liens, adresses et textes des listes. Fonctions pures, sans Vue.
 
 import type { ElementFilDTO, EnfantExplorerDTO, FiltresDetectesExplorerDTO, LieuExplorerDTO } from '#shared/dto/explorer'
-import { EXPLORER_CHEMIN, cheminCategorie, cheminLieu, normaliserTerme } from '#shared/explorer'
-import { estMotDeLiaison } from '#shared/explorer-termes'
+import { EXPLORER_CHEMIN, cheminCategorie, cheminLieu } from '#shared/explorer'
+import { racineTerme } from '#shared/explorer-termes'
 import { localisationPays } from './explorer-seo'
 
 /** Pages voisines de la page courante proposées en liens. */
@@ -118,30 +118,36 @@ export function lieuCherche(lieux: readonly LieuExplorerDTO[], pays: string | un
   return { libelle, formule: localisationPays(pays) ?? `: ${libelle}` }
 }
 
-/** Lieu reconnu par l'API dans la saisie (« plombier Abidjan ») : une ville ou un pays, même fermé à Explorer. */
+/** Lieu reconnu par l'API dans la saisie (« plombier Abidjan ») : une ville ou un pays. */
 export function lieuDetecte({ ville, pays }: FiltresDetectesExplorerDTO): LieuCherche | null {
   if (ville) return { libelle: ville.libelle, formule: `à ${ville.libelle}` }
   return pays ? { libelle: pays.libelle, formule: localisationPays(pays.code) ?? `: ${pays.libelle}` } : null
 }
 
-const enMots = (texte: string): string[] => normaliserTerme(texte).split(/[^a-z0-9]+/).filter((mot) => mot !== '')
+/** Guillemets et espaces insécables : « » » ne passe jamais seul à la ligne. */
+export function entreGuillemets(texte: string): string {
+  return `«\u00a0${texte}\u00a0»`
+}
 
-/**
- * Ce qui est cherché, sans le lieu que la saisie contient : « plombier à Abidjan » donne « plombier », tel que la personne l'a écrit. Vide si la saisie
- * n'est qu'un lieu ; saisie entière si le lieu y est écrit autrement (« Yde » pour Yaoundé).
- */
-export function termeSansLieu(saisie: string, libelleLieu: string): string {
-  const mots = saisie.trim().split(/\s+/)
-  const lieu = enMots(libelleLieu).join(' ')
-  for (let taille = mots.length; taille >= 1; taille -= 1) {
-    for (let debut = mots.length - taille; debut >= 0; debut -= 1) {
-      const passage = enMots(mots.slice(debut, debut + taille).join(' '))
-      while (passage.length > 0 && estMotDeLiaison(passage[0]!) && passage.join(' ') !== lieu) passage.shift()
-      if (passage.join(' ') !== lieu) continue
-      const avant = mots.slice(0, debut)
-      while (avant.length > 0 && enMots(avant.at(-1)!).every(estMotDeLiaison)) avant.pop()
-      return [...avant, ...mots.slice(debut + taille)].join(' ').replace(/^[\s,;:.-]+|[\s,;:.-]+$/g, '')
-    }
-  }
-  return saisie.trim()
+export interface RechercheFaite {
+  /** Ce qui est cherché, sans le lieu (`RechercheDTO.terme`) ; vide si la saisie n'est qu'un lieu. */
+  terme: string
+  lieu: LieuCherche | null
+  /** Les résultats ne répondent qu'à une partie des mots (`RechercheDTO.resultatsProches`). */
+  proches: boolean
+  /** Rien à montrer, ni sur place ni ailleurs. */
+  sansResultat: boolean
+}
+
+/** « Résultats pour « avocat » à Abidjan », « Résultats proches pour « robe de mariée » », « Aucun résultat pour « massage » ». */
+export function titreRecherche({ terme, lieu, proches, sansResultat }: RechercheFaite): string {
+  const debut = sansResultat ? 'Aucun résultat pour' : proches ? 'Résultats proches pour' : 'Résultats pour'
+  const objet = terme === '' ? 'Professionnels' : `${debut} ${entreGuillemets(terme)}`
+  return [objet, lieu?.formule].filter(Boolean).join(' ')
+}
+
+/** Domaines proches d'une recherche : jamais celui qui est cherché (au genre et au pluriel près) ni celui qui la filtre déjà. */
+export function domainesProches<T extends ElementFilDTO>(categories: readonly T[], terme: string, categorie: string | undefined): T[] {
+  const cherche = racineTerme(terme)
+  return categories.filter(({ slug, libelle }) => slug !== categorie && racineTerme(libelle) !== cherche)
 }

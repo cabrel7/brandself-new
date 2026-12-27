@@ -11,7 +11,9 @@ withDefaults(defineProps<{
   serree?: boolean
   /** Encore plus court sur téléphone : le contenu de la page doit entrer dans le premier écran. */
   compacte?: boolean
-}>(), { chapo: null, fil: null, geant: false, serree: false, compacte: false })
+  /** Titre plus petit : une recherche déjà faite, où ce sont les résultats que l'on vient lire. */
+  petite?: boolean
+}>(), { chapo: null, fil: null, geant: false, serree: false, compacte: false, petite: false })
 </script>
 
 <template>
@@ -19,7 +21,7 @@ withDefaults(defineProps<{
     <ExplorerFilAriane v-if="fil" :elements="fil" />
     <h1
       class="m-0 text-balance font-(family-name:--font-titre) leading-[1.06] font-medium tracking-[-0.035em] wrap-break-word text-encre"
-      :class="geant ? 'text-[clamp(3.25rem,14vw,10rem)]' : 'text-[clamp(2.5rem,7vw,5rem)]'"
+      :class="geant ? 'text-[clamp(3.25rem,14vw,10rem)]' : petite ? 'text-[clamp(1.625rem,4.4vw,3.25rem)]' : 'text-[clamp(2.5rem,7vw,5rem)]'"
     >
       {{ titre }}
     </h1>

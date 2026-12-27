@@ -6,7 +6,8 @@ export interface FiltreActif {
 }
 
 // Filtres en cours, chacun retirable d'un geste : de vrais liens (fonctionnent sans JavaScript), jamais un état caché.
-defineProps<{ filtres: readonly FiltreActif[], hrefTout?: string, libelleTout?: string }>()
+// `toutDouble` : le lien de fin fait la même chose que l'unique filtre ; sur téléphone, le filtre suffit.
+defineProps<{ filtres: readonly FiltreActif[], hrefTout?: string, libelleTout?: string, toutDouble?: boolean }>()
 
 const TEXTES = { label: 'Filtres en cours', retirer: 'Retirer le filtre' } as const
 </script>
@@ -19,7 +20,7 @@ const TEXTES = { label: 'Filtres en cours', retirer: 'Retirer le filtre' } as co
         <UIcon name="i-ph-x" class="size-4" aria-hidden="true" />
       </NuxtLink>
     </li>
-    <li v-if="hrefTout && libelleTout" class="m-0">
+    <li v-if="hrefTout && libelleTout" class="m-0" :class="toutDouble ? 'max-md:hidden' : ''">
       <NuxtLink :to="hrefTout" aria-current-value="false" class="inline-flex min-h-(--cible-tactile) items-center px-2 font-semibold text-accent-texte underline underline-offset-4">
         {{ libelleTout }}
       </NuxtLink>

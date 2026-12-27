@@ -3,7 +3,7 @@ import type { CarteVitrineDTO } from '#shared/dto/explorer'
 import { CHEMIN_CREER_VITRINE } from '~/utils/explorer-nav'
 
 // Rien à montrer ici : une phrase honnête, une sortie utile pour quelqu'un qui CHERCHE (l'action principale), et de vraies vitrines à découvrir.
-// « Créer ma vitrine » n'est qu'un lien discret, pour les professionnels de passage.
+// « Créer ma vitrine » n'est qu'un lien discret, pour les professionnels de passage. Le slot `titre` remplace le titre par une phrase qui contient un lien.
 withDefaults(defineProps<{
   titre: string
   message: string
@@ -22,7 +22,9 @@ const TEXTES = { pro: 'Vous êtes professionnel ?', creer: 'Créer ma vitrine' }
   <div>
     <div class="flex flex-col items-start gap-4 border-l-4 border-accent py-2 pl-6 md:pl-10">
       <p class="m-0 max-w-2xl text-balance font-(family-name:--font-titre) text-[clamp(1.75rem,4vw,2.75rem)] leading-[1.1] font-medium tracking-[-0.02em]">
-        {{ titre }}
+        <slot name="titre">
+          {{ titre }}
+        </slot>
       </p>
       <p class="m-0 max-w-xl text-texte-secondaire">
         {{ message }}

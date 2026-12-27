@@ -2,7 +2,7 @@
 import type { CarteVitrineDTO, EnfantExplorerDTO, PageListeDTO } from '#shared/dto/explorer'
 import type { EtatDefilement } from '~/composables/useDefilementInfini'
 import { metierCorrespond } from '~/utils/explorer-accueil'
-import { entreesCategories } from '~/utils/explorer-liste'
+import { entreGuillemets, entreesCategories } from '~/utils/explorer-liste'
 import type { ElementFilExplorer } from '~/utils/explorer-seo'
 
 // Page d'une catégorie (domaine, catégorie ou métier) : les travaux d'abord, puis les personnes (la première en grand seulement si son métier est bien
@@ -40,10 +40,10 @@ const parent = computed(() => props.fil.filter((element) => !element.courant).at
 
     <ExplorerBientot
       v-if="donnees.total === 0"
-      :titre="`Aucune vitrine dans « ${donnees.titre} » pour le moment`"
+      :titre="`Aucune vitrine dans ${entreGuillemets(donnees.titre)} pour le moment`"
       message="Voyez du côté des métiers proches, ou parmi tous les professionnels."
       :href="parent && fil.length > 2 ? parent.chemin : '/explorer/professionnels'"
-      :libelle="parent && fil.length > 2 ? `Explorer « ${parent.libelle} »` : 'Voir les professionnels'"
+      :libelle="parent && fil.length > 2 ? `Explorer ${entreGuillemets(parent.libelle)}` : 'Voir les professionnels'"
       :voisins="garnis"
       titre-voisins="Déjà présents, tout près"
       :vitrines="reperes.vitrines.slice(0, SECOURS_MAX)"

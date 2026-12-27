@@ -16,7 +16,9 @@ const props = withDefaults(defineProps<{
   sansPays?: string
   /** Sur le fond sombre du hero : couleurs de la bande sombre de la palette. */
   sombre?: boolean
-}>(), { valeur: '', categorie: undefined, pays: undefined, ville: undefined, lieux: () => [], sansPays: 'Partout', sombre: false })
+  /** Recherche déjà faite : sur téléphone, tout tient sur une ligne (saisie, lieu, bouton à icône) et les résultats remontent. */
+  compacte?: boolean
+}>(), { valeur: '', categorie: undefined, pays: undefined, ville: undefined, lieux: () => [], sansPays: 'Partout', sombre: false, compacte: false })
 
 const TEXTES = {
   libelle: 'Décrivez ce dont vous avez besoin',
@@ -56,12 +58,12 @@ const filtres = computed(() => [
     method="get"
     :action="ACTION"
     role="search"
-    class="flex w-full flex-wrap items-center gap-2 rounded-(--rayon-carte) border p-2 lg:flex-nowrap lg:gap-0"
-    :class="classes.formulaire"
+    class="flex w-full items-center rounded-(--rayon-carte) border lg:flex-nowrap lg:gap-0"
+    :class="[classes.formulaire, compacte ? 'p-1 md:gap-2 md:p-2' : 'flex-wrap gap-2 p-2']"
   >
     <label :for="idChamp" class="sr-only">{{ TEXTES.libelle }}</label>
-    <div class="flex min-h-(--hauteur-controle) min-w-0 items-center gap-3 px-3 lg:flex-1" :class="avecLieux ? 'basis-full lg:basis-auto' : 'flex-1'">
-      <UIcon name="i-ph-magnifying-glass" class="size-6 shrink-0" :class="classes.doux" aria-hidden="true" />
+    <div class="flex min-h-(--hauteur-controle) min-w-0 items-center gap-3 px-3 lg:flex-1" :class="avecLieux && !compacte ? 'basis-full lg:basis-auto' : 'flex-1'">
+      <UIcon name="i-ph-magnifying-glass" class="size-6 shrink-0" :class="[classes.doux, compacte ? 'max-md:hidden' : '']" aria-hidden="true" />
       <input
         :id="idChamp"
         type="search"
@@ -81,16 +83,16 @@ const filtres = computed(() => [
 
     <div
       v-if="avecLieux"
-      class="relative flex min-h-(--hauteur-controle) min-w-0 flex-1 items-center gap-2 px-3 lg:flex-none lg:border-l"
-      :class="classes.separation"
+      class="relative flex min-h-(--hauteur-controle) min-w-0 items-center gap-2 lg:flex-none lg:border-l"
+      :class="[classes.separation, compacte ? 'w-26 flex-none border-l px-2 md:w-auto md:px-3' : 'flex-1 px-3']"
     >
       <label :for="idLieu" class="sr-only">{{ TEXTES.lieu }}</label>
-      <UIcon name="i-ph-map-pin" class="size-5 shrink-0" :class="sombre ? 'text-accent-doux' : 'text-accent'" aria-hidden="true" />
+      <UIcon name="i-ph-map-pin" class="size-5 shrink-0" :class="[sombre ? 'text-accent-doux' : 'text-accent', compacte ? 'max-md:hidden' : '']" aria-hidden="true" />
       <select
         :id="idLieu"
         name="pays"
-        class="min-h-(--cible-tactile) w-full min-w-0 cursor-pointer appearance-none border-0 bg-transparent pr-7 text-(length:--fs-16) lg:w-auto lg:min-w-32"
-        :class="sombre ? 'text-(--sur-nuit)' : 'text-encre'"
+        class="min-h-(--cible-tactile) w-full min-w-0 cursor-pointer appearance-none truncate border-0 bg-transparent text-(length:--fs-16) lg:w-auto lg:min-w-32"
+        :class="[sombre ? 'text-(--sur-nuit)' : 'text-encre', compacte ? 'pr-5 md:min-w-32 md:pr-7' : 'pr-7']"
       >
         <option value="" :class="classes.option">
           {{ sansPays }}
@@ -99,12 +101,13 @@ const filtres = computed(() => [
           {{ lieu.libelle }}
         </option>
       </select>
-      <UIcon name="i-ph-caret-down" class="pointer-events-none absolute right-3 size-4" :class="classes.doux" aria-hidden="true" />
+      <UIcon name="i-ph-caret-down" class="pointer-events-none absolute size-4" :class="[classes.doux, compacte ? 'right-2 md:right-3' : 'right-3']" aria-hidden="true" />
     </div>
 
-    <BsButton type="submit" class="shrink-0">
-      {{ TEXTES.action }}
-      <UIcon name="i-ph-arrow-right" class="size-5" aria-hidden="true" />
+    <BsButton type="submit" class="shrink-0" :class="compacte ? 'max-md:min-h-12! max-md:w-12 max-md:px-0!' : ''">
+      <UIcon v-if="compacte" name="i-ph-magnifying-glass" class="size-5 md:hidden" aria-hidden="true" />
+      <span :class="compacte ? 'max-md:sr-only' : ''">{{ TEXTES.action }}</span>
+      <UIcon name="i-ph-arrow-right" class="size-5" :class="compacte ? 'max-md:hidden' : ''" aria-hidden="true" />
     </BsButton>
   </form>
 </template>

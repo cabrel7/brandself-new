@@ -3,12 +3,12 @@ import { describe, expect, it, vi } from 'vitest'
 import type { CarteServiceExplorerDTO, FacettesServicesExplorerDTO, FicheProfessionnelExplorerDTO, RealisationExplorerDTO } from '../../shared/dto/explorer'
 import { demandeProfessionnels, demandeRealisations, demandeServices } from '../../app/composables/useExplorer'
 import { dureeLisible, prixAffiche } from '../../app/utils/explorer-budget'
-import { choixDepuisFacettes, filtresRetirables, paramsLieu, titreFiltre } from '../../app/utils/explorer-filtres'
+import { choixDepuisFacettes, filtresRetirables, optionsAffichees, paramsLieu, titreFiltre } from '../../app/utils/explorer-filtres'
 import { composerProfessionnels, estTriProfessionnels, grouperProfessionnels, hrefProfessionnels, idGroupe, sommaireDomaines } from '../../app/utils/explorer-professionnels'
 import { composerMur, formatImage } from '../../app/utils/explorer-realisations'
 import { partager } from '../../app/utils/explorer-rassembler'
 import { FORMES_RAYON, composerCouverture, hrefPlancheServices, hrefServicesFiltres, listesServices } from '../../app/utils/explorer-services'
-import { lieuCherche, lieuDetecte, termeSansLieu } from '../../app/utils/explorer-liste'
+import { domainesProches, lieuCherche, lieuDetecte, titreRecherche } from '../../app/utils/explorer-liste'
 
 const IMAGE = { id: 'm', url: '/m', srcset: '', largeur: 10, hauteur: 10 }
 type Lieu = readonly [pays: string, slug: string | null, ville: string]
@@ -54,6 +54,13 @@ describe('filtres : les choix et leurs nombres viennent des facettes de l’API'
     expect(paramsLieu('sn-saint-louis')).toEqual({ pays: 'sn', ville: 'saint-louis' })
     expect(paramsLieu(undefined)).toEqual({})
     for (const faux of ['douala', 'c', 'cm-', 'cm--x', 'cmr-douala']) expect(paramsLieu(faux), faux).toBeNull()
+  })
+  it('une valeur d’adresse absente des choix reste visible et choisie, même quand l’API n’a donné aucun choix', () => {
+    const options = [{ valeur: 'sante', libelle: 'Santé', nombre: 2 }]
+    expect(optionsAffichees({ actuel: undefined, options })).toEqual(options)
+    expect(optionsAffichees({ actuel: 'sante', options })).toEqual(options)
+    expect(optionsAffichees({ actuel: 'mode-couture', options }).map((o) => [o.valeur, o.libelle])).toEqual([['mode-couture', 'mode couture'], ['sante', 'Santé']])
+    expect(optionsAffichees({ actuel: 'sante', options: [] }).map((o) => o.valeur)).toEqual(['sante'])
   })
   it('requête envoyée à l’API : jamais `lieu`, jamais de terme vide', () => {
     expect(demandeServices({ domaine: 'sante', lieu: 'cm-douala', tranche: 'moins-25000' })).toEqual({ chemin: '/api/explorer/services', query: { tri: 'prix-asc', tranche: 'moins-25000', domaine: 'sante', pays: 'cm', ville: 'douala' } })
@@ -185,15 +192,25 @@ describe('page Professionnels : par domaine', () => {
   })
 })
 
-describe('recherche : le lieu écrit dans la saisie', () => {
+describe('recherche : titre, lieu reconnu, domaines proches', () => {
+  const abidjan = { libelle: 'Abidjan', formule: 'à Abidjan' }
+  const faite = { terme: 'plombier', lieu: null, proches: false, sansResultat: false }
   it.each([
-    ['plombier Abidjan', 'Abidjan', 'plombier'], ['photographe à Douala', 'Douala', 'photographe'], ['avocat au Sénégal', 'Sénégal', 'avocat'], ['Douala', 'Douala', ''],
-    ['notaire en cote d\'ivoire', 'Côte d’Ivoire', 'notaire'], ['Abidjan plombier', 'Abidjan', 'plombier'], ['Coiffeuse, saint louis', 'Saint-Louis', 'Coiffeuse'],
-    ['plombier Yde', 'Yaoundé', 'plombier Yde'],
-  ])('« %s » sans %s donne « %s »', (saisie, lieu, attendu) => {
-    expect(termeSansLieu(saisie, lieu)).toBe(attendu)
+    [faite, 'Résultats pour «\u00a0plombier\u00a0»'],
+    [{ ...faite, lieu: abidjan }, 'Résultats pour «\u00a0plombier\u00a0» à Abidjan'],
+    [{ ...faite, terme: '', lieu: abidjan }, 'Professionnels à Abidjan'],
+    [{ ...faite, terme: 'robe de mariée', proches: true }, 'Résultats proches pour «\u00a0robe de mariée\u00a0»'],
+    [{ ...faite, terme: 'massage', sansResultat: true }, 'Aucun résultat pour «\u00a0massage\u00a0»'],
+  ])('%o donne « %s »', (recherche, attendu) => {
+    expect(titreRecherche(recherche)).toBe(attendu)
   })
-  it('une ville, un pays (même fermé), rien', () => {
+  it('jamais le domaine cherché (genre, pluriel et accents ignorés) ni celui qui filtre déjà', () => {
+    const categories = [{ slug: 'photographe', libelle: 'Photographe' }, { slug: 'videaste', libelle: 'Vidéaste' }, { slug: 'graphiste', libelle: 'Graphiste' }]
+    expect(domainesProches(categories, 'photographes', undefined).map((c) => c.slug)).toEqual(['videaste', 'graphiste'])
+    expect(domainesProches(categories, 'Videaste', 'graphiste').map((c) => c.slug)).toEqual(['photographe'])
+    expect(domainesProches(categories.slice(0, 1), 'photographe', undefined)).toEqual([])
+  })
+  it('une ville, un pays, rien', () => {
     expect(lieuDetecte({ ville: { slug: 'abidjan', libelle: 'Abidjan', pays: 'CI' } })).toEqual({ libelle: 'Abidjan', formule: 'à Abidjan' })
     expect(lieuDetecte({ pays: { code: 'BE', libelle: 'Belgique' } })).toEqual({ libelle: 'Belgique', formule: 'en Belgique' })
     expect(lieuDetecte({})).toBeNull()
