@@ -11,7 +11,7 @@ import {
   pagesExplorer,
 } from '../../../shared/explorer'
 import { racineTerme } from '../../../shared/explorer-termes'
-import { LISTE_PAR_VITRINE_MAX, LISTE_REALISATIONS_MAX } from '../../../shared/dto/explorer'
+import { ACCUEIL_VISAGES_MAX, LISTE_PAR_VITRINE_MAX, LISTE_REALISATIONS_MAX } from '../../../shared/dto/explorer'
 import type { AccueilExplorerDTO, CarteVitrineDTO, ElementFilDTO, EnfantExplorerDTO, PageListeDTO, RealisationExplorerDTO } from '../../../shared/dto/explorer'
 import { explorerCategories, explorerVilles, medias, pays, vitrines } from '../../../shared/db/schema'
 import { NotFoundError } from '../../exceptions/http'
@@ -104,28 +104,38 @@ function enfants<T extends { id: string, slug: string, libelle: string }>(lignes
 
 // ─── Accueil ───────────────────────────────────────────────────────────────────────────────────────────────────
 
+type RangeesAccueil = Pick<AccueilExplorerDTO, 'nouveautes' | 'aLaUne' | 'voisines' | 'realisations' | 'services'>
+
+/**
+ * Rangées de personnes, lues DANS L'ORDRE DE LA PAGE (voir `AccueilExplorerDTO`) : chacune évite les vitrines déjà montrées au-dessus, tant qu'il y en a d'autres.
+ * Quatre lectures à la suite, donc ; l'accueil est gardé quelques secondes par nginx et par l'application.
+ */
+async function lireRangees(now: Date): Promise<RangeesAccueil> {
+  const montrees = new Set<string>()
+  const { cartes: nouveautes } = await listerCartes(undefined, 1, now, { dabord: [sql`${vitrines.explorerOuvertLe} DESC`, sql`${vitrines.id}`], parPage: EXPLORER_NOUVEAUTES })
+  for (const { username } of nouveautes.slice(0, ACCUEIL_VISAGES_MAX)) montrees.add(username)
+  const { aLaUne, voisines } = await lireALaUne(now, jourRotation(now), montrees)
+  for (const fiche of [aLaUne, ...voisines]) if (fiche !== null) montrees.add(fiche.username)
+  const realisations = await listerRealisationsAccueil(now, montrees)
+  for (const { vitrine } of realisations) montrees.add(vitrine.username)
+  return { nouveautes, aLaUne, voisines, realisations, services: await listerServicesRecents(now, EXPLORER_SERVICES_ACCUEIL, montrees) }
+}
+
 /** Accueil : tous les domaines actifs et tous les lieux ouverts (0 vitrine compris), nouveautés, réalisations, besoins, « À la une », services récents et sélections. */
 export async function lireAccueil(now: Date): Promise<AccueilExplorerDTO> {
   const compteursPrets = lireCompteurs(now)
-  const [compteurs, domaines, lieux, nouveautes, realisations, uneEtVoisines, servicesRecents, editorial] = await Promise.all([
+  const [compteurs, domaines, lieux, rangees, editorial] = await Promise.all([
     compteursPrets,
     listerDomaines(),
     compteursPrets.then((c) => listerLieux((code) => compteurDe(c.pays, code).nombre, (id) => compteurDe(c.villes, id).nombre)),
-    listerCartes(undefined, 1, now, { dabord: [sql`${vitrines.explorerOuvertLe} DESC`, sql`${vitrines.id}`], parPage: EXPLORER_NOUVEAUTES }),
-    listerRealisationsAccueil(now),
-    lireALaUne(now, jourRotation(now)),
-    listerServicesRecents(now, EXPLORER_SERVICES_ACCUEIL),
+    lireRangees(now),
     compteursPrets.then(lireEditorial),
   ])
   return {
     domaines: enfants(domaines, (d) => compteurDe(compteurs.categories, d.id).nombre),
     lieux,
-    nouveautes: nouveautes.cartes,
-    realisations,
+    ...rangees,
     besoins: editorial.besoins,
-    aLaUne: uneEtVoisines.aLaUne,
-    voisines: uneEtVoisines.voisines,
-    services: servicesRecents,
     selections: editorial.selections,
   }
 }

@@ -67,6 +67,8 @@ export const FICHE_SERVICES_MAX = 2
  * différentes sont entrelacés (jamais deux services d'une même personne qui se suivent tant qu'une autre vitrine peut passer entre).
  */
 export const ACCUEIL_PAR_VITRINE_MAX = 2
+/** Accueil : visages montrés sous le champ de recherche = les premières `nouveautes`. L'interface DOIT lire cette valeur : les rangées suivantes en dépendent. */
+export const ACCUEIL_VISAGES_MAX = 5
 /** Une rangée de l'accueil n'est affichée qu'à partir de ce nombre d'éléments (sinon elle paraît vide). */
 export const ACCUEIL_RANGEE_MIN = 3
 
@@ -194,6 +196,12 @@ export interface CarteServiceExplorerDTO {
 export interface RayonServicesExplorerDTO extends ElementFilDTO {
   /** Nombre de services actifs du domaine (pas seulement ceux de `services`). */
   nombre: number
+  /**
+   * Photo qui illustre le domaine (page Domaines) : une RÉALISATION d'une de ses vitrines, donc un travail montré par quelqu'un du domaine, jamais l'image d'un service
+   * (souvent un simple décor). D'abord chez qui affiche exactement un métier du domaine (« Graphiste » avant « Graphiste indépendant »), puis la mise en avant, puis la
+   * première de la vitrine la plus ancienne : stable d'un jour à l'autre. ABSENTE si le domaine n'a aucune réalisation avec image. Le sujet de la photo reste le choix du professionnel : il n'est pas vérifié.
+   */
+  photo?: MediaDTO
   services: CarteServiceExplorerDTO[]
 }
 
@@ -202,6 +210,10 @@ export const RAYON_PAR_VITRINE_MAX = 2
 /** Services gratuits montrés à part sur la page Services. */
 export const SERVICES_GRATUITS_MAX = 4
 
+/**
+ * Accueil, dans l'ordre d'affichage : visages (les ACCUEIL_VISAGES_MAX premières `nouveautes`), `aLaUne`, `voisines`, `realisations`, `services`. Une vitrine déjà
+ * montrée plus haut ne revient dans une rangée que s'il n'y a pas assez d'autres vitrines pour la remplir. Changer cet ordre à l'écran demande de le changer ici.
+ */
 export interface AccueilExplorerDTO {
   /** Listes COMPLÈTES : tous les domaines actifs, tous les pays ouverts et leurs villes actives, même à 0 vitrine (`nombre` peut valoir 0). */
   domaines: EnfantExplorerDTO[]

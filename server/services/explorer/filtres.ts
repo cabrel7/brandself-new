@@ -1,6 +1,6 @@
 // Explorer : filtres communs aux listes (domaine, pays, ville). Un slug inconnu ne correspond à personne (liste vide), jamais une erreur.
 // Valeurs toujours en paramètres liés.
-import { and, sql } from 'drizzle-orm'
+import { and, inArray, sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 import { vitrines } from '../../../shared/db/schema'
 
@@ -31,4 +31,9 @@ export function sqlFiltreLieu({ pays, ville }: LieuFiltre): SQL | undefined {
       ? undefined
       : sql`${vitrines.explorerVilleId} IN (SELECT v.id FROM explorer_villes v WHERE v.slug = ${ville} AND v.actif AND v.pays_code = upper(btrim(${vitrines.pays})))`,
   )
+}
+
+/** Clé de tri : 1 pour une vitrine déjà montrée plus haut sur la page, 0 sinon (les autres passent d'abord). */
+export function sqlDejaMontree(usernames: ReadonlySet<string>): SQL {
+  return usernames.size === 0 ? sql`0::int` : sql`(${inArray(vitrines.username, [...usernames])})::int`
 }

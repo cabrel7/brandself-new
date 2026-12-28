@@ -32,12 +32,13 @@ import { toCarteRealisationResource, toCarteServiceResource, toDomaineResource }
 import { toMediaResource } from '../../resources/media'
 import { db } from '../../utils/db'
 import { colonnesFiche, colonnesVitrineLiee } from './colonnes'
-import { ENTRELACEMENT_SURCHARGE, entrelacerParVitrine } from './entrelacement'
+import { ENTRELACEMENT_SURCHARGE, composerRangee } from './entrelacement'
 import { lireFacettes } from './facettes'
 import { chargerFiches } from './fiches'
-import { sqlArbreDomaines, sqlFiltreDomaine, sqlFiltreLieu } from './filtres'
+import { sqlArbreDomaines, sqlDejaMontree, sqlFiltreDomaine, sqlFiltreLieu } from './filtres'
 import { echapperLike, motsUtiles, sqlRacineTerme } from './pertinence'
 import { sqlPrixEnFrancs } from './prix'
+import { lirePhotosDomaines } from './realisations'
 import { sqlRotation } from './rotation'
 import { sqlVitrineExplorable } from './visibilite'
 
@@ -48,17 +49,17 @@ function cleTri(colonne: SQL | AnyPgColumn): SQL {
 
 // ─── Réalisations de l'accueil ──────────────────────────────────────────────────────────────────────────────────
 
-/** Dernières réalisations ACTIVES avec image, des vitrines visibles : au plus ACCUEIL_PAR_VITRINE_MAX par vitrine, entrelacées entre vitrines. */
-export async function listerRealisationsAccueil(now: Date): Promise<CarteRealisationExplorerDTO[]> {
+/** Dernières réalisations ACTIVES avec image, des vitrines visibles : au plus ACCUEIL_PAR_VITRINE_MAX par vitrine, entrelacées, les vitrines `dejaMontrees` en dernier recours. */
+export async function listerRealisationsAccueil(now: Date, dejaMontrees: ReadonlySet<string>): Promise<CarteRealisationExplorerDTO[]> {
   const lignes = await db
     .select({ slug: realisations.slug, titre: realisations.titre, image: getTableColumns(medias), vitrine: colonnesVitrineLiee })
     .from(realisations)
     .innerJoin(vitrines, eq(vitrines.id, realisations.vitrineId))
     .innerJoin(medias, eq(medias.id, realisations.imageMediaId))
     .where(and(eq(realisations.actif, true), sqlVitrineExplorable(now)))
-    .orderBy(desc(realisations.createdAt), desc(realisations.id))
+    .orderBy(sqlDejaMontree(dejaMontrees), desc(realisations.createdAt), desc(realisations.id))
     .limit(EXPLORER_REALISATIONS_ACCUEIL * ENTRELACEMENT_SURCHARGE)
-  return entrelacerParVitrine(lignes.map(toCarteRealisationResource), ACCUEIL_PAR_VITRINE_MAX, EXPLORER_REALISATIONS_ACCUEIL)
+  return composerRangee(lignes.map(toCarteRealisationResource), dejaMontrees, ACCUEIL_PAR_VITRINE_MAX, EXPLORER_REALISATIONS_ACCUEIL)
 }
 
 // ─── Professionnels ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -213,7 +214,7 @@ async function lireCartesServices(where: SQL | undefined, ordre: SQL[], limite: 
 
 /**
  * Rayons de la page Services : pour chaque domaine, au plus RAYON_SERVICES_MAX services (RAYON_PAR_VITRINE_MAX par vitrine). Les services illustrés
- * d'abord (gratuits à la fin), puis une rotation du jour : aucun classement payant ni critère de plan. Deux lectures au total, quel que soit le nombre de domaines.
+ * d'abord (gratuits à la fin), puis une rotation du jour : aucun classement payant ni critère de plan. Trois lectures au total, quel que soit le nombre de domaines.
  */
 async function listerRayons(now: Date): Promise<RayonServicesExplorerDTO[]> {
   // Les services gratuits ont leur propre rubrique : ils passent en dernier ici, sans disparaître d'un domaine qui n'a qu'eux.
@@ -246,13 +247,17 @@ async function listerRayons(now: Date): Promise<RayonServicesExplorerDTO[]> {
     .as('par_domaine')
   const choix = await db.select().from(parDomaine).where(sql`${parDomaine.rang} <= ${RAYON_SERVICES_MAX}`).orderBy(asc(parDomaine.ordre), asc(parDomaine.libelle), asc(parDomaine.rang))
   if (choix.length === 0) return []
-  const lignes = await lireLignesServices(inArray(services.id, choix.map((c) => c.id)), [asc(services.id)], choix.length, 0)
+  const [lignes, photos] = await Promise.all([
+    lireLignesServices(inArray(services.id, choix.map((c) => c.id)), [asc(services.id)], choix.length, 0),
+    lirePhotosDomaines(now),
+  ])
   const parId = new Map(lignes.map(({ id, carte }) => [id, carte]))
   const rayons = new Map<string, RayonServicesExplorerDTO>()
   for (const { id, domaine, libelle, nombre } of choix) {
     const carte = parId.get(id)
     if (carte === undefined) continue
-    const rayon = rayons.get(domaine) ?? { slug: domaine, libelle, nombre, services: [] }
+    const photo = photos.get(domaine)
+    const rayon = rayons.get(domaine) ?? { slug: domaine, libelle, nombre, ...(photo === undefined ? {} : { photo }), services: [] }
     rayon.services.push(carte)
     rayons.set(domaine, rayon)
   }
@@ -295,10 +300,14 @@ export async function listerServices(requete: ServicesExplorerQuery, now: Date):
   }
 }
 
-/** Au plus `limite` services récents (carrousel de l'accueil) : même lecture et même ordre que « récents », ACCUEIL_PAR_VITRINE_MAX par vitrine, entrelacés. */
-export async function listerServicesRecents(now: Date, limite: number): Promise<CarteServiceExplorerDTO[]> {
-  const cartes = await lireCartesServices(and(eq(services.actif, true), sqlVitrineExplorable(now)), ordreServices('recents'), limite * ENTRELACEMENT_SURCHARGE, 0)
-  return entrelacerParVitrine(cartes, ACCUEIL_PAR_VITRINE_MAX, limite)
+/**
+ * Au plus `limite` services récents (carrousel de l'accueil) : même lecture et même ordre que « récents », ACCUEIL_PAR_VITRINE_MAX par vitrine, entrelacés, les
+ * vitrines `dejaMontrees` en dernier recours.
+ */
+export async function listerServicesRecents(now: Date, limite: number, dejaMontrees: ReadonlySet<string>): Promise<CarteServiceExplorerDTO[]> {
+  const ordre = [sqlDejaMontree(dejaMontrees), ...ordreServices('recents')]
+  const cartes = await lireCartesServices(and(eq(services.actif, true), sqlVitrineExplorable(now)), ordre, limite * ENTRELACEMENT_SURCHARGE, 0)
+  return composerRangee(cartes, dejaMontrees, ACCUEIL_PAR_VITRINE_MAX, limite)
 }
 
 /** Nombre de services actifs des vitrines visibles et date de leur dernière modification (sitemap). */
