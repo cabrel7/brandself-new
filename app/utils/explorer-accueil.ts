@@ -209,11 +209,11 @@ export interface DomaineIllustre extends ElementFilDTO, IllustrationDomaine {
 
 export const DOMAINE_METIERS_MAX = 3
 
-/** Photo d'un service réel et métiers présents, par slug de domaine. « Développeuse web » après « Développeur web » n'apprend rien : au genre près, un métier n'est dit qu'une fois. */
+/** Photo choisie par l'API (un travail d'une vitrine du domaine), à défaut celle d'un service, et métiers présents, par slug de domaine. « Développeuse web » après « Développeur web » n'apprend rien : au genre près, un métier n'est dit qu'une fois. */
 export function illustrationsDomaines(rayons: readonly RayonServicesExplorerDTO[]): Record<string, IllustrationDomaine> {
-  return Object.fromEntries(rayons.map(({ slug, services }) => {
+  return Object.fromEntries(rayons.map(({ slug, photo, services }) => {
     const metiers = services.reduce<string[]>((dits, { vitrine: { metier } }) => (dits.some((dit) => metierCorrespond(dit, metier) || metierCorrespond(metier, dit)) ? dits : [...dits, metier]), [])
-    return [slug, { photo: services.find(({ image }) => image !== null)?.image ?? null, metiers: metiers.slice(0, DOMAINE_METIERS_MAX) }]
+    return [slug, { photo: photo ?? services.find(({ image }) => image !== null)?.image ?? null, metiers: metiers.slice(0, DOMAINE_METIERS_MAX) }]
   }))
 }
 

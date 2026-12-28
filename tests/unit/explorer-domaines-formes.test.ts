@@ -86,6 +86,9 @@ describe('page « Domaines »', () => {
 
   it('la page ne garde des services qu’une photo et des métiers', () => {
     expect(illustrationsDomaines(rayons)).toEqual({ sante: { photo: image, metiers: ['Infirmier', 'Pédiatre'] } })
+    // La photo choisie par l'API (un travail) l'emporte sur l'image d'un service.
+    const travail = { ...image, id: 'travail' }
+    expect(illustrationsDomaines(rayons.map((rayon) => ({ ...rayon, photo: travail }))).sante?.photo).toEqual(travail)
   })
 
   describe('composerDomaines', () => {
