@@ -4,8 +4,9 @@
 // Lot 7 (audit SEO) : plus de plafond silencieux. Les vitrines sont lues par lots de SITEMAP_LOT_VITRINES jusqu'à
 // épuisement ; @nuxtjs/sitemap découpe ensuite la liste d'URLs en cartes `vitrines-0.xml`, `vitrines-1.xml`…
 // (`chunks: SITEMAP_URLS_PAR_CARTE`). Seul garde-fou : SITEMAP_VITRINES_MAX, journalisé s'il est atteint.
-import { and, asc, desc, eq, inArray } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, notLike } from 'drizzle-orm'
 import { abonnements, realisations, services, users, vitrines } from '../../shared/db/schema'
+import { PREFIXE_USERNAME_DEMO } from '../../shared/demo'
 import { db } from '../utils/db'
 import { lireGraceJours, resoudrePlanEffectif } from './plans'
 import { sqlVitrinePublique } from './visibilite'
@@ -38,7 +39,8 @@ async function listerVitrinesPubliees(now: Date, limite: number, decalage: numbe
       modifieLe: vitrines.updatedAt,
     })
     .from(vitrines)
-    .where(sqlVitrinePublique())
+    // Les vitrines de démonstration (préfixe `demo-`) sont en noindex : jamais annoncées au sitemap.
+    .where(and(sqlVitrinePublique(), notLike(vitrines.username, `${PREFIXE_USERNAME_DEMO}%`)))
     // `id` départage les dates égales : sans cela, la pagination par décalage pourrait répéter ou sauter une vitrine.
     .orderBy(desc(vitrines.updatedAt), asc(vitrines.id))
     .limit(limite)

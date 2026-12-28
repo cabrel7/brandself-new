@@ -15,3 +15,8 @@ export function estCheminExplorer(cheminBrut: string): boolean {
   const chemin = normaliserChemin(cheminBrut)
   return estSousChemin(chemin, PREFIXE_PAGES) || estSousChemin(chemin, PREFIXE_API)
 }
+
+/** Chemin d'une PAGE d'Explorer, jamais de son API JSON (le SEO ne concerne que les pages). Même normalisation que `estCheminExplorer`. */
+export function estPageExplorer(cheminBrut: string): boolean {
+  return estSousChemin(normaliserChemin(cheminBrut), PREFIXE_PAGES)
+}

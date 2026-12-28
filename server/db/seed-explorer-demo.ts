@@ -9,6 +9,7 @@
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { and, eq, inArray, like, sql } from 'drizzle-orm'
+import { PREFIXE_USERNAME_DEMO } from '../../shared/demo'
 import { DEVISE_DECIMALES } from '../../shared/devises'
 import { env } from '../../shared/env'
 import { db } from '../utils/db'
@@ -23,8 +24,8 @@ export const OPTION_PRODUCTION = '--je-sais-ce-que-je-fais-en-production'
 export const OPTION_VIDER = '--vider'
 /** Préfixe des identifiants de compte, de vitrine, de service et de réalisation créés ici. */
 export const PREFIXE_ID_DEMO = 'seed-demo-'
-/** Préfixe des noms de vitrine. */
-export const PREFIXE_USERNAME_DEMO = 'demo-'
+/** Préfixe des noms de vitrine : défini dans shared/demo.ts, car le SEO s'en sert pour ne jamais indexer ces vitrines. */
+export { PREFIXE_USERNAME_DEMO }
 /** Domaine réservé (RFC 2606) : aucune adresse de démonstration n'est joignable. */
 export const DOMAINE_EMAIL_DEMO = 'demo.jesuis.invalid'
 /**

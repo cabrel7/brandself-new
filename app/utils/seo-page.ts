@@ -104,7 +104,7 @@ export function construireMetasPage(p: ParamsMetasPage): MetasPage {
     description: descriptionDeLaPage(p),
     canonique: urlCanonique(p.siteUrl, p.chemin),
     ogType: p.page === 'accueil' ? 'profile' : 'website',
-    robots: directiveRobotsPage(p.page),
+    robots: directiveRobotsPage(p.page, p.vitrine.username),
     image: choisirImagePartage(p.image ?? p.vitrine.seo.image, p.siteUrl, MARQUE.nom),
   }
 }
