@@ -77,6 +77,27 @@ test.describe('défilement infini', () => {
     expect(pagesDemandees.filter((p) => p !== '1')).toEqual(['2'])
   })
 
+  test('une liste que l’API arrête avant la fin le dit ; une liste complète ne dit rien', async ({ page }) => {
+    const message = page.getByText('Précisez votre recherche pour voir la suite.')
+    await page.route('**/api/explorer/professionnels?**page=2**', async (route) => {
+      const reponse = await route.fetch()
+      await route.fulfill({ response: reponse, json: { ...(await reponse.json()), total: 1000 } })
+    })
+    await page.goto('/explorer/professionnels?tri=nom')
+    await attendreHydration(page)
+    const explorer = new ExplorerPage(page, T)
+    await defilerJusqua(page, async () => (await explorer.vitrinesVisibles()).length, NOMBRE)
+    await expect(page.getByText(`${NOMBRE} sur 1000 professionnels`)).toBeVisible()
+    await expect(message).toBeVisible()
+
+    await page.unroute('**/api/explorer/professionnels?**page=2**')
+    await page.goto('/explorer/professionnels?tri=nom')
+    await attendreHydration(page)
+    await defilerJusqua(page, async () => (await explorer.vitrinesVisibles()).length, NOMBRE)
+    await expect(page.getByText(`${NOMBRE} sur ${NOMBRE} professionnels`)).toBeVisible()
+    await expect(message).toHaveCount(0)
+  })
+
   test('/explorer/services?vue=tout : 24 services au rendu serveur, puis les 6 suivants sans doublon, « 30 sur 30 »', async ({ page }) => {
     const explorer = new ExplorerPage(page, T)
     await explorer.goto('/explorer/services?vue=tout')

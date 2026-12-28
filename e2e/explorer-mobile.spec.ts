@@ -5,10 +5,12 @@ import { attendreHydration } from './helpers/hydratation'
 import { BASE_URL } from './helpers/session'
 
 // Explorer v1 : /explorer à 390 px (mobile d'abord) : pas de défilement horizontal, barre d'onglets du bas, hero lisible, fils du hero en image
-// fixe (aucune boucle d'animation) ; animés sur grand écran, sauf avec `prefers-reduced-motion: reduce`. Aucune donnée semée : ces critères ne
+// fixe (aucune boucle d'animation), comme sur tablette ; animés sur grand écran, sauf avec `prefers-reduced-motion: reduce`. Aucune donnée semée : ces critères ne
 // dépendent pas du contenu.
 
 const MOBILE = { width: 390, height: 844 }
+const TABLETTE = { width: 768, height: 1024 }
+const TABLETTE_COUCHEE = { width: 1180, height: 820 }
 const BUREAU = { width: 1280, height: 800 }
 const DELAI_OBSERVATION_MS = 600
 
@@ -26,7 +28,7 @@ const COMPTEUR_RAF = `
 interface CompteurRaf { total: number, boucle: number }
 
 async function ouvrir(browser: Browser, reducedMotion: 'reduce' | 'no-preference', ecran = MOBILE) {
-  const tactile = ecran === MOBILE
+  const tactile = ecran !== BUREAU
   const contexte = await browser.newContext({ baseURL: BASE_URL, viewport: ecran, reducedMotion, hasTouch: tactile, isMobile: tactile })
   await contexte.addInitScript(COMPTEUR_RAF)
   const page = await contexte.newPage()
@@ -78,9 +80,46 @@ test.describe('/explorer à 390 px', () => {
     // Le champ de recherche se touche sans rien lancer.
     await page.getByRole('searchbox', { name: 'Décrivez ce dont vous avez besoin' }).fill('photo')
     await page.evaluate((delai) => new Promise<void>((fin) => { setTimeout(fin, delai) }), DELAI_OBSERVATION_MS)
-    expect((await lireRaf(page)).boucle, 'aucune boucle des fils sous 700 px').toBe(0)
+    expect((await lireRaf(page)).boucle, 'aucune boucle des fils sur téléphone').toBe(0)
     await contexte.close()
   })
+
+  test('une recherche faite : la saisie, le lieu et le bouton tiennent sur une ligne, sans débordement', async ({ browser }) => {
+    const { contexte, page } = await ouvrir(browser, 'no-preference')
+    await page.goto('/explorer/recherche?q=photographe')
+    const champ = page.getByRole('main').getByRole('search')
+    const boite = await champ.boundingBox()
+    expect(boite?.height ?? 99).toBeLessThanOrEqual(68)
+    for (const controle of [champ.getByRole('searchbox'), champ.getByLabel('Lieu'), champ.getByRole('button', { name: 'Explorer' })]) {
+      const taille = await controle.boundingBox()
+      expect(taille?.height ?? 0).toBeGreaterThanOrEqual(44)
+      expect(taille?.width ?? 0).toBeGreaterThanOrEqual(44)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+    await contexte.close()
+  })
+
+  test('le fil d’Ariane se réduit au retour vers le parent, sur une ligne', async ({ browser }) => {
+    const { contexte, page } = await ouvrir(browser, 'no-preference')
+    await page.goto('/explorer/categories/photographe')
+    const visibles = page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByRole('listitem').filter({ visible: true })
+    await expect(visibles).toHaveCount(1)
+    await expect(visibles.getByRole('link')).toHaveAttribute('href', /^\/explorer\/categories\/[a-z0-9-]+$/)
+    expect((await visibles.boundingBox())?.height ?? 99).toBeLessThanOrEqual(48)
+    await contexte.close()
+  })
+})
+
+test.describe('/explorer sur tablette', () => {
+  for (const [nom, ecran] of [['debout, 768 px', TABLETTE], ['couchée, 1180 px', TABLETTE_COUCHEE]] as const) {
+    test(`${nom} : les fils sont dessinés une fois, sans boucle d’animation`, async ({ browser }) => {
+      const { contexte, page } = await ouvrir(browser, 'no-preference', ecran)
+      await expect(page.locator('main canvas')).toHaveClass(/opacity-100!/)
+      await page.evaluate((delai) => new Promise<void>((fin) => { setTimeout(fin, delai) }), DELAI_OBSERVATION_MS)
+      expect((await lireRaf(page)).boucle).toBe(0)
+      await contexte.close()
+    })
+  }
 })
 
 test.describe('/explorer à 1280 px', () => {

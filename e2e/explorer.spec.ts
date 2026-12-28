@@ -212,6 +212,15 @@ test.describe('vitrines explorables et non explorables', () => {
     for (const nom of cachees) await expect(page.locator(`a[href^="/${nom}"]`)).toHaveCount(0)
   })
 
+  test('l’accueil ne montre pas deux fois la même personne au même endroit : visages et services sont distincts', async ({ page }) => {
+    await page.goto('/explorer')
+    for (const zone of [page.getByRole('list', { name: 'Des professionnels à découvrir' }), page.getByRole('region', { name: 'Services, défilement horizontal' })]) {
+      const hrefs = await zone.getByRole('link').evaluateAll((liens) => liens.map((lien) => lien.getAttribute('href') ?? ''))
+      expect(hrefs.length).toBeGreaterThan(0)
+      expect(new Set(hrefs).size).toBe(hrefs.length)
+    }
+  })
+
   test('la recherche trouve les 6 vitrines explorables et aucune des 3 autres', async ({ page }) => {
     const explorer = new ExplorerPage(page, T)
     await explorer.goto(`/explorer/recherche?q=${T}`)
@@ -293,6 +302,19 @@ test.describe('/explorer/professionnels : trois vues groupées', () => {
     // Les trois écritures « Photographe », « photographe » et « Photographé » sont dans le MÊME groupe, dans l'ordre du nom de famille.
     const hrefs = await sections.nth(2).getByRole('link').evaluateAll((liens) => liens.map((lien) => lien.getAttribute('href')))
     expect(hrefs).toEqual(['p1', 'p2', 'p3'].map((cle) => `/${unique(cle)}`))
+  })
+
+  test('sommaire : le domaine lu est signalé, puis plus aucun une fois remonté d’un bond en haut', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/explorer/professionnels')
+    await attendreHydration(page)
+    const enCours = page.getByRole('navigation', { name: 'Aller à un domaine' }).locator('[aria-current="true"]')
+    await expect(enCours).toHaveCount(0)
+    await page.locator('#groupe-photo-video-evenementiel').evaluate((titre) => window.scrollTo(0, titre.getBoundingClientRect().top + window.scrollY - 200))
+    await expect(enCours).toHaveText(/Photo, vidéo et événementiel/)
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect(enCours).toHaveCount(0)
   })
 
   test('par ville : un groupe titré par ville (Bafoussam, Douala, Yaoundé), avec le bon nombre de vitrines', async ({ page }) => {
@@ -406,6 +428,40 @@ test.describe('/explorer/services : filtres par domaine et par lieu', () => {
     await expect(page).toHaveURL('/explorer/services?lieu=cm-yaounde')
   })
 
+  test('une valeur d’adresse inconnue reste visible, sans page ajoutée à l’historique : Retour ramène à la page d’avant', async ({ page }) => {
+    await page.goto('/explorer/services')
+    await attendreHydration(page)
+    await page.goto('/explorer/services?domaine=nexiste-pas')
+    await attendreHydration(page)
+    const avant = await page.evaluate(() => window.history.length)
+    await expect(page.getByLabel('Domaine', { exact: true })).toHaveValue('nexiste-pas')
+    await page.waitForLoadState('networkidle')
+    await expect(page).toHaveURL('/explorer/services?domaine=nexiste-pas')
+    expect(await page.evaluate(() => window.history.length)).toBe(avant)
+    await page.goBack()
+    await expect(page).toHaveURL('/explorer/services')
+  })
+
+  test('au clavier, parcourir une liste fermée ne lance qu’une demande, à la fin', async ({ page }) => {
+    await page.goto('/explorer/realisations')
+    await attendreHydration(page)
+    await page.goto('/explorer/professionnels')
+    await attendreHydration(page)
+    const demandes: string[] = []
+    page.on('request', (requete) => {
+      if (new URL(requete.url()).pathname === '/api/explorer/professionnels') demandes.push(requete.url())
+    })
+    const domaine = page.getByLabel('Domaine', { exact: true })
+    await domaine.focus()
+    for (let i = 0; i < 3; i += 1) await domaine.press('ArrowDown')
+    // Le troisième domaine qui a quelqu'un ; les autres sont désactivés.
+    await expect(page).toHaveURL('/explorer/professionnels?domaine=photo-video-evenementiel')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Photo, vidéo et événementiel')
+    expect(demandes).toHaveLength(1)
+    // La liste garde le focus d'une page à l'autre.
+    await expect(domaine).toBeFocused()
+  })
+
   test('« Votre budget » : chaque tranche mène à la planche de ses services', async ({ page }) => {
     const explorer = new ExplorerPage(page, T)
     await explorer.goto('/explorer/services')
@@ -431,7 +487,7 @@ test.describe('/explorer/services : filtres par domaine et par lieu', () => {
     await attendreHydration(page)
     await page.route('**/api/explorer/services**', (route) => route.fulfill({ status: 429, contentType: 'application/json', body: '{"statusCode":429}' }))
     await page.getByRole('banner').getByRole('link', { name: 'Services' }).click()
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ce que vous pouvez obtenir')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Des services, avec leur prix')
     await expect(page.getByRole('alert')).toContainText('Les services ne s’affichent pas.')
     await page.unroute('**/api/explorer/services**')
     await page.getByRole('button', { name: 'Réessayer' }).click()
@@ -457,22 +513,84 @@ test.describe('jamais une impasse', () => {
     expect(await explorer.vitrinesVisibles()).toEqual([unique('q1')])
   })
 
-  test('une ville écrite dans la saisie devient un filtre retirable, et la carte montre le service avec son prix', async ({ page }) => {
+  test('une ville écrite dans la saisie devient un filtre retirable ; un nom trouvé montre l’accroche', async ({ page }) => {
     const explorer = new ExplorerPage(page, T)
     await explorer.goto(`/explorer/recherche?q=${encodeURIComponent(`Mbarga${T} à Douala`)}`)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Résultats pour « Mbarga${T} » à Douala`)
     expect(await explorer.vitrinesVisibles()).toEqual([unique('p2')])
     const carte = page.getByRole('main').getByRole('listitem').filter({ has: page.locator(`a[href="/${unique('p2')}"]`) })
-    expect(espacesNormaux(await carte.innerText())).toContain('25 000 XAF')
-    await expect(carte).toContainText(titreService('p2'))
+    // Trouvé par son nom : aucun service ne répond à la demande, la carte montre donc l'accroche, jamais un prix sans rapport.
+    await expect(carte).toContainText(`Accroche de Marc Mbarga${T}`)
+    await expect(carte).not.toContainText('XAF')
+    // Le nom est un titre : on passe d'une personne à l'autre au clavier avec un lecteur d'écran.
+    await expect(carte.getByRole('heading', { level: 2 })).toContainText(`Mbarga${T}`)
     await expect(page.getByRole('link', { name: 'Retirer le filtre : Douala' })).toHaveAttribute('href', `/explorer/recherche?q=Mbarga${T}&lieu=partout`)
   })
 
   test('recherche sans résultat nulle part : « Voir les professionnels » d’abord, et de vraies vitrines', async ({ page }) => {
     const explorer = new ExplorerPage(page, T)
     await explorer.goto('/explorer/recherche?q=zzqxwv')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Aucun résultat pour « zzqxwv »')
     await expect(page.getByRole('main').getByRole('link', { name: 'Voir les professionnels' })).toHaveAttribute('href', '/explorer/professionnels')
     expect((await explorer.vitrinesVisibles()).length).toBeGreaterThan(0)
+  })
+
+  test('trouvé par son service : la carte montre ce service et son prix', async ({ page }) => {
+    const explorer = new ExplorerPage(page, T)
+    await explorer.goto(`/explorer/recherche?q=${encodeURIComponent(`${titreService('p2')} à Douala`)}`)
+    expect(await explorer.vitrinesVisibles()).toEqual([unique('p2')])
+    const carte = page.getByRole('main').getByRole('listitem').filter({ has: page.locator(`a[href="/${unique('p2')}"]`) })
+    await expect(carte).toContainText(titreService('p2'))
+    expect(espacesNormaux(await carte.innerText())).toContain('25 000 XAF')
+  })
+
+  test('à 390 px, le nom, le service et le prix du premier résultat se lisent sans défiler', async ({ page }) => {
+    const ecran = { width: 390, height: 844 }
+    await page.setViewportSize(ecran)
+    await page.goto(`/explorer/recherche?q=${encodeURIComponent('photographe à Douala')}`)
+    const premier = page.getByRole('main').getByRole('listitem').filter({ has: page.getByRole('heading', { level: 2 }) }).first()
+    const prix = await premier.getByText(/XAF/).boundingBox()
+    const barre = await page.getByRole('navigation', { name: 'Navigation d’Explorer, mobile' }).boundingBox()
+    expect((prix?.y ?? ecran.height) + (prix?.height ?? 0)).toBeLessThan(barre?.y ?? 0)
+  })
+
+  test('un mot inconnu mais ressemblant : « Vouliez-vous dire » mène à une recherche qui a des résultats', async ({ page }) => {
+    const explorer = new ExplorerPage(page, T)
+    await explorer.goto('/explorer/recherche?q=photogravure')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Aucun résultat pour « photogravure »')
+    const main = page.getByRole('main')
+    await expect(main.getByText('Vouliez-vous dire')).toBeVisible()
+    await main.getByRole('link', { name: '« photographe »' }).click()
+    await expect(page).toHaveURL('/explorer/recherche?q=photographe')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Résultats pour « photographe »')
+    expect((await explorer.vitrinesVisibles()).sort()).toEqual(['p1', 'p2', 'p3'].map(unique).sort())
+    // Le métier cherché n'est pas un domaine « proche ».
+    await expect(main.locator('a[href="/explorer/categories/photographe"]')).toHaveCount(0)
+  })
+
+  test('personne ne réunit tous les mots : les résultats sont annoncés comme proches', async ({ page }) => {
+    const explorer = new ExplorerPage(page, T)
+    await explorer.goto(`/explorer/recherche?q=${encodeURIComponent(`Tchoua${T} zzqxwv Developpeur${T}`)}`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Résultats proches pour « Tchoua${T} zzqxwv Developpeur${T} »`)
+    await expect(page.getByRole('main').getByText('Personne ne réunit tous ces mots.')).toBeVisible()
+    expect(await explorer.vitrinesVisibles()).toContain(unique('r1'))
+  })
+
+  test('six résultats ou plus : la phrase resserre la recherche par domaine, et garde la saisie', async ({ page }) => {
+    const explorer = new ExplorerPage(page, T)
+    await explorer.goto(`/explorer/recherche?q=${T}`)
+    await attendreHydration(page)
+    await page.getByLabel('Domaine', { exact: true }).selectOption('droit-justice')
+    await expect(page).toHaveURL(`/explorer/recherche?q=${T}&categorie=droit-justice`)
+    await expect(page.getByRole('link', { name: 'Retirer le filtre : Droit et justice' })).toHaveAttribute('href', `/explorer/recherche?q=${T}`)
+    expect((await explorer.vitrinesVisibles()).sort()).toEqual(['q1', 'q2'].map(unique).sort())
+  })
+
+  test('le pied de page ne mène qu’à des pages qui existent', async ({ page, request }) => {
+    await page.goto('/explorer')
+    const hrefs = await page.getByRole('contentinfo').getByRole('link').evaluateAll((liens) => [...new Set(liens.map((lien) => lien.getAttribute('href') ?? ''))])
+    expect(hrefs.length).toBeGreaterThan(6)
+    for (const href of hrefs) expect((await request.get(href)).status(), href).toBe(200)
   })
 
   test('une ville ouverte sans vitrine répond 200, le dit, et propose ses voisines', async ({ page }) => {
