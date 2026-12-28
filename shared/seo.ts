@@ -1,6 +1,7 @@
 // S12 : SEO, GEO et performance. Module PUR (aucun import Nuxt/Nitro, aucun secret) :
 // importé par nuxt.config.ts, le serveur, l'application et les tests.
 import { MARQUE } from './brand'
+import { estUsernameDemo } from './demo'
 import { partageUrl } from './medias'
 import { isReserved } from './reserved'
 
@@ -94,8 +95,15 @@ export type PageVitrine =
   | 'contact'
   | 'lien-bio'
 
-/** Directive d'une page de vitrine : `null` = indexable (le module robots décide, y compris `noindex` en préproduction). */
-export function directiveRobotsPage(page: PageVitrine): DirectiveRobots | null {
+/** Vitrine de démonstration (préfixe `demo-`) : jamais indexée ni suivie, quelle que soit la page. */
+export const NOINDEX_DEMO: DirectiveRobots = 'noindex, nofollow'
+
+/**
+ * Directive d'une page de vitrine : `null` = indexable (le module robots décide, y compris `noindex` en préproduction).
+ * Le nom d'utilisateur, quand il est connu, fait passer une vitrine de démonstration en `noindex, nofollow` sur toutes ses pages.
+ */
+export function directiveRobotsPage(page: PageVitrine, username?: string): DirectiveRobots | null {
+  if (username !== undefined && estUsernameDemo(username)) return NOINDEX_DEMO
   switch (page) {
     case 'agenda': return NOINDEX_ROUTES['/*/agenda'] ?? null
     case 'contact': return NOINDEX_ROUTES['/*/contact'] ?? null

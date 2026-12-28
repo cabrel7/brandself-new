@@ -5,6 +5,7 @@ import { asc, count, eq, sql } from 'drizzle-orm'
 import { ADMIN_ACTIONS, ADMIN_CIBLES } from '../../../shared/admin'
 import type { AdminCatalogue } from '../../../shared/admin'
 import { devises, pays, usernamesBloques, vitrines } from '../../../shared/db/schema'
+import { estUsernameDemo } from '../../../shared/demo'
 import { listerFuseaux } from '../../../shared/fuseau'
 import { ABONNEMENT_FUSEAU_REPLI } from '../../../shared/plans'
 import { paysDuNumero, smsFournisseurConfigure } from '../../../shared/pays-numero'
@@ -135,10 +136,14 @@ export async function exigerCanalDisponible(numero: string, canal: CanalConnexio
 // Noms d'adresse (R11, CA16)
 // ---------------------------------------------------------------------------------------------
 
-/** Refuse (422 `NOM_BLOQUE`) un nom réservé par le code OU bloqué en base. Les vitrines existantes ne sont jamais modifiées. */
+/**
+ * Refuse (422 `NOM_BLOQUE`) un nom réservé par le code, bloqué en base, ou qui commence par le préfixe des vitrines de démonstration
+ * (`demo-` : ces vitrines ne sont jamais indexées, un vrai professionnel qui le choisirait disparaîtrait des moteurs de recherche).
+ * Les vitrines existantes ne sont jamais modifiées.
+ */
 export async function verifierNomUtilisateur(valeur: string, lecteur: Pick<typeof db, 'select'> = db): Promise<void> {
   const nom = valeur.trim().toLowerCase()
-  if (isReserved(nom)) throw new UnprocessableError('NOM_BLOQUE')
+  if (isReserved(nom) || estUsernameDemo(nom)) throw new UnprocessableError('NOM_BLOQUE')
   const [bloque] = await lecteur.select({ valeur: usernamesBloques.valeur }).from(usernamesBloques).where(eq(usernamesBloques.valeur, nom)).limit(1)
   if (bloque !== undefined) throw new UnprocessableError('NOM_BLOQUE')
 }

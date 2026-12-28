@@ -9,6 +9,7 @@ import { explorerCategories, explorerVilles, pays, realisations, vitrines } from
 import { db } from '../../utils/db'
 import { statistiquesServices } from './catalogue'
 import { compteurDe, lireCompteurs } from './compteurs'
+import { explorerContientDemo } from './demo'
 import { explorerPublic } from './ferme'
 import { sqlVitrineExplorable } from './visibilite'
 
@@ -43,6 +44,8 @@ function reunir(compteurs: Compteur[]): Compteur {
 
 export async function listerUrlsSitemapExplorer(now: Date): Promise<SitemapUrlDTO[]> {
   if (!explorerPublic()) return []
+  // Une vitrine de démonstration existe : les pages d'Explorer sont en noindex (middleware explorer-demo-noindex), donc hors sitemap.
+  if (await explorerContientDemo()) return []
   const [compteurs, categories, paysOuverts, villes, servicesStats, realisationsStats] = await Promise.all([
     lireCompteurs(now),
     db.select({ id: explorerCategories.id, slug: explorerCategories.slug, niveau: explorerCategories.niveau })

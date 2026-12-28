@@ -1,5 +1,6 @@
 import { Resend } from 'resend'
 import { z } from 'zod'
+import { estAdresseInjoignable } from '../../../shared/demo'
 import { env } from '../../../shared/env'
 
 const EMAIL_TIMEOUT_MS = 10_000
@@ -68,6 +69,12 @@ export class ResendEmailTransport implements EmailTransport {
   ) {}
 
   async send(message: EmailMessage, idempotencyKey: string): Promise<void> {
+    // Adresse d'un compte de démonstration (`.invalid`) : jamais livrable, jamais envoyée au fournisseur. L'envoi est tenu pour fait : une
+    // erreur ferait relancer l'événement sans fin. L'adresse n'est pas journalisée.
+    if (estAdresseInjoignable(message.to)) {
+      console.info({ email: 'adresse_injoignable_ignoree' })
+      return
+    }
     if (!this.apiKey) throw new EmailTransportError('RESEND_NON_CONFIGURE')
     assertSafeMessage(message)
 

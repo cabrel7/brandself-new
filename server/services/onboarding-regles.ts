@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { SERVICES_PROPOSES } from '../../shared/ia'
 import { ONBOARDING_MANQUANTS } from '../../shared/onboarding'
 import type { OnboardingEtape, OnboardingManquant } from '../../shared/onboarding'
+import { estUsernameDemo } from '../../shared/demo'
 import { isReserved } from '../../shared/reserved'
 import { SERVICE_TYPES } from '../../shared/services'
 import { hasValidUsernameFormat, USERNAME_MAX_LENGTH } from '../utils/username'
@@ -95,11 +96,11 @@ export function computeUsernameSuggere(identite: IdentiteProgression): string {
   const candidats = candidatsAdresse(identite)
   for (const candidat of candidats) {
     const adresse = slugFromText(candidat, { max: LONGUEUR_CANDIDAT_MAX, repli: '' })
-    if (adresse.length <= USERNAME_MAX_LENGTH && hasValidUsernameFormat(adresse) && !isReserved(adresse)) return adresse
+    if (adresse.length <= USERNAME_MAX_LENGTH && hasValidUsernameFormat(adresse) && !isReserved(adresse) && !estUsernameDemo(adresse)) return adresse
   }
   for (const candidat of candidats) {
     const adresse = slugFromText(candidat, { max: USERNAME_MAX_LENGTH, repli: '' })
-    if (hasValidUsernameFormat(adresse) && !isReserved(adresse)) return adresse
+    if (hasValidUsernameFormat(adresse) && !isReserved(adresse) && !estUsernameDemo(adresse)) return adresse
   }
   return ''
 }
