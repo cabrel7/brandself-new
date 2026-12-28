@@ -9,6 +9,7 @@ import { medias, vitrines } from '../../../shared/db/schema'
 import { db } from '../../utils/db'
 import { colonnesFiche } from './colonnes'
 import { chargerFiches } from './fiches'
+import { sqlDejaMontree } from './filtres'
 import { sqlVitrineExplorable } from './visibilite'
 
 /** Graine propre aux voisines : leur ordre ne suit pas celui de « À la une ». */
@@ -23,13 +24,15 @@ function sqlAUneRealisation(): SQL {
   return sql`EXISTS (SELECT 1 FROM realisations exr WHERE exr.vitrine_id = ${vitrines.id} AND exr.actif AND exr.image_media_id IS NOT NULL)`
 }
 
-export async function lireALaUne(now: Date, jour: string): Promise<ALaUneExplorer> {
+/** `dejaMontrees` : usernames montrés plus haut sur la page ; ils ne reviennent ici que s'il n'y a personne d'autre. */
+export async function lireALaUne(now: Date, jour: string, dejaMontrees: ReadonlySet<string> = new Set()): Promise<ALaUneExplorer> {
+  const deja = sqlDejaMontree(dejaMontrees)
   const [une] = await db
     .select(colonnesFiche)
     .from(vitrines)
     .innerJoin(medias, eq(medias.id, vitrines.photoMediaId))
     .where(and(sqlVitrineExplorable(now), sqlAUneRealisation()))
-    .orderBy(sql`md5(${vitrines.id} || ${jour})`, asc(vitrines.id))
+    .orderBy(deja, sql`md5(${vitrines.id} || ${jour})`, asc(vitrines.id))
     .limit(1)
   if (!une) return { aLaUne: null, voisines: [] }
   const autres = await db
@@ -37,7 +40,7 @@ export async function lireALaUne(now: Date, jour: string): Promise<ALaUneExplore
     .from(vitrines)
     .innerJoin(medias, eq(medias.id, vitrines.photoMediaId))
     .where(and(sqlVitrineExplorable(now), ne(vitrines.id, une.id)))
-    .orderBy(sql`(${sqlAUneRealisation()}) DESC`, sql`md5(${vitrines.id} || ${jour} || ${GRAINE_VOISINES})`, asc(vitrines.id))
+    .orderBy(deja, sql`(${sqlAUneRealisation()}) DESC`, sql`md5(${vitrines.id} || ${jour} || ${GRAINE_VOISINES})`, asc(vitrines.id))
     .limit(EXPLORER_VOISINES)
   // Une seule autre vitrine (ou aucune) : moins de 3 au total, le trio serait incomplet.
   const [fiche, ...voisines] = await chargerFiches([une, ...(autres.length === EXPLORER_VOISINES ? autres : [])])

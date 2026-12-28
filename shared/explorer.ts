@@ -20,8 +20,8 @@ export const EXPLORER_PREVENANCE_JOURS = 14
 export const EXPLORER_NOUVEAUTES = 8
 /** Nombre de réalisations affichées sur l'accueil d'Explorer. */
 export const EXPLORER_REALISATIONS_ACCUEIL = 8
-/** Tris de la liste des professionnels (défaut : `nom`). */
-export const EXPLORER_TRIS_PROFESSIONNELS = ['nom', 'metier', 'ville'] as const
+/** Tris de la liste des professionnels (défaut : `nom`). `domaine` : ordre de la taxonomie, métiers non rattachés à la fin. */
+export const EXPLORER_TRIS_PROFESSIONNELS = ['nom', 'metier', 'ville', 'domaine'] as const
 export type ExplorerTriProfessionnels = (typeof EXPLORER_TRIS_PROFESSIONNELS)[number]
 /** Tris de la liste des services (défaut : `recents`). */
 export const EXPLORER_TRIS_SERVICES = ['recents', 'prix-asc', 'prix-desc'] as const
@@ -37,10 +37,16 @@ export const EXPLORER_DEVISES_BUDGET = ['XAF', 'XOF'] as const
 /** Longueur de la recherche, après rognage. */
 export const EXPLORER_RECHERCHE_MIN = 2
 export const EXPLORER_RECHERCHE_MAX = 80
+/** Valeur de `lieu` qui retire le lieu reconnu dans la saisie (« plombier Abidjan » cherché partout). */
+export const EXPLORER_LIEU_PARTOUT = 'partout'
+/** Personne dans le lieu demandé : nombre maximal de vitrines proposées ailleurs. */
+export const EXPLORER_AILLEURS_MAX = 6
 /** Nombre maximal de catégories proposées en tête des résultats d'une recherche. */
 export const EXPLORER_RECHERCHE_CATEGORIES_MAX = 5
-/** Limite de requêtes publiques (par minute et par adresse IP). */
+/** Limite de requêtes publiques à l'API (par minute et par adresse IP). */
 export const EXPLORER_LIMITE_PAR_MINUTE = 60
+/** Limite des pages HTML de liste qui portent une chaîne de requête (par minute et par adresse IP), comptée à part de celle de l'API. */
+export const EXPLORER_LIMITE_PAGES_PAR_MINUTE = 60
 /** Studio : nombre maximal de métiers proposés par la recherche « Métier dans Explorer ». */
 export const EXPLORER_METIERS_MAX = 10
 /** Studio : recherches de métiers par utilisateur et par minute (la saisie se fait au fil de la frappe, avec temporisation côté client). */
@@ -173,3 +179,4 @@ export function cheminLieu(pays: string, ville?: string): string {
 
 export const EXPLORER_CHEMIN_PROFESSIONNELS = `${EXPLORER_CHEMIN}/professionnels`
 export const EXPLORER_CHEMIN_SERVICES = `${EXPLORER_CHEMIN}/services`
+export const EXPLORER_CHEMIN_REALISATIONS = `${EXPLORER_CHEMIN}/realisations`

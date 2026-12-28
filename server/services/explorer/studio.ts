@@ -20,7 +20,7 @@ import { db } from '../../utils/db'
 import { enforceLimit } from '../limiteur'
 import { sqlVitrinePublique } from '../visibilite'
 import { invaliderCompteursExplorer } from './compteurs'
-import { echapperLike } from './recherche'
+import { echapperLike } from './pertinence'
 import { sqlVitrineExplorable } from './visibilite'
 
 const CLE_LIMITE_INTERRUPTEUR = 'explorer-interrupteur:'

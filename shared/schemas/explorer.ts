@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  EXPLORER_LIEU_PARTOUT,
   EXPLORER_PAGES_MAX,
   EXPLORER_TRANCHES,
   EXPLORER_TRIS_PROFESSIONNELS,
@@ -39,30 +40,65 @@ export const schemaPageExplorerQuery = z.object({
   page: schemaPage.default(1),
 })
 
-/** Liste des professionnels : `?tri=nom|metier|ville&page=`. */
+const OCTET_NUL = '\u0000'
+
+/** Terme cherché : de 2 à 80 caractères après rognage, sans octet nul (PostgreSQL refuse un texte qui en contient). */
+const schemaTerme = z
+  .string()
+  .trim()
+  .min(EXPLORER_RECHERCHE_MIN)
+  .max(EXPLORER_RECHERCHE_MAX)
+  .refine((valeur) => !valeur.includes(OCTET_NUL), 'octet nul interdit')
+
+/**
+ * Filtres communs aux services, aux professionnels et aux réalisations. Tous facultatifs et cumulables ; mal formé = 422, inconnu = liste vide.
+ * `domaine` : slug d'un domaine (niveau 1), pas d'une catégorie ni d'un métier. `ville` : slug d'une ville d'Explorer ; à envoyer avec son `pays`
+ * (sans lui, toutes les villes de ce slug sont retenues).
+ */
+const filtresListe = {
+  domaine: schemaSlugExplorer.optional(),
+  pays: schemaPaysExplorer.optional(),
+  ville: schemaSlugExplorer.optional(),
+}
+
+/**
+ * Liste des professionnels : `?domaine=&pays=&ville=&q=&tri=nom|metier|ville|domaine&page=`.
+ * `q` : chaque mot doit figurer dans le nom ou le métier affiché (féminin et pluriel confondus). Sans terme, ne pas envoyer `q` (vide = 422).
+ */
 export const schemaProfessionnelsExplorerQuery = z.object({
+  ...filtresListe,
+  q: schemaTerme.optional(),
   tri: z.enum(EXPLORER_TRIS_PROFESSIONNELS).default('nom'),
   page: schemaPage.default(1),
 })
 export type ProfessionnelsExplorerQuery = z.infer<typeof schemaProfessionnelsExplorerQuery>
 
-/** Liste des services : `?tranche=…&tri=prix-asc|prix-desc|recents&page=`. */
+/** Liste des services : `?domaine=&pays=&ville=&tranche=…&tri=prix-asc|prix-desc|recents&page=`. */
 export const schemaServicesExplorerQuery = z.object({
+  ...filtresListe,
   tranche: z.enum(EXPLORER_TRANCHES).optional(),
   tri: z.enum(EXPLORER_TRIS_SERVICES).default('recents'),
   page: schemaPage.default(1),
 })
 export type ServicesExplorerQuery = z.infer<typeof schemaServicesExplorerQuery>
 
+/** Liste des réalisations : `?domaine=&pays=&ville=&page=`. */
+export const schemaRealisationsExplorerQuery = z.object({ ...filtresListe, page: schemaPage.default(1) })
+export type RealisationsExplorerQuery = z.infer<typeof schemaRealisationsExplorerQuery>
+
 export const schemaCategorieParam = z.object({ slug: schemaSlugExplorer })
 export const schemaLieuParam = z.object({ pays: schemaPaysExplorer, ville: schemaSlugExplorer.optional() })
 
-/** Recherche : `q` rognée de 2 à 80 caractères ; filtres facultatifs. */
+/**
+ * Recherche : `q` rognée de 2 à 80 caractères ; filtres facultatifs. Sans `pays` ni `ville`, un lieu écrit dans `q` devient un filtre
+ * (`RechercheDTO.filtresDetectes`). Pour le retirer : renvoyer la MÊME `q` avec `lieu=partout` ; pour le changer : `pays` et `ville`, qui l'emportent.
+ */
 export const schemaRechercheExplorerQuery = z.object({
-  q: z.string().trim().min(EXPLORER_RECHERCHE_MIN).max(EXPLORER_RECHERCHE_MAX),
+  q: schemaTerme,
   categorie: schemaSlugExplorer.optional(),
   pays: schemaPaysExplorer.optional(),
   ville: schemaSlugExplorer.optional(),
+  lieu: z.literal(EXPLORER_LIEU_PARTOUT).optional(),
   page: schemaPage.default(1),
 })
 export type RechercheExplorerQuery = z.infer<typeof schemaRechercheExplorerQuery>

@@ -3,7 +3,8 @@
 Pour trouver un échec sur le poste, avant d'envoyer la branche à la CI. Le lanceur (`scripts/e2e-local/lancer.sh`) crée un
 PostgreSQL 18 et un Redis **privés**, lance les tests, puis arrête et efface tout, même après un échec ou un Ctrl+C.
 
-Aucun `.env` n'est nécessaire, lu ni créé. Le PostgreSQL (5432) et le Redis (6379) du système ne sont pas utilisés. Les
+Aucun `.env` n'est nécessaire ni créé. S'il en existe un, `drizzle-kit` (migrations) le charge par `dotenv`, sans danger : une
+variable déjà posée par le lanceur, `DATABASE_URL` comprise, n'est jamais remplacée. Le PostgreSQL (5432) et le Redis (6379) du système ne sont pas utilisés. Les
 variables exportées dans le terminal (clés d'e-mail, de paiement, d'IA) ne sont pas transmises aux tests.
 
 Exception : `vitest.config.ts` charge `.env.test` s'il existe. Les valeurs du lanceur (base, Redis, secrets factices) gagnent
@@ -18,6 +19,15 @@ toujours, mais une variable présente seulement dans `.env.test` s'ajoute : en c
 | `pnpm test:migrations:local [fichiers]` | Projet Vitest `serie` : `migration-*` et `seed-statistiques`. |
 
 Les options de Playwright et de Vitest se placent après les fichiers (`-g "titre"`, `-t "titre"`).
+
+## Voir Explorer rempli : `pnpm demo:local`
+
+Même lanceur, sans test : services privés, migrations, vitrines fictives (`server/db/seed-explorer-demo.ts`), `nuxt dev` et worker.
+Quand le message « Démonstration prête » s'affiche, ouvrir http://localhost:3000/explorer. La première visite de chaque autre
+page est lente (compilation à la demande). Ctrl+C arrête tout et efface la base et les images (dossier temporaire, jamais le dépôt) :
+rien n'est conservé d'un lancement à l'autre.
+
+Tant que la démonstration tourne, les autres commandes de cette page sont refusées (un seul lancement à la fois).
 
 ## Prérequis et réglages
 

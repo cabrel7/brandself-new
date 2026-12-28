@@ -19,6 +19,8 @@ logo-brand
 docs
 tests
 e2e
+# Photos des vitrines de démonstration (seed local seulement, jamais en production).
+server/db/seed-images
 # Captures de la racine seulement (public/ contient des PNG nécessaires).
 /*.png
 *.log

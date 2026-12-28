@@ -40,8 +40,7 @@ function contenu(): string {
 }
 
 /** Instructions du « up » telles que drizzle-kit migrate les découpe (marqueurs), commentaires de ligne retirés. */
-function instructionsUp(): string[] {
-  const texte = contenu()
+function instructionsUp(texte = contenu()): string[] {
   return texte
     .slice(0, texte.indexOf('-- ROLLBACK'))
     .replaceAll('--> statement-breakpoint', `\n${MARQUEUR_RUPTURE}\n`)
@@ -50,23 +49,29 @@ function instructionsUp(): string[] {
 }
 
 /** Bloc ROLLBACK commenté (entre BEGIN; et COMMIT;), une instruction par ligne. */
-function instructionsRollback(): string[] {
-  const lignes = contenu().split('\n')
+function instructionsRollback(texte = contenu()): string[] {
+  const lignes = texte.split('\n')
   const debut = lignes.findIndex((l) => l.trim() === '-- BEGIN;')
   const fin = lignes.findIndex((l) => l.trim() === '-- COMMIT;')
   if (debut === -1 || fin <= debut) throw new Error('Bloc ROLLBACK BEGIN/COMMIT introuvable.')
   return lignes.slice(debut + 1, fin).map((l) => l.replace(/^--\s?/, '').trim()).filter((l) => l !== '')
 }
 
-/** Bloc ROLLBACK de 0040 (POSTÉRIEURE : son retour arrière précède celui de 0039, ordre inverse des migrations ; il retire `explorer_avis_vu_le`). */
-function instructionsRollback0040(): string[] {
-  const fichiers = readdirSync(MIGRATIONS_DIR).filter((f) => f.startsWith('0040_') && f.endsWith('.sql'))
-  if (fichiers.length !== 1) throw new Error(`Une seule migration 0040_ est attendue, reçu : ${fichiers.join(', ') || 'aucune'}.`)
-  const lignes = readFileSync(path.join(MIGRATIONS_DIR, fichiers[0]!), 'utf-8').split('\n')
-  const debut = lignes.findIndex((l) => l.trim() === '-- BEGIN;')
-  const fin = lignes.findIndex((l) => l.trim() === '-- COMMIT;')
-  if (debut === -1 || fin <= debut) throw new Error('Bloc ROLLBACK BEGIN/COMMIT de 0040 introuvable.')
-  return lignes.slice(debut + 1, fin).map((l) => l.replace(/^--\s?/, '').trim()).filter((l) => l !== '')
+/** Texte d'une migration POSTÉRIEURE à 0039 (0040, 0041), retirée avant elle et rejouée après elle. */
+function contenuDe(numero: string): string {
+  const fichiers = readdirSync(MIGRATIONS_DIR).filter((f) => f.startsWith(`${numero}_`) && f.endsWith('.sql'))
+  if (fichiers.length !== 1) throw new Error(`Une seule migration ${numero}_ est attendue, reçu : ${fichiers.join(', ') || 'aucune'}.`)
+  return readFileSync(path.join(MIGRATIONS_DIR, fichiers[0]!), 'utf-8')
+}
+
+/** Retour arrière des migrations postérieures, de la plus récente à la plus ancienne (0040 retire `explorer_avis_vu_le`, 0041 la France). */
+function instructionsRollbackPosterieures(): string[] {
+  return ['0041', '0040'].flatMap((numero) => instructionsRollback(contenuDe(numero)))
+}
+
+/** Remontée des migrations postérieures, dans l'ordre. */
+function instructionsUpPosterieures(): string[] {
+  return ['0040', '0041'].flatMap((numero) => instructionsUp(contenuDe(numero)))
 }
 
 function whenDuJournal(): number {
@@ -203,7 +208,7 @@ describe('migration 0039 : rejeu (idempotence)', () => {
       expect(apres).toEqual(avant)
       // Le synonyme supprimé est RÉINSÉRÉ (ON CONFLICT DO NOTHING ne protège que ce qui existe) : un seul écart, le pays reste fermé.
       expect(donneesApres).toEqual({ ...donneesAvant, synonymes: donneesAvant.synonymes + 1 })
-      expect(donneesApres.paysOuverts).toEqual(['BJ', 'CG', 'CI', 'GA', 'SN'])
+      expect(donneesApres.paysOuverts).toEqual(['BJ', 'CG', 'CI', 'FR', 'GA', 'SN'])
       expect(vitrine.rows[0]).toEqual({ explorer_metier_id: 'cat-cardiologue', explorer_ville_id: 'ville-cm-douala', explorer_exclusion_motif: 'Contenu non conforme' })
       expect(categorie.rows[0]).toEqual({ libelle: 'Cardiologie', ordre: 99, actif: false })
     })
@@ -233,7 +238,7 @@ describe('migration 0039 : retour arrière documenté puis remontée', () => {
       await tx.execute(sql`INSERT INTO emails_transactionnels (id, type, entite_type, entite_id, occurrence) VALUES ('e-explorer', 'utilisateur_explorer_prevenance', 'utilisateur', 'u-a', 'EXPLORER:V1')`)
       await tx.execute(sql`INSERT INTO emails_transactionnels (id, type, entite_type, entite_id, occurrence) VALUES ('e-ancien', 'utilisateur_suspendu', 'utilisateur', 'u-a', '')`)
 
-      await executer(tx, instructionsRollback0040())
+      await executer(tx, instructionsRollbackPosterieures())
       await executer(tx, instructionsRollback())
 
       const tables = await tx.execute<{ relname: string }>(sql`SELECT relname FROM pg_class WHERE relkind = 'r' AND relname LIKE 'explorer\\_%'`)
@@ -274,9 +279,12 @@ describe('migration 0039 : retour arrière documenté puis remontée', () => {
       const avant = await structure(tx)
       const donneesAvant = await empreinteDonnees(tx)
 
+      await executer(tx, instructionsRollbackPosterieures())
       await executer(tx, instructionsRollback())
       const entre = await structure(tx)
       await executer(tx, instructionsUp())
+      const donnees0039 = await empreinteDonnees(tx)
+      await executer(tx, instructionsUpPosterieures())
 
       const apres = await structure(tx)
       const donneesApres = await empreinteDonnees(tx)
@@ -284,7 +292,9 @@ describe('migration 0039 : retour arrière documenté puis remontée', () => {
       expect(entre).not.toEqual(avant)
       expect(apres).toEqual(avant)
       expect(donneesApres).toEqual(donneesAvant)
-      expect(donneesApres).toMatchObject({ categories: 74, villes: 40, variantes: 51, paysOuverts: ['BJ', 'CG', 'CI', 'CM', 'GA', 'SN'] })
+      // 0039 seule : 40 villes, six pays ; 0041 ajoute la France et ses 14 villes.
+      expect(donnees0039).toMatchObject({ categories: 74, villes: 40, variantes: 51, paysOuverts: ['BJ', 'CG', 'CI', 'CM', 'GA', 'SN'] })
+      expect(donneesApres).toMatchObject({ categories: 74, villes: 54, variantes: 66, paysOuverts: ['BJ', 'CG', 'CI', 'CM', 'FR', 'GA', 'SN'] })
     })
   })
 
@@ -340,10 +350,10 @@ describe('migration 0039 : garde-fou du retour arrière', () => {
 })
 
 describe('migration 0039 : la base commune n\'en garde aucune trace', () => {
-  it('should hold the migration state after every test above (tables, six open countries, no stray row)', async () => {
+  it('should hold the migration state after every test above (tables, seven open countries, no stray row)', async () => {
     const donnees = await empreinteDonnees(db)
 
-    expect(donnees).toMatchObject({ categories: 74, villes: 40, variantes: 51, paysOuverts: ['BJ', 'CG', 'CI', 'CM', 'GA', 'SN'] })
+    expect(donnees).toMatchObject({ categories: 74, villes: 54, variantes: 66, paysOuverts: ['BJ', 'CG', 'CI', 'CM', 'FR', 'GA', 'SN'] })
     expect(await compter(db, sql`SELECT count(*)::int AS n FROM vitrines WHERE explorer_ouvert_le IS NOT NULL OR explorer_choisi_le IS NOT NULL OR explorer_exclu_le IS NOT NULL`)).toBe(0)
     expect(await compter(db, sql`SELECT count(*)::int AS n FROM explorer_categories WHERE id LIKE 't-%'`)).toBe(0)
     const colonnes = await db.execute<{ column_name: string }>(sql`SELECT column_name FROM information_schema.columns WHERE table_name = 'vitrines' AND column_name LIKE 'explorer\\_%'`)

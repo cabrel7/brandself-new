@@ -149,6 +149,6 @@ describe('Explorer professionnels : fiches', () => {
     expect(page.groupes).toHaveLength(page.vitrines.length)
     const brut = JSON.stringify(page)
     for (const secret of ['prive@example.test', '+237699999999', '+237688888888', 'emailContact', 'telephone', 'whatsapp']) expect(brut).not.toContain(secret)
-    expect(Object.keys(fiche ?? {}).sort()).toEqual(['accroche', 'metier', 'nomAffiche', 'photo', 'realisations', 'services', 'username', 'ville'])
+    expect(Object.keys(fiche ?? {}).sort()).toEqual(['accroche', 'domaine', 'metier', 'nomAffiche', 'photo', 'realisations', 'services', 'username', 'ville'])
   })
 })

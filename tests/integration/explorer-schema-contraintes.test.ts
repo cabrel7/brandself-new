@@ -33,7 +33,7 @@ const SOURCES_0038 = [
   'direct', 'interne', 'google', 'bing', 'duckduckgo', 'yahoo', 'facebook', 'instagram', 'linkedin', 'twitter', 'x', 'youtube',
   'tiktok', 'whatsapp', 'telegram', 'pinterest', 'reddit', 'autre',
 ]
-const PAYS_OUVERTS = ['BJ', 'CG', 'CI', 'CM', 'GA', 'SN']
+const PAYS_OUVERTS = ['BJ', 'CG', 'CI', 'CM', 'FR', 'GA', 'SN']
 const DOMAINES = [
   'Santé', 'Bien-être et beauté', 'Droit et justice', 'Finance et comptabilité', 'Conseil et management',
   'Coaching et développement personnel', 'Formation et enseignement', 'Technologie et numérique',
@@ -291,7 +291,7 @@ describe('Explorer v1 : synonymes (explorer_synonymes)', () => {
 })
 
 describe('Explorer v1 : villes et variantes', () => {
-  it('should open EXACTLY the six countries of the brief, and no other', async () => {
+  it('should open EXACTLY the seven countries of the migrations (0039, and 0041 for France), and no other', async () => {
     const ouverts = await db.execute<{ code: string }>(sql`SELECT code FROM pays WHERE explorer_ouvert ORDER BY code`)
     const colonne = await db.execute<{ is_nullable: string, column_default: string }>(sql`
       SELECT is_nullable, column_default FROM information_schema.columns WHERE table_name = 'pays' AND column_name = 'explorer_ouvert'`)
@@ -302,7 +302,7 @@ describe('Explorer v1 : villes et variantes', () => {
     expect(autres.rows[0]!.n).toBeGreaterThan(0)
   })
 
-  it('should seed the 40 cities of the six countries, each reachable by its own name and each in an OPEN country', async () => {
+  it('should seed the 54 cities of the seven countries, each reachable by its own name and each in an OPEN country', async () => {
     const parPays = await db.execute<{ pays_code: string, n: number }>(sql`SELECT pays_code, count(*)::int AS n FROM explorer_villes GROUP BY pays_code ORDER BY pays_code`)
     const horsPays = await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM explorer_villes v JOIN pays p ON p.code = v.pays_code WHERE NOT p.explorer_ouvert`)
     const sansVariante = await db.execute<{ id: string }>(sql`
@@ -312,11 +312,11 @@ describe('Explorer v1 : villes et variantes', () => {
       SELECT v.pays_code, v.slug, v.libelle FROM explorer_villes_variantes x JOIN explorer_villes v ON v.id = x.ville_id WHERE x.pays_code = 'CM' AND x.terme_normalise = 'yaounde'`)
 
     expect(parPays.rows).toEqual([
-      { pays_code: 'BJ', n: 4 }, { pays_code: 'CG', n: 3 }, { pays_code: 'CI', n: 7 }, { pays_code: 'CM', n: 15 }, { pays_code: 'GA', n: 4 }, { pays_code: 'SN', n: 7 },
+      { pays_code: 'BJ', n: 4 }, { pays_code: 'CG', n: 3 }, { pays_code: 'CI', n: 7 }, { pays_code: 'CM', n: 15 }, { pays_code: 'FR', n: 14 }, { pays_code: 'GA', n: 4 }, { pays_code: 'SN', n: 7 },
     ])
     expect(horsPays.rows[0]!.n).toBe(0)
-    // 40 libellés + 11 écritures supplémentaires (avec ou sans tiret, anciens noms) : aucune ligne perdue par ON CONFLICT.
-    expect((await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM explorer_villes_variantes`)).rows[0]!.n).toBe(51)
+    // 54 libellés + 12 écritures supplémentaires (avec ou sans tiret, anciens noms) : aucune ligne perdue par ON CONFLICT.
+    expect((await db.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM explorer_villes_variantes`)).rows[0]!.n).toBe(66)
     expect(sansVariante.rows).toEqual([])
     expect(yaounde.rows).toEqual([{ pays_code: 'CM', slug: 'yaounde', libelle: 'Yaoundé' }])
   })

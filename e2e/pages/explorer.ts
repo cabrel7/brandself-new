@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { espacesNormaux } from '../helpers/explorer'
 
-/** Page Object des pages publiques d'Explorer (accueil, professionnels, services, catégories, lieux, recherche). */
+/** Page Object des pages publiques d'Explorer (accueil, professionnels, services, réalisations, catégories, lieux, recherche). */
 export class ExplorerPage {
   constructor(private readonly page: Page, private readonly jeton: string) {}
 
@@ -36,11 +36,11 @@ export class ExplorerPage {
     return noms
   }
 
-  /** Chemins `/username/services/slug` des services semés listés dans la page, sans doublon, dans l'ordre. */
+  /** Chemins `/username/services/slug` des services semés de la page, dans l'ordre, répétitions comprises : un service ne doit y figurer qu'une fois. */
   async servicesVisibles(): Promise<string[]> {
-    const hrefs = await this.page.locator('main a[href^="/e2e-xp-"]').evaluateAll((liens) => liens.map((lien) => lien.getAttribute('href') ?? ''))
+    const hrefs = await this.page.locator('main').locator('a[href^="/e2e-xp-"]').evaluateAll((liens) => liens.map((lien) => lien.getAttribute('href') ?? ''))
     const motif = new RegExp(`^/e2e-xp-${this.jeton}-[a-z0-9]+/services/[a-z0-9-]+$`)
-    return [...new Set(hrefs.filter((href) => motif.test(href)))]
+    return hrefs.filter((href) => motif.test(href))
   }
 
   /** Titres (h2) des groupes de la liste, espaces normalisés. Les titres ne portent plus de numéro d'ordre : ne rien retirer en tête (« 25 000 à 100 000 » commence par deux chiffres). */
@@ -49,12 +49,9 @@ export class ExplorerPage {
     return textes.map((texte) => espacesNormaux(texte))
   }
 
-  /**
-   * Carte d'un service retrouvée par son titre. Un groupe de services est soit une grille de cartes (`ul > li`), soit une vedette
-   * (`article`, hors de toute `li`) suivie de lignes (`ul > li`) : on cherche donc dans les deux balisages.
-   */
+  /** Carte d'un service (`article`) retrouvée par son titre. */
   ligneService(titre: string) {
-    return this.page.locator('main').locator('li, article').filter({ hasText: titre })
+    return this.page.locator('main article').filter({ hasText: titre })
   }
 
   /** Fiches portrait (`article`) des professionnels listées dans la page. */

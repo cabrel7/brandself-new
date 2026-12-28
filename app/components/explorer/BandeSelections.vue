@@ -13,8 +13,6 @@ const TEXTES = {
   aide: 'Des parcours prêts à l’emploi : les métiers qu’il faut réunir pour un projet précis.',
   metiers: 'Métiers de la sélection',
 } as const
-
-const numero = (index: number): string => String(index + 1).padStart(2, '0')
 </script>
 
 <template>
@@ -29,12 +27,8 @@ const numero = (index: number): string => String(index + 1).padStart(2, '0')
         </p>
       </div>
       <ul class="m-0 grid list-none gap-x-10 p-0 md:grid-cols-2">
-        <li v-for="(selection, index) in selections" :key="selection.slug" class="m-0 border-t border-(--nuit-bordure) py-6">
-          <p class="m-0 flex items-center justify-between text-(length:--fs-12) font-bold tracking-widest text-(--sur-nuit-doux)">
-            {{ numero(index) }}
-            <span class="font-medium tracking-normal">{{ libelleNombreVitrines(selection.nombre) }}</span>
-          </p>
-          <h3 class="m-0 mt-3 font-(family-name:--font-titre) text-(length:--fs-24) leading-tight font-medium">
+        <li v-for="selection in selections" :key="selection.slug" class="m-0 border-t border-(--nuit-bordure) py-6">
+          <h3 class="m-0 font-(family-name:--font-titre) text-(length:--fs-24) leading-tight font-medium">
             <NuxtLink :to="hrefSelection(selection)" class="inline-flex min-h-(--cible-tactile) items-center gap-2 text-(--sur-nuit) no-underline hover:text-accent-doux">
               {{ selection.titre }}
               <UIcon name="i-ph-arrow-up-right" class="size-5 shrink-0" aria-hidden="true" />
@@ -43,7 +37,10 @@ const numero = (index: number): string => String(index + 1).padStart(2, '0')
           <p class="m-0 mt-1 text-(length:--fs-14) text-(--sur-nuit-doux)">
             {{ selection.description }}
           </p>
-          <ul v-if="selection.metiers.length > 0" class="m-0 mt-3 flex list-none flex-wrap gap-x-1 p-0" :aria-label="TEXTES.metiers">
+          <p class="m-0 mt-2 text-(length:--fs-14) font-medium text-(--sur-nuit)">
+            {{ libelleNombreVitrines(selection.nombre) }}
+          </p>
+          <ul v-if="selection.metiers.length > 0" class="m-0 mt-3 flex list-none flex-wrap gap-x-1 p-0 -ml-3" :aria-label="TEXTES.metiers">
             <li v-for="metier in selection.metiers" :key="metier.slug" class="m-0">
               <NuxtLink :to="cheminCategorie(metier.slug)" class="inline-flex min-h-(--cible-tactile) items-center rounded-full px-3 text-(length:--fs-14) font-medium text-(--sur-nuit) underline decoration-(--nuit-bordure) underline-offset-[0.3em] hover:decoration-accent-doux">
                 {{ metier.libelle }}

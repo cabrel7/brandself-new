@@ -77,9 +77,30 @@ test.describe('défilement infini', () => {
     expect(pagesDemandees.filter((p) => p !== '1')).toEqual(['2'])
   })
 
-  test('/explorer/services : 24 services au rendu serveur, puis les 6 suivants sans doublon, « 30 sur 30 »', async ({ page }) => {
+  test('une liste que l’API arrête avant la fin le dit ; une liste complète ne dit rien', async ({ page }) => {
+    const message = page.getByText('Précisez votre recherche pour voir la suite.')
+    await page.route('**/api/explorer/professionnels?**page=2**', async (route) => {
+      const reponse = await route.fetch()
+      await route.fulfill({ response: reponse, json: { ...(await reponse.json()), total: 1000 } })
+    })
+    await page.goto('/explorer/professionnels?tri=nom')
+    await attendreHydration(page)
     const explorer = new ExplorerPage(page, T)
-    await explorer.goto('/explorer/services')
+    await defilerJusqua(page, async () => (await explorer.vitrinesVisibles()).length, NOMBRE)
+    await expect(page.getByText(`${NOMBRE} sur 1000 professionnels`)).toBeVisible()
+    await expect(message).toBeVisible()
+
+    await page.unroute('**/api/explorer/professionnels?**page=2**')
+    await page.goto('/explorer/professionnels?tri=nom')
+    await attendreHydration(page)
+    await defilerJusqua(page, async () => (await explorer.vitrinesVisibles()).length, NOMBRE)
+    await expect(page.getByText(`${NOMBRE} sur ${NOMBRE} professionnels`)).toBeVisible()
+    await expect(message).toHaveCount(0)
+  })
+
+  test('/explorer/services?vue=tout : 24 services au rendu serveur, puis les 6 suivants sans doublon, « 30 sur 30 »', async ({ page }) => {
+    const explorer = new ExplorerPage(page, T)
+    await explorer.goto('/explorer/services?vue=tout')
     await attendreHydration(page)
     expect(await explorer.servicesVisibles()).toHaveLength(PAR_PAGE)
     await defilerJusqua(page, async () => (await explorer.servicesVisibles()).length, NOMBRE)
@@ -100,7 +121,8 @@ test.describe('défilement infini', () => {
     const url = new URL((await corps.getAttribute('href')) ?? '', BASE_URL)
     expect(url.pathname).toBe('/explorer/professionnels')
     expect(url.searchParams.get('page')).toBe('2')
-    expect(url.searchParams.get('tri')).toBe('metier')
+    // La vue par défaut (par domaine) n'a pas de paramètre : une seule adresse par page.
+    expect(url.searchParams.get('tri')).toBeNull()
     const tete = await page.locator('head link[rel="next"]').getAttribute('href')
     expect(new URL(tete ?? '', BASE_URL).searchParams.get('page')).toBe('2')
     expect(await new ExplorerPage(page, T).vitrinesVisibles()).toHaveLength(PAR_PAGE)
@@ -114,13 +136,13 @@ test.describe('défilement infini', () => {
 })
 
 test.describe('console propre à l’hydratation', () => {
-  for (const chemin of ['/explorer', '/explorer/professionnels', '/explorer/services']) {
+  for (const chemin of ['/explorer', '/explorer/professionnels', '/explorer/services', '/explorer/services?vue=tout', '/explorer/realisations', '/explorer/recherche?q=photographe%20Douala']) {
     test(`${chemin} : aucune erreur de console, aucune exception, aucun avertissement d’hydratation`, async ({ page }) => {
       const ecoute = ecouterConsole(page)
       await page.goto(chemin)
       await attendreHydration(page)
-      // Les listes ont plus d'une page : le lien « Page suivante » (visible avant l'hydratation, masqué après) est celui qui a déjà posé problème.
-      if (chemin !== '/explorer') await expect(page.locator('main a[rel="next"]')).toHaveCount(1)
+      // Ces deux listes ont plus d'une page : le lien « Page suivante » (visible avant l'hydratation, masqué après) est celui qui a déjà posé problème.
+      if (/professionnels|vue=tout/.test(chemin)) await expect(page.locator('main a[rel="next"]')).toHaveCount(1)
       // L'accueil (hero sombre et son canvas de fils, monté après l'hydratation) doit être rendu avant de lire la console.
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
       await page.waitForLoadState('networkidle')

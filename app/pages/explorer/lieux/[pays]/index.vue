@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { cheminLieu } from '#shared/explorer'
-import { entreesVilles, hrefPageExplorer } from '~/utils/explorer-liste'
+import { hrefPageExplorer } from '~/utils/explorer-liste'
 import { construireFilExplorer } from '~/utils/explorer-seo'
 
-// Page d'un pays : les professionnels présents et les villes. Rendu serveur, lecture seule.
+// Page d'un pays : les villes, puis les professionnels présents. Rendu serveur, lecture seule.
 definePageMeta({ key: (route) => route.fullPath })
-
-const TEXTES = { enfants: 'Villes' } as const
 
 const route = useRoute()
 const pays = String(route.params.pays).toLowerCase()
@@ -34,11 +32,10 @@ useSeoExplorer({
 
 <template>
   <ExplorerCadre libre>
-    <ExplorerPageListe
+    <ExplorerPagePays
+      :pays="pays"
       :donnees="donnees"
       :fil="fil"
-      :enfants="entreesVilles(pays, donnees.enfants)"
-      :titre-enfants="TEXTES.enfants"
       :vitrines="defilement.items"
       :defilement="defilement"
       :href-suivant="hrefSuivant"

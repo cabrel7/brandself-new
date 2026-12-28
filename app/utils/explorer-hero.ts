@@ -22,19 +22,26 @@ export interface ReglageFaisceau {
 export const FILS_HERO = {
   /** Variables CSS (palette) des cinq couleurs de fils. */
   couleurs: { f1: '--fil-1', f2: '--fil-2', f3: '--fil-3', rose: '--fil-rose', ocre: '--fil-ocre' },
-  /** Sous cette largeur (px) : version mobile, moins de fils, nœud sous le champ de recherche. */
+  /** Sous cette largeur (px) : composition de téléphone (nœuds près des bords haut et bas, moins de fils). */
   largeurMobile: 700,
-  partMobile: 0.5,
-  partMobileTroisieme: 0.45,
+  /** Sous cette largeur de fenêtre (px), téléphones et tablettes : UNE image fixe, aucune boucle (le processeur et la batterie restent libres). */
+  largeurAnimee: 1024,
+  /** Part des fils dessinés : le dessin garde sa forme avec bien moins de traits. */
+  partBureau: 0.7,
+  partMobile: 0.6,
+  partMobileTroisieme: 0.5,
   /** Densité de pixels plafonnée : le coût du dessin reste constant sur les écrans denses. */
-  densiteMax: 2,
+  densiteMax: 1.5,
+  densiteMaxMobile: 2,
   /** Images par seconde au plus. */
   imagesParSeconde: 30,
+  /** Image fixe (téléphone, tablette) : graine et instant choisis à l'œil, donc toujours la même image, celle dont le contraste a été mesuré. */
+  imageFixe: { graine: 20261, instant: 24 },
   /** Image maximale entre deux dessins (s) : une pause d'onglet ne fait pas « sauter » l'animation. */
   pasMaxSecondes: 0.1,
   epaisseurFil: 0.75,
-  /** Opacité retirée sous chaque ligne de texte (contraste AA mesuré dans le pire cas). Clé : valeur de `data-masque`. */
-  masques: { titre: 0.65, surtitre: 0.75, texte: 0.86 },
+  /** Opacité retirée sous chaque ligne de texte et autour du champ (contrastes mesurés dans le pire cas). Clé : valeur de `data-masque`. */
+  masques: { titre: 0.65, surtitre: 0.75, texte: 0.86, champ: 0.86 },
 } as const
 
 /** Repli si une variable CSS est illisible : mêmes valeurs que la palette par défaut. */
@@ -63,7 +70,7 @@ export function rgba(couleur: Rgb, alpha: number): string {
   return `rgba(${couleur[0]},${couleur[1]},${couleur[2]},${alpha})`
 }
 
-/** Générateur pseudo-aléatoire à graine (congruentiel) : une graine aléatoire par visite, jamais deux fois la même courbe. */
+/** Générateur pseudo-aléatoire à graine (congruentiel) : graine aléatoire à chaque visite pour l'animation, constante pour l'image fixe. */
 export function creerAlea(graineInitiale: number): () => number {
   let graine = graineInitiale | 0
   return () => {

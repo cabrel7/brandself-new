@@ -4,21 +4,21 @@ import { cheminCategorie } from '#shared/explorer'
 import { ANCRE_DOMAINES } from '~/utils/explorer-nav'
 import { libelleNombreVitrines } from '~/utils/explorer-seo'
 
-// « Tous les domaines » : la liste complète des domaines qui ont des vitrines, en colonnes de liens simples. Garantit que chaque
-// domaine reste atteignable depuis l'accueil, même quand aucun besoin n'y mène.
+// « Tous les domaines » : la liste COMPLÈTE des domaines ouverts, en colonnes de liens simples. Un domaine encore sans vitrine y figure aussi, sans
+// compteur : on n'affiche jamais « 0 vitrine ».
 defineProps<{ domaines: readonly EnfantExplorerDTO[] }>()
 
-const TEXTES = { titre: 'Tous les domaines', aide: 'Parcourez les professionnels par domaine d’activité.' } as const
+const TEXTE_TITRE = 'Tous les domaines'
 </script>
 
 <template>
   <section :id="ANCRE_DOMAINES" class="mx-auto w-full max-w-290 scroll-mt-20 px-4 py-14 md:px-6 md:py-20" aria-labelledby="titre-domaines">
-    <ExplorerTitreRubrique id="titre-domaines" :titre="TEXTES.titre" :aide="TEXTES.aide" />
-    <ul class="m-0 list-none gap-x-10 p-0 sm:columns-2 lg:columns-3">
+    <ExplorerTitreRubrique id="titre-domaines" :titre="TEXTE_TITRE" />
+    <ul class="m-0 list-none gap-x-12 p-0 md:columns-2">
       <li v-for="domaine in domaines" :key="domaine.slug" class="m-0 break-inside-avoid border-b border-bordure">
-        <NuxtLink :to="cheminCategorie(domaine.slug)" class="flex min-h-14 items-center justify-between gap-4 text-encre no-underline transition-colors hover:text-accent-texte">
-          <span class="font-(family-name:--font-titre) text-(length:--fs-20) font-medium">{{ domaine.libelle }}</span>
-          <span class="shrink-0 text-(length:--fs-14) text-texte-secondaire">{{ libelleNombreVitrines(domaine.nombre) }}</span>
+        <NuxtLink :to="cheminCategorie(domaine.slug)" class="group flex min-h-16 items-baseline justify-between gap-4 py-3 text-encre no-underline">
+          <span class="font-(family-name:--font-titre) text-[clamp(1.25rem,2.2vw,1.625rem)] leading-tight font-medium decoration-1 underline-offset-4 group-hover:underline">{{ domaine.libelle }}</span>
+          <span v-if="domaine.nombre > 0" class="shrink-0 text-(length:--fs-14) text-texte-secondaire">{{ libelleNombreVitrines(domaine.nombre) }}</span>
         </NuxtLink>
       </li>
     </ul>

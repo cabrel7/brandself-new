@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { FicheProfessionnelExplorerDTO } from '#shared/dto/explorer'
-import { libellePastillePrix } from '~/utils/explorer-accueil'
 
 // « À la une » : une vitrine mise en avant en composition éditoriale (sa réalisation en grand, son portrait en surimpression,
 // ses services avec leur prix), puis deux autres vitrines en lignes horizontales. Tout vient de l'API ; aucune donnée inventée.
@@ -33,7 +32,7 @@ const href = (fiche: FicheProfessionnelExplorerDTO): string => `/${fiche.usernam
               class="size-full object-cover"
             />
             <ExplorerPortrait v-else :vitrine="fiche" sizes="(min-width: 1024px) 55vw, 100vw" />
-            <p v-if="realisation" class="absolute top-4 right-4 left-auto m-0 max-w-[80%] truncate rounded-full bg-[color-mix(in_srgb,var(--nuit)_88%,transparent)] px-3 py-1.5 text-(length:--fs-12) font-semibold text-(--sur-nuit)">
+            <p v-if="realisation" class="absolute top-4 right-4 left-auto m-0 max-w-[80%] truncate rounded-sm bg-[color-mix(in_srgb,var(--nuit)_88%,transparent)] px-3 py-1.5 text-(length:--fs-12) font-semibold text-(--sur-nuit)">
               <span class="sr-only">{{ TEXTES.realisation }} : </span>{{ realisation.titre }}
             </p>
           </div>
@@ -55,11 +54,11 @@ const href = (fiche: FicheProfessionnelExplorerDTO): string => `/${fiche.usernam
           <ul v-if="fiche.services.length > 0" class="m-0 mt-6 list-none border-t border-bordure p-0">
             <li v-for="service in fiche.services" :key="service.titre" class="m-0 flex min-h-14 items-center justify-between gap-4 border-b border-bordure py-3">
               <span class="min-w-0 text-encre">{{ service.titre }}</span>
-              <span class="shrink-0 rounded-full bg-champ px-3 py-1 text-(length:--fs-14) font-medium text-encre">{{ libellePastillePrix(service) }}</span>
+              <ExplorerPrix :service="service" taille="petite" class="shrink-0" />
             </li>
           </ul>
           <div class="mt-6">
-            <NuxtLink :to="href(fiche)" class="inline-flex min-h-(--cible-tactile) items-center gap-2 rounded-full bg-accent px-6 font-semibold text-sur-accent no-underline transition-colors after:absolute after:inset-0 after:content-[''] hover:bg-accent-texte">
+            <NuxtLink :to="href(fiche)" class="inline-flex min-h-(--cible-tactile) items-center gap-2 rounded-(--rayon) bg-accent px-6 font-semibold text-sur-accent no-underline transition-colors after:absolute after:inset-0 after:content-[''] hover:bg-accent-texte">
               {{ TEXTES.voir }}
               <span class="sr-only"> : {{ fiche.nomAffiche }}</span>
               <UIcon name="i-ph-arrow-right" class="size-5" aria-hidden="true" />

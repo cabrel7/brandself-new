@@ -288,6 +288,13 @@
       "when": 1797956583902,
       "tag": "0040_explorer_studio",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798314667941,
+      "tag": "0041_explorer_france",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 // Hero d'Explorer : quatre faisceaux de fils fins qui ondulent par bruit et se croisent en nœuds qui dérivent, sur toute la largeur.
 // Canvas 2D, côté client seulement (rien au rendu serveur : le texte du hero reste lisible sans JavaScript). 30 images par seconde
-// au plus, pause hors écran (IntersectionObserver) et onglet caché, image fixe si `prefers-reduced-motion`. Les fils sont retirés
-// sous chaque ligne de texte marquée `data-masque` (masque flou) : contraste AA dans le pire cas.
+// au plus, pause hors écran (IntersectionObserver) et onglet caché. Image fixe (un seul dessin, aucune boucle) sur téléphone et tablette
+// (moins de 1024 px de large, ou écran tactile) et si `prefers-reduced-motion`. Les fils sont retirés sous chaque ligne de texte marquée `data-masque` (masque flou) : contraste AA dans le pire cas.
 import { onBeforeUnmount, watch } from 'vue'
 import type { Ref } from 'vue'
 import { COULEURS_REPLI, FAISCEAUX_HERO, FILS_HERO, creerAlea, creerBruit, hexVersRgb, lisse, rgba } from '~/utils/explorer-hero'
@@ -32,7 +32,7 @@ interface ZoneTexte {
 
 const REGLAGE_VITESSE_MS = 1000
 const PAS_MIN_PX = 10
-const PAS_MOBILE_PX = 14
+const PAS_MOBILE_PX = 8
 const MARGE_MASQUE_BUREAU = 28
 const MARGE_MASQUE_MOBILE = 18
 const FLOU_MASQUE_BUREAU = 20
@@ -41,6 +41,8 @@ const DECALAGE_OMBRE = 400
 const DUREE_SUIVI_POINTEUR = 4
 const TEMPS_MIN_DEPART = 7
 const TEMPS_ALEA_DEPART = 50
+const GRAINE_MAX = 2147483647
+const DELAI_TAILLE_MS = 120
 
 export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () => void): void {
   let ctx: CanvasRenderingContext2D | null = null
@@ -53,6 +55,7 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
   let hauteur = 0
   let densite = 1
   let mobile = false
+  let fixe = false
   let demarre = false
   let detruit = false
   let visible = false
@@ -66,25 +69,36 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
   let impulsion = 0
   const nettoyages: Array<() => void> = []
 
-  const alea = creerAlea(Math.floor(Math.random() * 2147483647))
-  const bruit = creerBruit(alea)
+  let bruit: (x: number) => number = () => 0
   const bruit2 = (x: number): number => bruit(x) * 0.7 + bruit(x * 2.13 + 31.7) * 0.3
-  let t = TEMPS_MIN_DEPART + alea() * TEMPS_ALEA_DEPART
+  let t = 0
 
   const couleurs: Record<CleCouleurFil, Rgb> = { ...COULEURS_REPLI }
-  const faisceaux: Faisceau[] = FAISCEAUX_HERO.map((reglage) => ({
-    reglage,
-    nx: reglage.noeud[0],
-    ny: reglage.noeud[1],
-    fils: Array.from({ length: reglage.nombre }, (_, i): Fil => ({
-      decalage: (i / (reglage.nombre - 1)) * 2 - 1 + (alea() - 0.5) * 0.04,
-      phase: alea() * 400,
-      couleur: Math.floor(alea() * reglage.couleurs.length),
-      graisse: alea() < 0.12 ? 1.1 : 0.7,
-    })),
-  }))
+  let faisceaux: Faisceau[] = []
+
+  /** Tire les courbes : toujours les mêmes pour l'image fixe, nouvelles à chaque visite pour l'animation. */
+  function tirer(): void {
+    const alea = creerAlea(fixe ? FILS_HERO.imageFixe.graine : Math.floor(Math.random() * GRAINE_MAX))
+    bruit = creerBruit(alea)
+    t = fixe ? FILS_HERO.imageFixe.instant : TEMPS_MIN_DEPART + alea() * TEMPS_ALEA_DEPART
+    faisceaux = FAISCEAUX_HERO.map((reglage) => ({
+      reglage,
+      nx: (mobile ? reglage.noeudMobile : reglage.noeud)[0],
+      ny: (mobile ? reglage.noeudMobile : reglage.noeud)[1],
+      fils: Array.from({ length: reglage.nombre }, (_, i): Fil => ({
+        decalage: (i / (reglage.nombre - 1)) * 2 - 1 + (alea() - 0.5) * 0.04,
+        phase: alea() * 400,
+        couleur: Math.floor(alea() * reglage.couleurs.length),
+        graisse: alea() < 0.12 ? 1.1 : 0.7,
+      })),
+    }))
+  }
 
   const mouvementReduit = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  /** Téléphone ou tablette, même tenue à l'horizontale : le doigt est le pointeur principal. */
+  const petitAppareil = (): boolean => window.innerWidth < FILS_HERO.largeurAnimee || window.matchMedia('(pointer: coarse)').matches
+  /** Aucune boucle : téléphone, tablette ou mouvement réduit. */
+  const immobile = (): boolean => fixe || mouvementReduit()
 
   function lireCouleurs(): void {
     const style = getComputedStyle(document.documentElement)
@@ -110,7 +124,7 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
       const cle = element.dataset.masque as keyof typeof FILS_HERO.masques | undefined
       const force = cle ? FILS_HERO.masques[cle] : undefined
       if (force === undefined) continue
-      if (cle === 'surtitre') {
+      if (cle === 'surtitre' || cle === 'champ') {
         ajouter(element.getBoundingClientRect(), force)
         continue
       }
@@ -141,27 +155,25 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
     const cv = canvas.value
     if (!cv || !hero || !masque) return
     const rect = hero.getBoundingClientRect()
-    densite = Math.min(window.devicePixelRatio || 1, FILS_HERO.densiteMax)
     largeur = Math.max(1, Math.round(rect.width))
     hauteur = Math.max(1, Math.round(rect.height))
     const etaitMobile = mobile
+    const etaitFixe = fixe
     mobile = largeur < FILS_HERO.largeurMobile
-    if (mobile !== etaitMobile) {
-      for (const f of faisceaux) [f.nx, f.ny] = base(f)
-    }
+    fixe = petitAppareil()
+    densite = Math.min(window.devicePixelRatio || 1, mobile ? FILS_HERO.densiteMaxMobile : FILS_HERO.densiteMax)
+    if (mobile !== etaitMobile || fixe !== etaitFixe || faisceaux.length === 0) tirer()
     cv.width = masque.width = Math.round(largeur * densite)
     cv.height = masque.height = Math.round(hauteur * densite)
     construireMasque()
   }
 
-  /** Point où le nœud principal est attiré quand on saisit : à droite du champ (en dessous sur mobile). */
+  /** Point où le nœud principal est attiré quand on saisit : à droite du champ. */
   function cibleChamp(): PointRelatif | null {
     if (!hero || !formulaire) return null
     const hr = hero.getBoundingClientRect()
     const r = formulaire.getBoundingClientRect()
-    return mobile
-      ? [(r.left + r.width * 0.5 - hr.left) / largeur, (r.bottom + 28 - hr.top) / hauteur]
-      : [(r.right + 70 - hr.left) / largeur, (r.top + r.height / 2 - hr.top) / hauteur]
+    return [(r.right + 70 - hr.left) / largeur, (r.top + r.height / 2 - hr.top) / hauteur]
   }
 
   function mettreAJourNoeuds(dt: number): void {
@@ -193,7 +205,8 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
     g.clearRect(0, 0, cv.width, cv.height)
     g.setTransform(densite, 0, 0, densite, 0, 0)
     const pas = mobile ? PAS_MOBILE_PX : Math.max(PAS_MIN_PX, largeur / 130)
-    let part = mobile ? FILS_HERO.partMobile : 1
+    // `number` explicite : sans lui TypeScript fige le type sur les deux constantes littérales et refuse la part du 3e faisceau.
+    let part: number = mobile ? FILS_HERO.partMobile : FILS_HERO.partBureau
     faisceaux.forEach((f, j) => {
       const r = f.reglage
       if (mobile && j >= 2) part = FILS_HERO.partMobileTroisieme
@@ -274,17 +287,17 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
     dessiner()
   }
 
-  const pasImage = REGLAGE_VITESSE_MS / FILS_HERO.imagesParSeconde
+  const PAS_IMAGE_MS = REGLAGE_VITESSE_MS / FILS_HERO.imagesParSeconde
 
   function boucle(maintenant: number): void {
     raf = 0
-    if (!visible || document.hidden || mouvementReduit()) {
+    if (!visible || document.hidden || immobile()) {
       enCours = false
       return
     }
     raf = requestAnimationFrame(boucle)
     const ecoule = maintenant - precedent
-    if (ecoule < pasImage - 1) return
+    if (ecoule < PAS_IMAGE_MS - 1) return
     const dt = Math.min(ecoule / REGLAGE_VITESSE_MS, FILS_HERO.pasMaxSecondes)
     precedent = maintenant
     t += dt
@@ -294,9 +307,9 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
   }
 
   function lancer(): void {
-    if (enCours || mouvementReduit()) return
+    if (enCours || immobile()) return
     enCours = true
-    precedent = performance.now() - pasImage
+    precedent = performance.now() - PAS_IMAGE_MS
     raf = requestAnimationFrame(boucle)
   }
 
@@ -318,8 +331,16 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
     window.clearTimeout(attente)
     attente = window.setTimeout(() => {
       mesurer()
-      if (mouvementReduit() || !enCours) imageFixe()
-    }, 120)
+      if (immobile() || !enCours) imageFixe()
+      surVisibilite()
+    }, DELAI_TAILLE_MS)
+  }
+
+  /** L'observateur de taille se déclenche aussi à l'abonnement : sans changement réel, rien n'est redessiné. */
+  function siTailleChangee(): void {
+    if (!hero) return
+    const rect = hero.getBoundingClientRect()
+    if (Math.round(rect.width) !== largeur || Math.round(rect.height) !== hauteur) surTaille()
   }
 
   function demarrer(): void {
@@ -333,24 +354,22 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
     demarre = true
     champ = hero.querySelector<HTMLInputElement>('input[name="q"]')
     formulaire = hero.querySelector<HTMLElement>('form[role="search"]')
+    const policesEnAttente = document.fonts.status !== 'loaded'
     lireCouleurs()
     mesurer()
     imageFixe()
     onPret()
 
-    const redim = new ResizeObserver(surTaille)
+    const redim = new ResizeObserver(siTailleChangee)
     redim.observe(hero)
     const vue = new IntersectionObserver((entrees) => {
       visible = entrees.some((entree) => entree.isIntersecting)
-      if (visible) {
-        if (mouvementReduit()) imageFixe()
-        else lancer()
-      }
+      if (visible) lancer()
     })
     vue.observe(hero)
     const mouvement = window.matchMedia('(prefers-reduced-motion: reduce)')
     const auPointeur = (e: PointerEvent): void => {
-      if (mouvementReduit() || !hero) return
+      if (immobile() || !hero) return
       const r = hero.getBoundingClientRect()
       pointeur = [(e.clientX - r.left) / largeur, (e.clientY - r.top) / hauteur]
       dernierMouvement = t
@@ -369,8 +388,8 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
     champ?.addEventListener('input', aLaSaisie)
     document.addEventListener('visibilitychange', surVisibilite)
     mouvement.addEventListener('change', surMouvement)
-    // Les polices changent la largeur des lignes : le masque se recalcule quand elles sont prêtes.
-    void document.fonts?.ready.then(surTaille)
+    // Les polices changent la largeur des lignes : le masque se recalcule si elles n'étaient pas prêtes au premier dessin.
+    if (policesEnAttente) void document.fonts.ready.then(surTaille)
     const cible = hero
     const cibleChampSaisie = champ
     nettoyages.push(
@@ -388,7 +407,10 @@ export function useFilsHero(canvas: Ref<HTMLCanvasElement | null>, onPret: () =>
 
   // Le canvas n'existe qu'après le montage du composant (client seulement) : on s'attache à son apparition.
   watch(canvas, (element) => {
-    if (element) demarrer()
+    if (!element) return
+    // Image fixe : on attend les polices pour ne dessiner qu'une fois, avec le bon masque.
+    if (petitAppareil()) void document.fonts.ready.then(demarrer)
+    else demarrer()
   }, { flush: 'post' })
 
   onBeforeUnmount(() => {

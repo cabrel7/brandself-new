@@ -37,11 +37,11 @@ useSeoExplorer({
 
 <template>
   <ExplorerCadre libre>
-    <ExplorerPageListe
+    <ExplorerPageVille
+      :pays="pays"
+      :ville="ville"
       :donnees="donnees"
       :fil="fil"
-      :enfants="[]"
-      titre-enfants=""
       :vitrines="defilement.items"
       :defilement="defilement"
       :href-suivant="hrefSuivant"

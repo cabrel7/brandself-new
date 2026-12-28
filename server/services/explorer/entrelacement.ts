@@ -29,3 +29,14 @@ export function entrelacerParVitrine<T extends AvecVitrine>(elements: readonly T
   }
   return sortie
 }
+
+/**
+ * Une rangée de l'accueil : d'abord les vitrines qui ne sont pas dans `dejaMontrees` (rangées du dessus) ; les autres ne complètent que s'il reste de la place. Mêmes
+ * règles qu'`entrelacerParVitrine` (plafond par vitrine, tour de rôle) sur l'ensemble retenu.
+ */
+export function composerRangee<T extends AvecVitrine>(elements: readonly T[], dejaMontrees: ReadonlySet<string>, parVitrine: number, total: number): T[] {
+  const deja = (element: T): boolean => dejaMontrees.has(element.vitrine.username)
+  const inedits = entrelacerParVitrine(elements.filter((e) => !deja(e)), parVitrine, total)
+  const complement = entrelacerParVitrine(elements.filter(deja), parVitrine, total - inedits.length)
+  return entrelacerParVitrine([...inedits, ...complement], parVitrine, total)
+}

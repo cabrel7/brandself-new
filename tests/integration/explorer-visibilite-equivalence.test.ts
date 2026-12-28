@@ -30,7 +30,7 @@ describe('visibilité Explorer : critères', () => {
     ['avec un seul service masqué', { service: 'inactif' as const }],
     ['sans ville', { ville: null }],
     ['avec une ville blanche', { ville: '  ' }],
-    ['dans un pays fermé à Explorer', { pays: 'FR' }],
+    ['dans un pays fermé à Explorer', { pays: 'BF' }],
     ['dépubliée', { publiee: false }],
     ['bloquée par l’administration', { blocageAdmin: true }],
     ['dont le propriétaire est suspendu', { suspendu: true }],

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { EXPLORER_CHEMIN_PROFESSIONNELS, EXPLORER_CHEMIN_SERVICES, EXPLORER_SEUIL_INDEXATION, EXPLORER_LIMITE_PAR_MINUTE, EXPLORER_PAR_PAGE, EXPLORER_REALISATIONS_ACCUEIL } from '../../shared/explorer'
-import { ACCUEIL_PAR_VITRINE_MAX } from '../../shared/dto/explorer'
+import { ACCUEIL_PAR_VITRINE_MAX, RAYON_PAR_VITRINE_MAX, RAYON_SERVICES_MAX, SERVICES_GRATUITS_MAX } from '../../shared/dto/explorer'
 import type { AccueilExplorerDTO, PageProfessionnelsExplorerDTO, PageServicesExplorerDTO } from '../../shared/dto/explorer'
 import { db } from '../../server/utils/db'
 import { services, vitrines } from '../../shared/db/schema'
@@ -176,7 +176,9 @@ describe('API Explorer : professionnels', () => {
   })
 
   it('should answer an empty page 1 when no vitrine is visible', async () => {
-    expect(await professionnels()).toEqual({ vitrines: [], groupes: [], total: 0, page: 1, pages: 1 })
+    const { facettes, ...page } = await professionnels()
+    expect(page).toEqual({ vitrines: [], groupes: [], total: 0, page: 1, pages: 1 })
+    expect([...facettes.domaines, ...facettes.lieux].every((f) => f.nombre === 0)).toBe(true)
   })
 
   it.each([['tri', 'prix'], ['tri', ''], ['page', '0'], ['page', '21'], ['page', 'abc'], ['page', '1.5']])('should answer 422 RECHERCHE_INVALIDE for %s=%s', async (cle, valeur) => {
@@ -275,10 +277,58 @@ describe('API Explorer : services', () => {
   })
 
   it('should return the three tranches at zero when no service is visible', async () => {
-    expect(await listeServices()).toEqual({
-      services: [], total: 0, page: 1, pages: 1,
-      tranches: [{ cle: 'moins-25000', nombre: 0 }, { cle: '25000-100000', nombre: 0 }, { cle: 'plus-100000', nombre: 0 }],
-    })
+    const { facettes, ...page } = await listeServices()
+    const tranches = [{ cle: 'moins-25000', nombre: 0 }, { cle: '25000-100000', nombre: 0 }, { cle: 'plus-100000', nombre: 0 }]
+    expect(page).toEqual({ services: [], total: 0, page: 1, pages: 1, tranches, rayons: [], gratuits: [] })
+    expect(facettes.tranches).toEqual(tranches)
+    expect([...facettes.domaines, ...facettes.lieux].every((f) => f.nombre === 0)).toBe(true)
+  })
+
+  it('should describe the professional of a service (portrait, country, recognised town) and its domain, never a private field', async () => {
+    const rattachee = await creerVitrineExplorable({ username: 'pro-rattachee' })
+    await creerVitrineExplorable({ username: 'pro-libre', metierId: null, villeId: null, ville: 'Edéa' })
+    const parPro = Object.fromEntries((await listeServices()).services.map((s) => [s.vitrine.username, s]))
+    const [ligne] = await db.select({ photo: vitrines.photoMediaId }).from(vitrines).where(eq(vitrines.id, rattachee.id))
+    expect(parPro['pro-rattachee']).toMatchObject({ vitrine: { pays: 'CM', villeSlug: 'douala', photo: { id: ligne?.photo } }, domaine: { slug: 'sante' } })
+    expect(parPro['pro-libre']).toMatchObject({ vitrine: { pays: 'CM', villeSlug: null, ville: 'Edéa' }, domaine: null })
+    expect(JSON.stringify(parPro)).not.toMatch(/secret-contact|\+237/i)
+  })
+
+  it('should give one shelf per domain on the unfiltered first page only: bounded, at most two services per vitrine, exact count', async () => {
+    for (let i = 0; i < 4; i++) {
+      const v = await creerVitrineExplorable({ username: `sante-${i}` })
+      for (let j = 0; j < 3; j++) await insertService(v.id, { slug: `extra-${j}`, titre: `Extra ${j}` })
+    }
+    await creerVitrineExplorable({ username: 'juriste', metierId: 'cat-avocat' })
+    await creerVitrineExplorable({ username: 'sans-domaine', metierId: null })
+    const exclue = await creerVitrineExplorable({ username: 'exclue', metierId: 'cat-photographe', excluLe: new Date(Date.now() - 1000) })
+    await insertService(exclue.id, { titre: 'Jamais vu' })
+
+    const page = await listeServices()
+    const rayons = Object.fromEntries((page.rayons ?? []).map((r) => [r.slug, r]))
+    expect(Object.keys(rayons).sort()).toEqual(['droit-justice', 'sante'])
+    expect(rayons['sante']).toMatchObject({ nombre: 16 })
+    expect(rayons['sante']?.services).toHaveLength(RAYON_SERVICES_MAX)
+    const parVitrine = new Map<string, number>()
+    for (const s of rayons['sante']?.services ?? []) parVitrine.set(s.vitrine.username, (parVitrine.get(s.vitrine.username) ?? 0) + 1)
+    expect(Math.max(...parVitrine.values())).toBeLessThanOrEqual(RAYON_PAR_VITRINE_MAX)
+    // Les quatre vitrines du domaine passent avant qu'une seule y revienne.
+    expect(parVitrine.size).toBe(4)
+    expect(rayons['droit-justice']?.services.map((s) => s.vitrine.username)).toEqual(['juriste'])
+    expect((await listeServices({ tranche: 'moins-25000' })).rayons).toBeUndefined()
+  })
+
+  it('should put illustrated services first in a shelf, and list free services apart', async () => {
+    const v = await creerVitrineExplorable({ username: 'pro-image' })
+    await db.delete(services).where(eq(services.vitrineId, v.id))
+    for (let i = 0; i < SERVICES_GRATUITS_MAX + 1; i++) await insertService(v.id, { slug: `gratuit-${i}`, titre: `Gratuit ${i}` })
+    const image = await insertMediaRow(v.userId)
+    await payant(v.id, 'Avec image', 9_000, 'XAF', { slug: 'avec-image', imageMediaId: image.id })
+    const page = await listeServices()
+    expect(page.rayons?.[0]?.services[0]?.slug).toBe('avec-image')
+    expect(page.rayons?.[0]?.services).toHaveLength(RAYON_PAR_VITRINE_MAX)
+    expect(page.gratuits).toHaveLength(SERVICES_GRATUITS_MAX)
+    expect(page.gratuits?.every((s) => s.tarif === 'gratuit')).toBe(true)
   })
 
   it('should sort by price both ways, comparable prices first, then the other currencies, then free and on-quote', async () => {
@@ -303,14 +353,16 @@ describe('API Explorer : services', () => {
     expect(titres(await listeServices({ tri: 'recents' }))).toEqual(['Récent', 'Milieu', 'Ancien'])
   })
 
-  it('should paginate and answer an empty page past the end', async () => {
+  it('should paginate and answer 404 past the last page, like the lists of places', async () => {
     const v = await creerVitrineExplorable()
     for (let i = 0; i < EXPLORER_PAR_PAGE; i++) await insertService(v.id, { titre: `S${i}` })
     const un = await listeServices()
     expect(un).toMatchObject({ total: EXPLORER_PAR_PAGE + 1, page: 1, pages: 2 })
     expect(un.services).toHaveLength(EXPLORER_PAR_PAGE)
-    expect((await listeServices({ page: '2' })).services).toHaveLength(1)
-    expect(await listeServices({ page: '3' })).toMatchObject({ services: [], page: 3, pages: 2 })
+    const deux = await listeServices({ page: '2' })
+    expect(deux.services).toHaveLength(1)
+    expect(deux.rayons).toBeUndefined()
+    expect(await appelerExplorer('services', {}, { page: '3' })).toMatchObject({ status: 404, code: 'SERVICE_INTROUVABLE' })
   })
 
   it.each([['tranche', '25000'], ['tranche', ''], ['tri', 'prix'], ['page', '0'], ['page', '21'], ['page', 'x']])('should answer 422 RECHERCHE_INVALIDE for %s=%s', async (cle, valeur) => {

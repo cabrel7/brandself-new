@@ -12,7 +12,8 @@ import type { ReponseHandler } from './support/notifications'
 import { createUser, insertMediaRow } from './support/fabriques'
 
 const HEURE_MS = 3_600_000
-const PAYS_OUVERTS = ['CM', 'CI', 'SN', 'GA', 'CG', 'BJ']
+/** Ouverts par les migrations 0039 et 0041 (France). */
+const PAYS_OUVERTS = ['CM', 'CI', 'SN', 'GA', 'CG', 'BJ', 'FR']
 
 /**
  * Les catalogues (pays ouverts, catégories) viennent de la migration : le nettoyage commun ne les rétablit pas. Un test qui ferme un pays ou
@@ -120,7 +121,7 @@ export async function suspendreUtilisateur(userId: string, banni: boolean): Prom
   await db.update(users).set({ banned: banni }).where(eq(users.id, userId))
 }
 
-export type Route = 'accueil' | 'categories' | 'lieux-pays' | 'lieux-ville' | 'recherche' | 'professionnels' | 'services' | 'sitemap'
+export type Route = 'accueil' | 'categories' | 'lieux-pays' | 'lieux-ville' | 'recherche' | 'professionnels' | 'services' | 'realisations' | 'sitemap'
 
 const CHARGEURS = {
   accueil: () => import('../../server/api/explorer/accueil.get'),
@@ -130,6 +131,7 @@ const CHARGEURS = {
   recherche: () => import('../../server/api/explorer/recherche.get'),
   professionnels: () => import('../../server/api/explorer/professionnels.get'),
   services: () => import('../../server/api/explorer/services.get'),
+  realisations: () => import('../../server/api/explorer/realisations.get'),
   sitemap: () => import('../../server/api/__sitemap__/explorer.get'),
 } as const
 

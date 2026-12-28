@@ -251,6 +251,22 @@ server {
   }
   # ===== Fin du microcache de l'accueil =====
 
+  # ===== OPTIONNEL, NON APPLIQUÉ : limite par adresse des pages de liste d'Explorer qui portent des paramètres =====
+  # L'application les limite déjà (server/middleware/explorer-pages-limite.ts : 60 par minute et par adresse, 429 + Retry-After). Ce bloc écarte l'abus AVANT Node.
+  # L'activer est une décision du propriétaire. Une clé vide n'est jamais comptée : les pages SANS paramètre (robots) restent libres.
+  # 1) Contexte http, à côté de `limit_req_zone … jesuis_pro_sante` :
+  #   map $args $jp_explorer_cle {
+  #     ""      "";
+  #     default $binary_remote_addr;
+  #   }
+  #   limit_req_zone $jp_explorer_cle zone=jesuis_pro_explorer:1m rate=60r/m;
+  # 2) Ici, dans ce bloc `server` :
+  #   location ~ ^/explorer/(recherche|services|professionnels|realisations)/?$ {
+  #     limit_req zone=jesuis_pro_explorer burst=20 nodelay;
+  #     limit_req_status 429;
+  #     include /etc/nginx/jesuis-komerce-proxy.conf;
+  #   }
+
   location / {
     include /etc/nginx/jesuis-komerce-proxy.conf;
   }
