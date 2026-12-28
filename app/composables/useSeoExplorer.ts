@@ -1,8 +1,9 @@
 // Explorer v1 : balises SEO et JSON-LD d'une page d'annuaire. Tout le calcul est dans `explorer-seo.ts` (fonctions
 // pures) ; ce composable ne fait que les poser dans la tête de la page.
-import { useHead, useResponseHeader, useRoute, useSchemaOrg, useSeoMeta, useSiteConfig } from '#imports'
+import { useHead, useRequestEvent, useResponseHeader, useRoute, useSchemaOrg, useSeoMeta, useSiteConfig, useState } from '#imports'
 import type { CarteVitrineDTO } from '#shared/dto/explorer'
 import { MARQUE } from '#shared/brand'
+import { CONTEXTE_EXPLORER_DEMO } from '#shared/demo'
 import { OG_IMAGE_DEFAUT, OG_IMAGE_HAUTEUR, OG_IMAGE_LARGEUR, ogLocale, sansBarreFinale, urlAbsolue } from '#shared/seo'
 import { construireGrapheExplorer, construireMetasExplorer } from '~/utils/explorer-seo'
 import type { ElementFilExplorer, TypePageExplorer } from '~/utils/explorer-seo'
@@ -24,7 +25,10 @@ export interface UseSeoExplorerOptions {
 export function useSeoExplorer(options: UseSeoExplorerOptions): void {
   const siteUrl = sansBarreFinale(useSiteConfig().url ?? '')
   const chemin = useRoute().path
-  const metas = construireMetasExplorer({ siteUrl, chemin, ...options })
+  // Vitrine de démonstration en ligne : constaté par le serveur (middleware `explorer-demo-noindex`), transmis au navigateur par la charge utile
+  // de l'état (`useState`) : l'hydratation garde la même directive, jamais un `index` qui réapparaîtrait côté client.
+  const demo = useState<boolean>('explorer-demo', () => import.meta.server && useRequestEvent()?.context[CONTEXTE_EXPLORER_DEMO] === true)
+  const metas = construireMetasExplorer({ siteUrl, chemin, ...options, demo: demo.value })
   const imagePartage = urlAbsolue(siteUrl, OG_IMAGE_DEFAUT)
 
   useSeoMeta({

@@ -11,7 +11,7 @@ import { db } from '../../server/utils/db'
 import { services, vitrines } from '../../shared/db/schema'
 import type { SitemapUrlDTO } from '../../shared/dto/media'
 import { PREFIXE_USERNAME_DEMO as PREFIXE_DU_SEED } from '../../server/db/seed-explorer-demo'
-import { PREFIXE_USERNAME_DEMO } from '../../shared/demo'
+import { CONTEXTE_EXPLORER_DEMO, PREFIXE_USERNAME_DEMO } from '../../shared/demo'
 import middleware from '../../server/middleware/explorer-demo-noindex'
 import { explorerContientDemo, reinitialiserCacheDemo } from '../../server/services/explorer/demo'
 import { listerUrlsSitemap } from '../../server/services/seo-sitemap'
@@ -21,7 +21,6 @@ import { createUser } from './support/fabriques'
 import { appelerExplorer, creerVitrineExplorable, viderCompteurs } from './explorer-api-support'
 
 const SEUIL = 3
-const DIRECTIVE = 'noindex, nofollow'
 
 async function sitemapExplorer(): Promise<string[]> {
   await viderCompteurs()
@@ -126,11 +125,13 @@ describe('Nom d’utilisateur', () => {
   })
 })
 
-describe('En-tête des pages d’Explorer', () => {
+// Le middleware ne pose pas d'en-tête (le module robots l'écrase en production) : il marque la requête, et la page en tire sa directive.
+// Le « rendu » de ce serveur de test renvoie le marqueur tel que la page le lirait.
+describe('Marqueur des pages d’Explorer', () => {
   let serveur: Server
   let origine: string
   beforeAll(async () => {
-    const app = createApp().use(middleware).use(defineEventHandler(() => 'page rendue'))
+    const app = createApp().use(middleware).use(defineEventHandler((event) => String(event.context[CONTEXTE_EXPLORER_DEMO] === true)))
     serveur = createServer(toNodeListener(app))
     await new Promise<void>((pret) => serveur.listen(0, '127.0.0.1', pret))
     origine = `http://127.0.0.1:${(serveur.address() as AddressInfo).port}`
@@ -139,33 +140,33 @@ describe('En-tête des pages d’Explorer', () => {
     await new Promise((fini) => serveur.close(fini))
   })
 
-  const robots = async (chemin: string): Promise<string | null> => (await fetch(`${origine}${chemin}`)).headers.get('x-robots-tag')
+  const marque = async (chemin: string): Promise<boolean> => (await (await fetch(`${origine}${chemin}`)).text()) === 'true'
 
-  it('should add no header while no demo vitrine exists', async () => {
+  it('should not mark any request while no demo vitrine exists', async () => {
     await creerVitrineExplorable({ username: 'cabrel-levis' })
-    expect(await robots('/explorer')).toBeNull()
-    expect(await robots('/explorer/professionnels')).toBeNull()
+    expect(await marque('/explorer')).toBe(false)
+    expect(await marque('/explorer/professionnels')).toBe(false)
   })
 
-  it('should forbid indexing on every Explorer page while a demo vitrine exists', async () => {
+  it('should mark every Explorer page while a demo vitrine exists', async () => {
     await creerVitrineExplorable({ username: `${PREFIXE_USERNAME_DEMO}awa-ndour` })
     for (const chemin of ['/explorer', '/explorer/', '/explorer/professionnels', '/explorer/services?vue=tout', '/explorer/categories/cardiologue', '/explorer/lieux/cm/douala', '/explorer/realisations', '/EXPLORER/services', '/%65xplorer/services']) {
-      expect(await robots(chemin), chemin).toBe(DIRECTIVE)
+      expect(await marque(chemin), chemin).toBe(true)
     }
   })
 
-  it('should leave the rest of the site and the JSON API untouched', async () => {
+  it('should leave the rest of the site and the JSON API unmarked', async () => {
     await creerVitrineExplorable({ username: `${PREFIXE_USERNAME_DEMO}awa-ndour` })
     for (const chemin of ['/', '/tarifs', '/cabrel-levis', '/explorerateur', '/api/explorer/accueil']) {
-      expect(await robots(chemin), chemin).toBeNull()
+      expect(await marque(chemin), chemin).toBe(false)
     }
   })
 
-  it('should stop adding the header after the last demo vitrine is removed', async () => {
+  it('should stop marking requests after the last demo vitrine is removed', async () => {
     const demo = await creerVitrineExplorable({ username: `${PREFIXE_USERNAME_DEMO}awa-ndour` })
-    expect(await robots('/explorer')).toBe(DIRECTIVE)
+    expect(await marque('/explorer')).toBe(true)
     await db.delete(vitrines).where(eq(vitrines.id, demo.id))
     reinitialiserCacheDemo()
-    expect(await robots('/explorer')).toBeNull()
+    expect(await marque('/explorer')).toBe(false)
   })
 })

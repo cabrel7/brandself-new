@@ -49,6 +49,8 @@ export interface OptionsVitrine {
   services: ServiceSeme[]
   publiee?: boolean
   exclue?: boolean
+  /** Nom d'utilisateur imposé (ex. `demo-…`) ; sinon `usernameDe(jeton, cle)`. L'adresse e-mail reste dérivée du jeton : la purge la retrouve. */
+  username?: string
 }
 
 export interface VitrineSemee {
@@ -73,11 +75,12 @@ export async function semerVitrine(options: OptionsVitrine): Promise<VitrineSeme
   const userId = randomUUID()
   const mediaId = randomUUID()
   const vitrineId = randomUUID()
-  const username = usernameDe(options.jeton, options.cle)
+  const identifiant = usernameDe(options.jeton, options.cle)
+  const username = options.username ?? identifiant
   await pool.query('INSERT INTO users (id, name, email, email_verified) VALUES ($1, $2, $3, true)', [
     userId,
     `${options.prenom} ${options.nom}`,
-    `${username}@exemple.com`,
+    `${identifiant}@exemple.com`,
   ])
   await pool.query('INSERT INTO medias (id, user_id, chemin, mime, taille, largeur, hauteur) VALUES ($1, $2, $3, $4, 1234, 100, 100)', [
     mediaId,

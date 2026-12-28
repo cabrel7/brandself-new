@@ -5,6 +5,9 @@
 
 export const PREFIXE_USERNAME_DEMO = 'demo-'
 
+/** Clé du contexte de requête (`event.context`) posée par le middleware quand une vitrine de démonstration existe ; lue au rendu des pages d'Explorer. */
+export const CONTEXTE_EXPLORER_DEMO = 'explorerDemo'
+
 /** Vrai si le nom d'utilisateur est celui d'une vitrine de démonstration (comparé en minuscules, comme tout nom normalisé). */
 export function estUsernameDemo(username: string): boolean {
   return username.toLowerCase().startsWith(PREFIXE_USERNAME_DEMO)

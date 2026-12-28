@@ -9,8 +9,11 @@ import { vitrines } from '../../../shared/db/schema'
 import { PREFIXE_USERNAME_DEMO } from '../../../shared/demo'
 import { db } from '../../utils/db'
 
-/** Une page d'Explorer est servie à chaque visite : la présence de démonstration est relue au plus une fois par minute. */
-const DUREE_MEMOIRE_MS = 60_000
+/**
+ * Une page d'Explorer est servie à chaque visite : la présence de démonstration est relue au plus toutes les 5 s (comme les autres lectures de
+ * configuration). Vider la démonstration rouvre donc l'indexation en quelques secondes, et un test de bout en bout n'attend pas une minute.
+ */
+const DUREE_MEMOIRE_MS = 5_000
 
 let memoire: { valeur: boolean, lueLe: number } | null = null
 
