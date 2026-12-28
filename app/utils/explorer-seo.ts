@@ -5,7 +5,7 @@
 import type { CarteVitrineDTO, ElementFilDTO } from '#shared/dto/explorer'
 import { EXPLORER_CHEMIN, EXPLORER_PAR_PAGE, cheminCategorie, cheminLieu } from '#shared/explorer'
 import { MARQUE } from '#shared/brand'
-import { normaliserChemin, tronquerDescription, urlAbsolue, urlCanonique, SEO_DESCRIPTION_MAX } from '#shared/seo'
+import { normaliserChemin, tronquerDescription, urlAbsolue, urlCanonique, NOINDEX_DEMO, SEO_DESCRIPTION_MAX } from '#shared/seo'
 import type { DirectiveRobots } from '#shared/seo'
 import { libellePaysVitrine, nettoyerJsonLd } from './seo-schema'
 
@@ -62,6 +62,8 @@ export interface ParamsMetasExplorer {
   total: number
   page: number
   indexable: boolean
+  /** Le serveur a constaté qu'une vitrine de démonstration (`demo-…`) existe : aucune page d'Explorer n'est alors indexée ni suivie. */
+  demo?: boolean
 }
 
 export interface MetasExplorer {
@@ -109,8 +111,13 @@ function descriptionDeLaPage(p: ParamsMetasExplorer): string {
   return `${tronquerDescription(base, SEO_DESCRIPTION_MAX - compteur.length - 1)} ${compteur}`
 }
 
-/** Une page de liste n'est indexable que page 1, avec assez de vitrines (`indexable` du DTO) ; jamais une recherche. */
-export function directiveRobotsExplorer(p: Pick<ParamsMetasExplorer, 'type' | 'page' | 'indexable'>): DirectiveRobots | null {
+/**
+ * Une page de liste n'est indexable que page 1, avec assez de vitrines (`indexable` du DTO) ; jamais une recherche.
+ * Tant qu'une vitrine de démonstration existe (`demo`), aucune page n'est indexée ni suivie : ses listes montrent de fausses vitrines.
+ * La directive vient de la page et non d'un middleware : le module robots écrase l'en-tête posé en amont (constaté en production).
+ */
+export function directiveRobotsExplorer(p: Pick<ParamsMetasExplorer, 'type' | 'page' | 'indexable' | 'demo'>): DirectiveRobots | null {
+  if (p.demo === true) return NOINDEX_DEMO
   if (p.type === 'recherche' || p.page >= 2 || !p.indexable) return NOINDEX
   return null
 }
